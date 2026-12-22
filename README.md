@@ -95,7 +95,7 @@ There is no download: you patch your own copy of the stock menu. Only the stock 
 4. Copy `work/x5/GBAOS.GBA` over `GBASYS/GBAOS.GBA`.
 5. Make the cartridge artwork as for the other cartridges (see [Artwork](#artwork)).
 
-Hold **Select** while the cartridge starts to go to the stock menu instead; Settings also has **Exit to EverDrive menu**. To remove the fork, put your copy of `GBAOS.GBA` back.
+Hold **B** while the cartridge starts to go to the stock menu instead; Settings also has **Exit to EverDrive menu**. To remove the fork, put your copy of `GBAOS.GBA` back.
 
 On the X5 there are no per-game features, save type or NOR options, and no in-game menu shortcuts.
 
