@@ -144,7 +144,7 @@ static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,u
 {
     static const SlotHelpItem menu[]={
         {"Left / Right","Choose a game. Hold to scroll."},
-        {"L / R","Jump to the previous or next letter."},
+        {"L / R","Tap: jump a letter. Hold 1 second: change system."},
         {"Up / Down","Change folder shelf."},
         {"Select + L / R","Change system."},
         {"Select","Tap: add or remove a favourite. Hold 2 seconds: go to Favourites."},

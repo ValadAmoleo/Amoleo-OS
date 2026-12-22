@@ -19,6 +19,7 @@ static void make(const char *path)
 }
 /* The menu ignores keys until one frame with nothing held. */
 static void back(unsigned a,unsigned b,unsigned c){events(0,a,b,c,0);Slot_CartBack();}
+static unsigned tap(unsigned key){Slot_ShoulderKeys(key,key);return Slot_ShoulderKeys(0,0);}
 int main(int argc,char **argv)
 {
     void *memory;unsigned boots,i;
@@ -134,13 +135,13 @@ int main(int argc,char **argv)
         slot_platform=0;slot_shelf[0]=0;slot_index[0]=0;Slot_Scan();
         while(strcmp(slot_shelf_names[slot_shelf[0]],"Letters"))CHECK(Slot_ChangeFolder(1));
         CHECK(slot_count==6);slot_index[0]=1;slot_select_up=1;slot_select_alone=0;
-        CHECK(Slot_ShoulderKeys(KEY_R,KEY_R));CHECK(slot_index[0]==3 && !strcmp(slot_title,"Bomberman"));
-        Slot_ShoulderKeys(KEY_R,KEY_R);CHECK(slot_index[0]==4);
-        Slot_ShoulderKeys(KEY_R,KEY_R);CHECK(slot_index[0]==0); /* wraps to the numbers */
-        Slot_ShoulderKeys(KEY_L,KEY_L);CHECK(slot_index[0]==4); /* wraps back to C */
-        slot_index[0]=5;Slot_ShoulderKeys(KEY_L,KEY_L);CHECK(slot_index[0]==4); /* start of this letter */
-        Slot_ShoulderKeys(KEY_L,KEY_L);CHECK(slot_index[0]==3);
-        slot_index[0]=2;Slot_ShoulderKeys(KEY_L,KEY_L);CHECK(slot_index[0]==1);
+        CHECK(tap(KEY_R));CHECK(slot_index[0]==3 && !strcmp(slot_title,"Bomberman"));
+        tap(KEY_R);CHECK(slot_index[0]==4);
+        tap(KEY_R);CHECK(slot_index[0]==0); /* wraps to the numbers */
+        tap(KEY_L);CHECK(slot_index[0]==4); /* wraps back to C */
+        slot_index[0]=5;tap(KEY_L);CHECK(slot_index[0]==4); /* start of this letter */
+        tap(KEY_L);CHECK(slot_index[0]==3);
+        slot_index[0]=2;tap(KEY_L);CHECK(slot_index[0]==1);
         Slot_DrawShelf(1,0,0,0);shot("letters");
 
         CHECK(!Slot_ShoulderKeys(KEY_SELECT,KEY_SELECT));
@@ -254,6 +255,47 @@ int main(int argc,char **argv)
         /* Another button while held cancels it. */
         slot_platform=0;Slot_Scan();slot_select_up=1;Slot_ShoulderKeys(KEY_SELECT,KEY_SELECT);slot_vblanks+=300;
         Slot_ShoulderKeys(KEY_A,KEY_SELECT|KEY_A);CHECK(!Slot_ShoulderKeys(0,0) && slot_platform==0);
+    }
+
+    /* Holding L or R changes system when let go; a tap does not. */
+    {
+        slot_platform=0;Slot_Scan();slot_toast=0;slot_vblanks=9000;
+        CHECK(!Slot_ShoulderKeys(KEY_R,KEY_R));slot_vblanks=9059;CHECK(!Slot_ShoulderKeys(0,KEY_R));
+        slot_vblanks=9060;CHECK(Slot_ShoulderKeys(0,KEY_R)==1 && !strcmp(slot_toast,"Release for next system"));
+        slot_vblanks=9300;CHECK(!Slot_ShoulderKeys(0,KEY_R) && slot_toast_start==9300 && slot_platform==0);
+        CHECK(Slot_ShoulderKeys(0,0)==3 && slot_platform!=0 && !slot_busy && !slot_toast);
+        CHECK(!Slot_ShoulderKeys(KEY_L,KEY_L));slot_vblanks+=60;CHECK(Slot_ShoulderKeys(0,0)==3 && slot_platform==0);
+        /* Pressing something else calls it off. */
+        Slot_ShoulderKeys(KEY_R,KEY_R);slot_vblanks+=90;Slot_ShoulderKeys(KEY_A,KEY_A|KEY_R);
+        CHECK(!Slot_ShoulderKeys(0,0) && slot_platform==0);
+    }
+
+    /* A flag in the corner, from the cartridge's header. */
+    {
+        unsigned w=slot_widths[0],at=(18+4)*w+17+6,i;char path[MAX_path_len];FILE *file;
+        slot_platform=0;slot_shelf[0]=0;Slot_Scan();
+        while(strcmp(slot_shelf_names[slot_shelf[0]],"Letters"))CHECK(Slot_ChangeFolder(1));
+        CHECK(Slot_CartPath(0,path,sizeof(path)));
+        for(i=0;i<3;i++){
+            static const char codes[]="JEP";
+            unsigned char header[0xB0]={0};FIL out;UINT written;SlotCache *cache;
+            header[0xAF]=codes[i];
+            CHECK(f_open(&out,path,FA_WRITE|FA_CREATE_ALWAYS)==FR_OK);
+            CHECK(f_write(&out,header,sizeof(header),&written)==FR_OK);f_close(&out);
+            CHECK(Slot_Region(0)==SLOT_JAPAN+i);
+            slot_index[0]=0;Slot_ResetCache();Slot_FillCache();cache=Slot_GetCache(0);
+            CHECK(cache && Slot_CachedPixels(cache)[at]==Slot_FlagPixel(SLOT_JAPAN+i,5,3));
+            {char name[16];Slot_ReadTitle();Slot_DrawShelf(0,0,0,0);snprintf(name,sizeof(name),"flag-%u",i);shot(name);}
+        }
+        (void)file;
+    }
+
+    /* While a shelf is read: its name and a spinner. */
+    {
+        slot_platform=0;slot_shelf[0]=0;Slot_Scan();
+        Slot_Busy(0);CHECK(slot_busy);shot("busy-system");
+        slot_vblanks+=10;Slot_BusyTick();CHECK(VideoBuffer[(79-9)*240+120]!=VideoBuffer[65*240+105]);
+        Slot_Busy(1);memcpy(slot_frame,VideoBuffer,240*160*2);shot("busy-folder");slot_busy=0;
     }
 
     printf("Shelf tests: %u checks, %u failed\n",checks,failed);

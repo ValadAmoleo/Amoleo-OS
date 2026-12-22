@@ -106,6 +106,7 @@ static unsigned Slot_ScanFavourites(void)
         return 0;
     }
     while(f_gets(path,sizeof(path),&gfile)) {
+        Slot_BusyTick();
         char *name;
         int platform;
         path[strcspn(path,"\r\n")]=0;

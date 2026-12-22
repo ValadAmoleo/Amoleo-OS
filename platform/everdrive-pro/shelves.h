@@ -41,6 +41,7 @@ static FRESULT Slot_ListShelves(void)
     result=Slot_OpenShelfDirectory();
     if(result!=FR_OK)return result;
     while((result=f_readdir(&dir,&fileinfo))==FR_OK && fileinfo.fname[0]) {
+        Slot_BusyTick();
         if(Slot_Hidden(&fileinfo))continue;
         if(!(fileinfo.fattrib&AM_DIR)){if(Slot_IsRom(fileinfo.fname,slot_platform))loose=1;continue;}
         if(strlen(fileinfo.fname)>=SLOT_SHELF_NAME || slot_shelf_total>=SLOT_SHELVES-1)continue;

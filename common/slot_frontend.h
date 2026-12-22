@@ -78,6 +78,7 @@ static char slot_path[300] EWRAM_BSS;
 static char slot_line[512] EWRAM_BSS;
 static unsigned slot_scan_missing=0;
 static unsigned slot_count;
+#include "slot_busy.h"
 #ifndef SLOT_EVERDRIVE_PRO
 #define SLOT_FAVOURITE_BASE 0x08900000 /* PSRAM; rebuilt after every launch */
 #include "slot_favourites.h"
@@ -131,6 +132,7 @@ static void Slot_Stem(unsigned index,char *out,unsigned size)
     dot=strrchr(out,'.'); if(dot) *dot=0;
 }
 #include "slot_star.h"
+#include "slot_busy_screen.h"
 static void Slot_ReadTitle(void)
 {
     slot_title[0]=0;
@@ -216,7 +218,7 @@ static void Slot_FillCacheAround(int centre)
         snprintf(slot_path,sizeof(slot_path),SLOT_DIR "/%s/%s/%s.bmp",slot_skeuo?"CARTS":"CARTS_FLAT",slot_platform_names[platform],slot_line);
         slot_cache[i].missing=!Slot_LoadBMP(slot_path,(uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),platform);
         if(slot_cache[i].missing)Slot_LoadFallback((uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),slot_line,platform);
-        Slot_Star((uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),index);
+        Slot_Badges((uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),index);Slot_BusyTick();
         slot_cache[i].index=index; slot_cache[i].valid=1;
     }
 }
@@ -226,7 +228,7 @@ static void Slot_FinishArt(unsigned missing)
     SlotCache *cache=&slot_cache[slot_art_bank];
     Slot_CancelArt();
     if(missing){Slot_Stem(cache->index,slot_line,sizeof(slot_line));Slot_LoadFallback((uint16_t*)Slot_CachedPixels(cache),slot_line,Slot_GamePlatform(cache->index));}
-    Slot_Star((uint16_t*)Slot_CachedPixels(cache),cache->index);
+    Slot_Badges((uint16_t*)Slot_CachedPixels(cache),cache->index);
     Slot_InvalidateFastSource(Slot_CachedPixels(cache));
     cache->valid=1;cache->missing=missing;slot_art_changed=1;
 }
@@ -468,6 +470,7 @@ static FRESULT Slot_ListShelves(void)
     result=f_opendir(&dir,slot_library[slot_platform]);
     if(result!=FR_OK)return result;
     while((result=f_readdir(&dir,&fileinfo))==FR_OK && fileinfo.fname[0]) {
+        Slot_BusyTick();
         if(Slot_Hidden(&fileinfo))continue;
         if(!(fileinfo.fattrib&AM_DIR)){if(Slot_IsRom(fileinfo.fname))loose=1;continue;}
         if(strlen(fileinfo.fname)>=SLOT_SHELF_NAME || slot_shelf_total>=SLOT_SHELVES-1)continue;
@@ -563,7 +566,7 @@ static void Slot_Scan(void)
     FRESULT result;
     SetPSRampage(0); Slot_ResetCache();
     slot_count=0; slot_warning=0; slot_skipped=0; slot_scan_error=0;
-    Slot_BlankShelf(); Slot_Present();
+    if(!slot_busy){Slot_BlankShelf(); Slot_Present();}
     if(slot_platform==SLOT_FAVOURITES) {
         strcpy(slot_label,"Favourites");slot_shelf_total=0;
         slot_count=Slot_ScanFavourites();goto done;
@@ -589,6 +592,7 @@ static void Slot_Scan(void)
         unsigned size;const char *name;char folder_name[104];
         result=f_readdir(&dir,&fileinfo);
         if(result!=FR_OK || !fileinfo.fname[0]) break;
+        Slot_BusyTick();
         if(Slot_Hidden(&fileinfo)) continue;
         if(fileinfo.fattrib&AM_DIR) {
             if(!slot_shelf_total || !slot_shelf_names[slot_shelf[slot_platform]][0])continue; /* those are shelves */
@@ -634,7 +638,7 @@ static unsigned Slot_ChangeFolder(int direction)
     next=(now+(direction>0?1:slot_shelf_total-1))%slot_shelf_total;
     slot_shelf_index[slot_platform][now]=slot_index[slot_platform];
     slot_shelf[slot_platform]=next;slot_index[slot_platform]=slot_shelf_index[slot_platform][next];
-    slot_config_dirty=1;Slot_Scan();return 1;
+    slot_config_dirty=1;Slot_Busy(1);Slot_Scan();slot_busy=0;return 1;
 }
 static unsigned Slot_ChangeShelf(int direction)
 {
@@ -642,12 +646,13 @@ static unsigned Slot_ChangeShelf(int direction)
     Slot_ClearNav();
     for(n=1;n<SLOT_SHELF_COUNT;n++) {
         slot_platform=(original+(direction>0?n:SLOT_SHELF_COUNT-n))%SLOT_SHELF_COUNT;
+        Slot_Busy(0);
         if(slot_platform==SLOT_FAVOURITES?Slot_ScanFavourites()!=0:Slot_ShelfAvailable()) {
             if(slot_platform!=SLOT_FAVOURITES)slot_last_platform=slot_platform;
-            slot_config_dirty=1;Slot_Scan();return 1;
+            slot_config_dirty=1;Slot_Busy(1);Slot_Scan();slot_busy=0;return 1;
         }
     }
-    slot_platform=original;
+    slot_platform=original;slot_busy=0;
     /* The skipped systems replaced the folder list: read this one again. */
     if(original!=SLOT_FAVOURITES)Slot_ListShelves();
     return 0;
@@ -656,8 +661,9 @@ static unsigned Slot_ShowFavourites(void)
 {
     unsigned original=slot_platform;
     slot_platform=SLOT_FAVOURITES;
-    if(!Slot_ScanFavourites()){slot_platform=original;return 0;}
-    slot_config_dirty=1;Slot_Scan();return 1;
+    Slot_Busy(0);
+    if(!Slot_ScanFavourites()){slot_platform=original;slot_busy=0;return 0;}
+    slot_config_dirty=1;Slot_Scan();slot_busy=0;return 1;
 }
 static unsigned Slot_FavouriteKey(void)
 {

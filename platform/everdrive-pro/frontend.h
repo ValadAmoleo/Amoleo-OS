@@ -49,6 +49,7 @@ static unsigned slot_count;
 static const char *slot_toast;
 static unsigned slot_start,slot_start_folder;
 static unsigned slot_toast_start;
+#include "slot_busy.h"
 #include "slot_favourites.h"
 
 #include "slot_theme_io.h"
@@ -101,6 +102,7 @@ static void Slot_Stem(unsigned index,char *out,unsigned size)
 }
 #include "shelves.h"
 #include "slot_star.h"
+#include "slot_busy_screen.h"
 static void Slot_ReadTitle(void)
 {
     slot_title[0]=0;
@@ -200,7 +202,7 @@ static void Slot_FillCacheWindow(int centre,unsigned count)
         snprintf(slot_path,sizeof(slot_path),SLOT_DIR "/%s/%s/%s.bmp",slot_skeuo?"CARTS":"CARTS_FLAT",slot_platform_names[platform],slot_line);
         slot_cache[i].missing=!Slot_LoadBMP(slot_path,(uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),platform);
         if(slot_cache[i].missing)Slot_LoadFallback((uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),slot_line,platform);
-        Slot_Star((uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),index);
+        Slot_Badges((uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),index);Slot_BusyTick();
         slot_cache[i].index=index;slot_cache[i].valid=1;
     }
 }
@@ -216,7 +218,7 @@ static void Slot_FinishArt(unsigned missing)
     SlotCache *cache=&slot_cache[slot_art_bank];
     Slot_CancelArt();
     if(missing){Slot_Stem(cache->index,slot_line,sizeof(slot_line));Slot_LoadFallback((uint16_t*)Slot_CachedPixels(cache),slot_line,Slot_GamePlatform(cache->index));}
-    Slot_Star((uint16_t*)Slot_CachedPixels(cache),cache->index);
+    Slot_Badges((uint16_t*)Slot_CachedPixels(cache),cache->index);
     Slot_InvalidateFastSource(Slot_CachedPixels(cache));
     cache->valid=1;cache->missing=missing;slot_art_changed=1;
 }
@@ -443,13 +445,14 @@ static FRESULT Slot_OpenShelfDirectory(void)
     snprintf(slot_library[slot_platform],MAX_path_len,"/Games/%s",slot_platform_names[slot_platform]);
     return first;
 }
+static void Slot_ScanBlank(void){if(!slot_busy){Slot_BlankShelf();Slot_Present();}}
 static unsigned Slot_ScanShelf(unsigned show_blank,unsigned skip_empty)
 {
     FRESULT result;
     SetPSRampage(0);
     slot_count=0; slot_warning=0; slot_skipped=0; slot_scan_error=0;slot_scan_missing=0;
     if(slot_initial_scan)show_blank=0;
-    if(show_blank && !skip_empty){Slot_BlankShelf();Slot_Present();show_blank=0;}
+    if(show_blank && !skip_empty){Slot_ScanBlank();show_blank=0;}
     if(slot_platform==SLOT_FAVOURITES){
         Slot_SetFolder();
         slot_count=Slot_ScanFavourites();
@@ -460,6 +463,7 @@ static unsigned Slot_ScanShelf(unsigned show_blank,unsigned skip_empty)
     if(result!=FR_OK) { slot_scan_error=!slot_scan_missing; slot_shelf_total=0; Slot_SetFolder(); goto done; }
     if(skip_empty && !slot_shelf_total)return 0;
     if(slot_return_pending && slot_platform==slot_return_platform)Slot_ReturnShelf();
+    if(slot_busy)Slot_Busy(1);
     Slot_SetFolder();
     result=f_opendir(&dir,slot_folder);
     if(result!=FR_OK) { slot_scan_error=!Slot_FileMissing(result); goto done; }
@@ -469,6 +473,7 @@ static unsigned Slot_ScanShelf(unsigned show_blank,unsigned skip_empty)
         const char *name=fileinfo.fname;
         unsigned size=fileinfo.fsize;
         char folder_name[104];
+        Slot_BusyTick();
         if(Slot_Hidden(&fileinfo)) continue;
         if(fileinfo.fattrib&AM_DIR) {
             /* Without a named shelf these folders are the shelves. */
@@ -482,7 +487,7 @@ static unsigned Slot_ScanShelf(unsigned show_blank,unsigned skip_empty)
             if(strlen(name)>=sizeof(pFilename_temp.filename)) { slot_skipped++; continue; }
         }
         if(slot_count>=MAX_files) { slot_warning=1; continue; }
-        if(show_blank){Slot_BlankShelf();Slot_Present();show_blank=0;}
+        if(show_blank){Slot_ScanBlank();show_blank=0;}
         Launcher_StoreFileRecord(slot_count++,name,size);
     }
     if(result!=FR_OK) slot_scan_error=1;
@@ -490,7 +495,7 @@ static unsigned Slot_ScanShelf(unsigned show_blank,unsigned skip_empty)
     Sort_file(slot_count);
  done:
     if(skip_empty && !slot_count && !slot_scan_error)return 0;
-    if(show_blank){Slot_BlankShelf();Slot_Present();}
+    if(show_blank){Slot_ScanBlank();}
     Slot_ResetCache();
     if(slot_index[slot_platform]>=slot_count)
         slot_index[slot_platform]=slot_platform==SLOT_FAVOURITES && slot_count?slot_count-1:0;
@@ -513,11 +518,13 @@ static unsigned Slot_ChangeShelf(int direction)
     Slot_ClearNav();
     for(n=1;n<SLOT_SHELF_COUNT;n++) {
         slot_platform=(original+(direction>0?n:SLOT_SHELF_COUNT-n))%SLOT_SHELF_COUNT;
+        Slot_Busy(0);
         if(Slot_ScanShelf(1,1)) {
             if(slot_platform!=SLOT_FAVOURITES)slot_last_platform=slot_platform;
-            slot_config_dirty=1;return 1;
+            slot_config_dirty=1;slot_busy=0;return 1;
         }
     }
+    slot_busy=0;
     slot_platform=original;slot_count=count;slot_warning=warning;slot_skipped=skipped;
     slot_scan_error=error;slot_scan_missing=missing;
     /* The skipped systems replaced the folder list: read this one again. */
@@ -535,14 +542,16 @@ static unsigned Slot_ChangeFolder(int direction)
     next=(now+(direction>0?1:slot_shelf_total-1))%slot_shelf_total;
     slot_shelf_index[slot_platform][now]=slot_index[slot_platform];
     slot_shelf[slot_platform]=next;slot_index[slot_platform]=slot_shelf_index[slot_platform][next];
-    slot_config_dirty=1;Slot_Scan();return 1;
+    slot_config_dirty=1;Slot_Busy(1);Slot_Scan();slot_busy=0;return 1;
 }
 static unsigned Slot_ShowFavourites(void)
 {
     unsigned original=slot_platform,count=slot_count,warning=slot_warning,skipped=slot_skipped;
     unsigned error=slot_scan_error,missing=slot_scan_missing;
     slot_platform=SLOT_FAVOURITES;
-    if(Slot_ScanShelf(1,1)){slot_config_dirty=1;return 1;}
+    Slot_Busy(0);
+    if(Slot_ScanShelf(1,1)){slot_config_dirty=1;slot_busy=0;return 1;}
+    slot_busy=0;
     slot_platform=original;slot_count=count;slot_warning=warning;slot_skipped=skipped;
     slot_scan_error=error;slot_scan_missing=missing;
     Slot_SetFolder();

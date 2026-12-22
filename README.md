@@ -14,7 +14,8 @@
 - Favourites on the Omega DE, as on the GBA Pro.
 - "Put in NOR (Mode B)" in the B menu (Omega DE).
 - Scrolling titles, and the title and version on the loading screen.
-- A star on the cartridge of each favourite.
+- A star on the cartridge of each favourite, and a region flag read from the game's header.
+- The shelf's name and a spinner while a shelf is read.
 - A start shelf: choose which shelf opens at power on.
 - A scrolling description of the highlighted setting, also listed in Help.
 
@@ -140,7 +141,8 @@ Theme Studio resizes the image and saves `SYSTEM/SLOT/THEME.BIN`. It does not in
 | Button | Action |
 | --- | --- |
 | Left / Right | Choose a game; hold to scroll |
-| L / R | Jump to the previous or next letter |
+| L / R | Jump to the previous or next letter, when you let go |
+| Hold L / R for 1 second | Change system, when you let go |
 | Select + L / R | Change system, including Favourites |
 | Select | Add or remove a favourite, when you let go |
 | Hold Select for 2 seconds | Go to Favourites, when you let go |
