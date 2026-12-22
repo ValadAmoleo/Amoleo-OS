@@ -8,6 +8,10 @@ Edition only so far.
   goes back to the menu.
 - **R** zooms in (up to 2.5 times) and **L** out. Zoomed in, the D-pad moves
   around the picture; hold **A** to turn and tilt.
+- **L and R together** go back to the opening view.
+- **A**, or zooming on past the limit with **R**, opens the face nearest you flat
+  and large, small print and all. The D-pad scrolls; **B** or **L** returns.
+- While it moves the box is drawn at half resolution, and sharp once it stops.
 - Versions of a game share the cart's box.
 
 ## Making the art
@@ -20,18 +24,19 @@ them for your own card (needs Python, Pillow and curl):
 
 They come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com/)
 through the [launchbox-covers](https://github.com/Denarmo/launchbox-covers)
-index. Files go to `SYSTEM/SLOT/BOXES/<GBA|GB|GBC>/<game>.box`, about 80 KB each.
+index. Files go to `SYSTEM/SLOT/BOXES/<GBA|GB|GBC>/<game>.box`, about 100 KB each,
+with a `.big` file beside it of up to 650 KB for the close-ups.
 
 ## Your own scans
 
 For sides the database lacks, or has poorly, cut faces from your own scans into a
-folder as `front`, `back`, `left`, `right` or `top` (`.png` or `.jpg`). Each one
+folder as `front`, `back`, `left`, `right`, `top` or `bottom` (`.png` or `.jpg`). Each one
 you supply replaces that face; the rest still come from the database:
 
     python tools/make_box_art.py --card E:/ --cache D:/boxcache --faces D:/scans/game --only "Game"
 
 `left` is the side you see on turning the box Right; `top` is as read with the
-front toward you. There is no bottom face.
+front toward you.
 
 ## Limits
 

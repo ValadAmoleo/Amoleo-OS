@@ -2,15 +2,15 @@
    tools/make_box_art.py: SYSTEM/SLOT/BOXES/<system>/<game>.box
      bytes 0..15  "SBX1", width, height, depth (texels), faces mask,
                   colours per face (0 means 112), 7 zero
-     then, for each face in the mask (front, right side, back, left side, top):
+     then, for each face in the mask (front, right side, back, left side, top, bottom):
      that many colours (BGR555), then width x height texels (depth x height for
-     a side, width x depth for the top), stored column by column. A box never
+     a side, width x depth for an end), stored column by column. A box never
      shows both faces of a pair, so the front and back share one run of the
-     palette, the sides a second and the top a third, and lighting a face is
+     palette, the sides a second and the ends a third, and lighting a face is
      just dimming its run. Texels are stored already offset into their run:
-     16 for front and back, then 16+colours, then 16+2*colours. A file with a
-     top therefore has at most 80 colours a face. */
-#define BOX_COLOURS 112     /* the most, without a top */
+     16 for front and back, then 16+colours, then 16+2*colours. A file with an
+     end therefore has at most 80 colours a face. */
+#define BOX_COLOURS 112     /* the most, without an end */
 #define BOX_TOP_COLOURS 80
 #define BOX_MAX_WIDTH 192
 #define BOX_MAX_HEIGHT 192
@@ -23,8 +23,8 @@
 enum { BOX_BACKGROUND, BOX_INK, BOX_TOP, BOX_BOTTOM, BOX_FIRST=16 };
 typedef struct {
     int width,height,depth,colours;
-    const unsigned char *face[5];   /* 0: this face has no scan */
-    const uint16_t *palette[5];
+    const unsigned char *face[6];   /* 0: this face has no scan */
+    const uint16_t *palette[6];
 } SlotBox;
 /* One screen column: texel pointer (or 0 with a flat index), rows and step. */
 typedef struct {
@@ -50,9 +50,9 @@ static unsigned Box_Parse(SlotBox *box,const unsigned char *data,unsigned size)
     if(box->width<8 || box->width>BOX_MAX_WIDTH || box->height<8 ||
        box->height>BOX_MAX_HEIGHT || !box->depth || box->depth>BOX_MAX_DEPTH) return 0;
     box->colours=data[8]?data[8]:BOX_COLOURS;
-    if(box->colours>((data[7]&16)?BOX_TOP_COLOURS:BOX_COLOURS)) return 0;
-    for(i=0;i<5;i++) {
-        unsigned across=i==1||i==3?box->depth:box->width,bytes=across*(i==4?box->depth:box->height);
+    if(box->colours>((data[7]&48)?BOX_TOP_COLOURS:BOX_COLOURS)) return 0;
+    for(i=0;i<6;i++) {
+        unsigned across=i==1||i==3?box->depth:box->width,bytes=across*(i>=4?box->depth:box->height);
         unsigned padded=(bytes+1)&~1u; /* keeps the next palette aligned */
         box->face[i]=0; box->palette[i]=0;
         if(!(data[7]&(1<<i))) continue;
@@ -78,10 +78,10 @@ static void Box_Palette(const SlotBox *box,int angle,int pitch,const int *visibl
         if(facing<0) facing=-facing;
         palette[BOX_TOP]=palette[BOX_BOTTOM]=Box_Dim((uint16_t)(12|12<<5|13<<10),112+(144*facing>>14));
     }
-    for(f=0;f<5;f++) {
-        int facing,light,first=BOX_FIRST+(f==4?2:f&1)*box->colours;
-        if(!visible[f] || (f==4 && !box->face[4])) continue;
-        if(f==4) facing=Box_Sin(pitch);
+    for(f=0;f<6;f++) {
+        int facing,light,first=BOX_FIRST+(f>=4?2:f&1)*box->colours;
+        if(!visible[f] || (f>=4 && !box->face[f])) continue;
+        if(f>=4) facing=Box_Sin(pitch);
         else facing=(int)((long long)(f&1?Box_Sin(angle):Box_Cos(angle))*Box_Cos(pitch)>>14);
         if(facing<0) facing=-facing;
         light=112+(144*facing>>14);
@@ -91,8 +91,9 @@ static void Box_Palette(const SlotBox *box,int angle,int pitch,const int *visibl
 }
 /* Projects the four upright edges and fills in what each screen column shows.
    visible[f] is set for the faces that face the camera. */
-/* zoom is Q8; pan_x and pan_y slide the picture, in screen pixels. */
-static void Box_Project(const SlotBox *box,int angle,int zoom,int pan_x,int pan_y,
+/* zoom is Q8; pan_x and pan_y slide the picture, in screen pixels. half draws
+   at 120 x 72, for doubling: a quarter of the work while the box is moving. */
+static void Box_Project(const SlotBox *box,int angle,int zoom,int pan_x,int pan_y,int half,
                         BoxColumn *columns,int *visible)
 {
     int s=Box_Sin(angle),c=Box_Cos(angle);
@@ -100,16 +101,17 @@ static void Box_Project(const SlotBox *box,int angle,int zoom,int pan_x,int pan_
     /* The camera stays 3.3 box heights away. Scaled so the front face, head
        on and not zoomed, is 116 rows tall. */
     int distance=box->height*420/128;
-    int focal=116*(distance-half_d)/box->height*zoom>>8;
+    int focal=(116*(distance-half_d)/box->height*zoom>>8)>>half;
+    int width=240>>half,rows=BOX_ROWS>>half,middle=BOX_CENTRE>>half;
     int sx[4],iz[4],f,x;
     const int px[4]={-half_w,box->width-half_w,box->width-half_w,-half_w};
     const int pz[4]={-half_d,-half_d,box->depth-half_d,box->depth-half_d};
     for(f=0;f<4;f++) {
         int rx=(px[f]*c-pz[f]*s)>>6,z=(distance<<8)+((px[f]*s+pz[f]*c)>>6); /* Q8 */
-        sx[f]=((120+pan_x)<<8)+focal*rx/(z>>8);
+        sx[f]=(((120+pan_x)<<8)>>half)+focal*rx/(z>>8);
         iz[f]=(1<<30)/z;
     }
-    for(x=0;x<240;x++){columns[x].texels=0;columns[x].top=columns[x].bottom=BOX_CENTRE;columns[x].flat=BOX_BACKGROUND;}
+    for(x=0;x<width;x++){columns[x].texels=0;columns[x].top=columns[x].bottom=middle;columns[x].flat=BOX_BACKGROUND;}
     for(f=0;f<4;f++) {
         int next=(f+1)&3,across=f&1?box->depth:box->width;
         int left=sx[f],right=sx[next],span=right-left,first,last,diz,duz;
@@ -118,7 +120,7 @@ static void Box_Project(const SlotBox *box,int angle,int zoom,int pan_x,int pan_
         if(span<=0) continue;
         first=(left+127)>>8; last=(right+127)>>8; /* columns whose centre is inside */
         if(first<0) first=0;
-        if(last>240) last=240;
+        if(last>width) last=width;
         /* 1/z and u/z are straight lines across the screen: perspective correct. */
         diz=(int)(((long long)(iz[next]-iz[f])<<16)/span);      /* per Q8 step */
         duz=(int)(((long long)across*iz[next]<<16)/span);
@@ -128,14 +130,14 @@ static void Box_Project(const SlotBox *box,int angle,int zoom,int pan_x,int pan_
             BoxColumn *column=&columns[x];
             int w=(int)(iz_at>>16),u=(int)(uz_at>>16)/w;
             int rows_q8=(focal*box->height*w)>>14;              /* column height */
-            int top=((BOX_CENTRE+pan_y)<<8)-rows_q8/2,step=(int)(((unsigned)box->height<<24)/rows_q8);
+            int top=(((BOX_CENTRE+pan_y)<<8)>>half)-rows_q8/2,step=(int)(((unsigned)box->height<<24)/rows_q8);
             int y0=(top+127)>>8,y1=(top+rows_q8+127)>>8;
             if(u<0) u=0;
             if(u>=across) u=across-1;
             column->v=(int)((long long)step*((y0<<8)+128-top)>>8);
             column->step=step;
             if(y0<0){column->v+=-y0*step;y0=0;}
-            if(y1>BOX_ROWS) y1=BOX_ROWS;
+            if(y1>rows) y1=rows;
             column->top=y0; column->bottom=y1;
             column->texels=box->face[f]?box->face[f]+u*box->height:0;
             column->flat=BOX_FIRST+(f&1)*box->colours;
@@ -149,6 +151,24 @@ static inline unsigned Box_Texel(const BoxColumn *c,int y,int *v)
     if(y<c->top || y>=c->bottom) return BOX_BACKGROUND;
     if(c->texels){index=c->texels[*v>>16];*v+=c->step;}
     return index;
+}
+/* The 120 columns of a half resolution projection, each pixel doubled. */
+static void SLOT_FAST Box_DrawHalf(uint16_t *page,const BoxColumn *columns)
+{
+    const uint16_t blank=BOX_BACKGROUND|BOX_BACKGROUND<<8;
+    int x,y;
+    for(x=0;x<120;x++) {
+        const BoxColumn *c=&columns[x];
+        uint16_t *out=page+x;
+        const unsigned char *texels=c->texels;
+        int v=c->v,step=c->step,flat=c->flat*0x101;
+        for(y=0;y<c->top;y++,out+=240) out[0]=out[120]=blank;
+        if(texels)
+            for(;y<c->bottom;y++,out+=240,v+=step){unsigned p=texels[v>>16];out[0]=out[120]=(uint16_t)(p|p<<8);}
+        else
+            for(;y<c->bottom;y++,out+=240) out[0]=out[120]=(uint16_t)flat;
+        for(;y<BOX_ROWS/2;y++,out+=240) out[0]=out[120]=blank;
+    }
 }
 static void SLOT_FAST Box_Draw(uint16_t *page,const BoxColumn *columns)
 {
@@ -196,12 +216,12 @@ static const signed char box_corners[6][4][3]={
     {{-1, 1,-1},{ 1, 1,-1},{ 1, 1, 1},{-1, 1, 1}},   /* bottom */
 };
 /* Fills shapes[] with the faces that face the camera; returns how many. */
-static unsigned Box_Shapes(const SlotBox *box,int angle,int pitch,int zoom,int pan_x,int pan_y,
+static unsigned Box_Shapes(const SlotBox *box,int angle,int pitch,int zoom,int pan_x,int pan_y,int half,
                            BoxShape *shapes,int *visible)
 {
     int s=Box_Sin(angle),c=Box_Cos(angle),sp=Box_Sin(pitch),cp=Box_Cos(pitch);
     int distance=box->height*420/128;
-    int focal=116*(distance-box->depth/2)/box->height*zoom>>8;
+    int focal=(116*(distance-box->depth/2)/box->height*zoom>>8)>>half;
     unsigned count=0;int f,i;
     for(f=0;f<6;f++) {
         BoxPoint p[4];long long area=0;
@@ -215,8 +235,8 @@ static unsigned Box_Shapes(const SlotBox *box,int angle,int pitch,int zoom,int p
             int x1=(x*c-z*s)>>6,z1=(x*s+z*c)>>6;                  /* Q8: turn */
             int y2=(int)((((long long)y<<8)*cp+(long long)z1*sp)>>14);       /* tilt */
             int z2=(int)((-((long long)y<<8)*sp+(long long)z1*cp)>>14)+(distance<<8);
-            p[i].x=((120+pan_x)<<8)+(int)((long long)focal*x1/(z2>>8));
-            p[i].y=((BOX_CENTRE+pan_y)<<8)+(int)((long long)focal*y2/(z2>>8));
+            p[i].x=(((120+pan_x)<<8)>>half)+(int)((long long)focal*x1/(z2>>8));
+            p[i].y=(((BOX_CENTRE+pan_y)<<8)>>half)+(int)((long long)focal*y2/(z2>>8));
             p[i].iz=(1<<30)/(z2>>4);
             p[i].uz=i==1||i==2?across*p[i].iz:0;
             p[i].vz=i>=2?down*p[i].iz:0;
@@ -244,27 +264,29 @@ static unsigned Box_Shapes(const SlotBox *box,int angle,int pitch,int zoom,int p
             if(a->y<shape->top)shape->top=a->y;
             if(b->y>shape->bottom)shape->bottom=b->y;
         }
-        shape->texels=f<5?box->face[f]:0;
+        shape->texels=box->face[f];
         shape->across=across;shape->down=down;
         shape->flat=f==4?BOX_TOP:f==5?BOX_BOTTOM:BOX_FIRST+(f&1)*box->colours;
         count++;
     }
     return count;
 }
-static inline int Box_Texture(int tz,int iz,int size)
+/* tz/iz in Q16, given one reciprocal of iz for both texture axes. */
+static inline int Box_Texture(int tz,unsigned reciprocal,int size)
 {
-    unsigned t=((unsigned)tz<<5)/(unsigned)iz;
-    if(t>=(unsigned)size<<5) t=(size<<5)-1;
-    return (int)(t<<11);                        /* Q16 */
+    unsigned t=(unsigned)(((unsigned long long)(unsigned)tz*reciprocal)>>16);
+    if(t>=(unsigned)size<<16) t=((unsigned)size<<16)-1;
+    return (int)t;
 }
-static void SLOT_FAST Box_Solid(uint16_t *page,const BoxShape *shapes,unsigned count)
+static void SLOT_FAST Box_Solid(uint16_t *page,const BoxShape *shapes,unsigned count,int half)
 {
     uint32_t line[60];
     unsigned char *pixels=(unsigned char*)line;
     int y,i;unsigned n;
-    for(y=0;y<BOX_ROWS;y++,page+=120) {
+    int width=240>>half;
+    for(y=0;y<BOX_ROWS>>half;y++,page+=120<<half) {
         int centre=(y<<8)+128;
-        for(i=0;i<60;i++) line[i]=BOX_BACKGROUND*0x01010101u;
+        for(i=0;i<width/4;i++) line[i]=BOX_BACKGROUND*0x01010101u;
         for(n=0;n<count;n++) {
             const BoxShape *shape=&shapes[n];
             int left=0x7fffffff,right=-0x7fffffff,first,last,x,span;
@@ -287,7 +309,7 @@ static void SLOT_FAST Box_Solid(uint16_t *page,const BoxShape *shapes,unsigned c
             }
             first=(left+127)>>8;last=(right+127)>>8;
             if(first<0)first=0;
-            if(last>240)last=240;
+            if(last>width)last=width;
             if(first>=last) continue;
             if(!shape->texels) {
                 for(x=first;x<last;x++) pixels[x]=shape->flat;
@@ -302,16 +324,16 @@ static void SLOT_FAST Box_Solid(uint16_t *page,const BoxShape *shapes,unsigned c
                     if(step>32) step=32;
                     if(!have) {
                         t=(int)((((x<<8)+128)-left)*scale);
-                        w=iz[0]+(int)((long long)(iz[1]-iz[0])*t>>24);
-                        u=Box_Texture(uz[0]+(int)((long long)(uz[1]-uz[0])*t>>24),w,shape->across);
-                        v=Box_Texture(vz[0]+(int)((long long)(vz[1]-vz[0])*t>>24),w,shape->down);
+                        w=(int)(0xffffffffu/(unsigned)(iz[0]+(int)((long long)(iz[1]-iz[0])*t>>24)));
+                        u=Box_Texture(uz[0]+(int)((long long)(uz[1]-uz[0])*t>>24),(unsigned)w,shape->across);
+                        v=Box_Texture(vz[0]+(int)((long long)(vz[1]-vz[0])*t>>24),(unsigned)w,shape->down);
                         have=1;
                     }
                     if(!step){pixels[x]=shape->texels[(u>>16)*shape->down+(v>>16)];break;}
                     t=(int)(((((x+step)<<8)+128)-left)*scale);
-                    w=iz[0]+(int)((long long)(iz[1]-iz[0])*t>>24);
-                    u1=Box_Texture(uz[0]+(int)((long long)(uz[1]-uz[0])*t>>24),w,shape->across);
-                    v1=Box_Texture(vz[0]+(int)((long long)(vz[1]-vz[0])*t>>24),w,shape->down);
+                    w=(int)(0xffffffffu/(unsigned)(iz[0]+(int)((long long)(iz[1]-iz[0])*t>>24)));
+                    u1=Box_Texture(uz[0]+(int)((long long)(uz[1]-uz[0])*t>>24),(unsigned)w,shape->across);
+                    v1=Box_Texture(vz[0]+(int)((long long)(vz[1]-vz[0])*t>>24),(unsigned)w,shape->down);
                     if(step==32){du=(u1-u)/32;dv=(v1-v)/32;}else{du=(u1-u)/step;dv=(v1-v)/step;}
                     {
                         const unsigned char *texels=shape->texels;
@@ -322,6 +344,9 @@ static void SLOT_FAST Box_Solid(uint16_t *page,const BoxShape *shapes,unsigned c
                 }
             }
         }
-        for(i=0;i<60;i++) ((uint32_t*)page)[i]=line[i];
+        if(half) {                              /* each pixel twice, each row twice */
+            for(i=0;i<120;i++) page[i]=page[i+120]=(uint16_t)(pixels[i]*0x101);
+        } else
+            for(i=0;i<60;i++) ((uint32_t*)page)[i]=line[i];
     }
 }

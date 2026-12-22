@@ -6,6 +6,7 @@
 #undef main
 
 static uint16_t view_palette[256];
+static int n_back;
 static int view_zoom=256,view_x,view_y;
 static void save_view(const char *name)
 {
@@ -21,7 +22,7 @@ static void save_view(const char *name)
 static void render(const SlotBox *box,int angle,unsigned *visible_mask,unsigned *columns_used)
 {
     int visible[4],x;unsigned i;
-    Box_Project(box,angle,view_zoom,view_x,view_y,box_columns,visible);
+    Box_Project(box,angle,view_zoom,view_x,view_y,0,box_columns,visible);
     Box_Draw(box_pages[box_shown],box_columns);
     Box_Palette(box,angle,0,visible,view_palette);
     *visible_mask=0;*columns_used=0;
@@ -37,8 +38,8 @@ static void render(const SlotBox *box,int angle,unsigned *visible_mask,unsigned 
 static unsigned tilted(const SlotBox *box,int angle,int pitch,int zoom)
 {
     int visible[6];unsigned n,count,mask=0;
-    count=Box_Shapes(box,angle,pitch,zoom,0,0,box_shapes,visible);
-    Box_Solid(box_pages[box_shown],box_shapes,count);
+    count=Box_Shapes(box,angle,pitch,zoom,0,0,0,box_shapes,visible);
+    Box_Solid(box_pages[box_shown],box_shapes,count,0);
     Box_Palette(box,angle,pitch,visible,view_palette);
     for(n=0;n<6;n++)if(visible[n])mask|=1<<n;
     return mask;
@@ -116,6 +117,37 @@ int main(int argc,char **argv)
         CHECK(((box_pages[box_shown][(72*240+120)/2])&255)==176);
         CHECK((view_palette[176]>>5&31)>0 && !(view_palette[176]&31));
     }
+    /* Both ends: the bottom is drawn from its scan, in the ends' palette run. */
+    {
+        unsigned at=16,face,n,c;
+        memset(data,0,16);memcpy(data,"SBX1",4);data[4]=data[5]=192;data[6]=35;data[7]=63;data[8]=80;
+        for(face=0;face<6;face++){
+            n=(face==1||face==3?35:192)*(face>=4?35:192);n+=n&1;
+            for(c=0;c<80;c++)((uint16_t*)(data+at))[c]=face==5?0x7c00:0x1f;at+=160;
+            memset(data+at,16+80*(face>=4?2:face&1),n);at+=n;
+        }
+        CHECK(at<=BOX_FILE_LIMIT && Box_Parse(&box,data,at) && box.face[5]);
+        CHECK(tilted(&box,0,128,256)==32);
+        CHECK(((box_pages[box_shown][(72*240+120)/2])&255)==176);
+        CHECK((view_palette[176]>>10&31)>0 && !(view_palette[176]&31));
+    }
+    /* Half resolution draws the same box, doubled. */
+    {
+        static uint16_t sharp[120*160];unsigned different,pass,n;int visible[6];
+        size=fake(data,192,192,35,15);CHECK(Box_Parse(&box,data,size));
+        for(pass=0;pass<2;pass++){
+            if(!pass){render(&box,48,&mask,&used);} else tilted(&box,48,40,256);
+            memcpy(sharp,box_pages[box_shown],sizeof(sharp));
+            memset(box_pages[box_shown],0xff,sizeof(sharp));
+            if(!pass){Box_Project(&box,48,256,0,0,1,box_columns,visible);Box_DrawHalf(box_pages[box_shown],box_columns);}
+            else {n=Box_Shapes(&box,48,40,256,0,0,1,box_shapes,visible);Box_Solid(box_pages[box_shown],box_shapes,n,1);}
+            for(different=0,i=0;i<240*BOX_ROWS;i++){
+                unsigned a=(sharp[i/2]>>(i&1?8:0))&255,b=(box_pages[box_shown][i/2]>>(i&1?8:0))&255;
+                different+=a!=b;
+            }
+            CHECK(different<1200);
+        }
+    }
     /* Tilting: Up shows the bottom, Down the top, never both or two opposites. */
     size=fake(data,192,192,35,15);CHECK(Box_Parse(&box,data,size));
     CHECK(tilted(&box,0,128,256)==32);CHECK(tilted(&box,0,384,256)==16);
@@ -158,6 +190,22 @@ int main(int argc,char **argv)
     mock_keys[62]=KEY_B;mock_keys[66]=KEY_B;  /* leave the viewer, then the menu */
     Slot_CartBack();
     CHECK(box_frames>50);CHECK(mock_event==67);
+    /* L and R together go back to the opening view. */
+    {
+        int visible[6];static uint16_t opening[120*160];
+        size=fake(data,128,128,23,15);CHECK(Box_Parse(&box,data,size));
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        for(i=2;i<20;i++)mock_keys[i]=KEY_RIGHT|KEY_UP;
+        for(i=22;i<30;i++)mock_keys[i]=KEY_R;
+        for(i=30;i<34;i++)mock_keys[i]=KEY_R|KEY_L;
+        for(i=34;i<37;i++)mock_keys[i]=KEY_L;
+        mock_keys[60]=KEY_B;
+        {BoxViewState state={0};CHECK(Box_View(&box,"reset",&state,0)==-1);}
+        memcpy(opening,box_pages[box_shown],BOX_ROWS*240);
+        Box_Project(&box,BOX_OPENING,256,0,0,0,box_columns,visible);
+        Box_Draw(box_pages[box_shown],box_columns);
+        CHECK(!memcmp(opening,box_pages[box_shown],BOX_ROWS*240));
+    }
 
     /* The menu itself, for a GBA game with a box. */
     f_mkdir("/Games/GBA");put_file("/Games/GBA/Super Mario Advance.gba","ROM",3);
@@ -169,6 +217,55 @@ int main(int argc,char **argv)
         fprintf(f,"P6 240 160 255\n");
         for(i=0;i<240*160;i++){unsigned p=slot_frame[i];fputc((p&31)*255/31,f);fputc(((p>>5)&31)*255/31,f);fputc(((p>>10)&31)*255/31,f);}
         fclose(f);
+    }
+
+    /* Close-ups: A or zooming past the limit opens the nearest face; B or L
+       returns to the box as it was. */
+    CHECK(Box_Facing(0,0)==0 && Box_Facing(128,0)==3 && Box_Facing(384,0)==1);
+    CHECK(Box_Facing(256,0)==2 && Box_Facing(0,384)==4 && Box_Facing(0,128)==5);
+    {
+        static unsigned char bigger[512+512+480*480+512];
+        BoxViewState state={0};BoxBig big;FIL file;int x,y,bad;
+        memset(bigger,0,sizeof(bigger));memcpy(bigger,"SBD1",4);bigger[4]=1;
+        bigger[8]=480&255;bigger[9]=480>>8;bigger[10]=480&255;bigger[11]=480>>8;bigger[13]=2;
+        for(y=0;y<480;y++)for(x=0;x<480;x++)bigger[1024+y*480+x]=(unsigned char)(1+(x/4+y/2*7)%251);
+        put_file("/SYSTEM/big.big",bigger,sizeof(bigger));
+        CHECK(f_open(&file,"/SYSTEM/big.big",FA_READ)==FR_OK);
+        CHECK(Big_Open(&big,&file,0) && big.rows<480 && big.rows>=160);
+        CHECK(!Big_Open(&big,&file,2));
+        CHECK(Big_Open(&big,&file,0));
+        /* scroll down, up and jump about: every row drawn must be the right one */
+        {
+            static const int tops[]={160,164,168,240,300,320,316,200,100,0,4,320,0,170};
+            int n;
+            for(n=0;n<14;n++){
+                CHECK(Big_Draw(&big,box_pages[0],(n%3)*40,tops[n]));
+                for(bad=0,y=0;y<160;y++)for(x=0;x<240;x+=7)
+                    bad+=((box_pages[0][(y*240+x)/2]>>(x&1?8:0))&255)!=bigger[1024+(tops[n]+y)*480+(n%3)*40+x];
+                CHECK(!bad);
+            }
+        }
+        f_close(&file);
+        size=fake(data,128,128,23,15);CHECK(Box_Parse(&box,data,size));
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_A;                       /* tap */
+        CHECK(Box_View(&box,"a",&state,1)==0);
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        for(i=2;i<120;i++)mock_keys[i]=KEY_R;     /* on past the limit */
+        CHECK(Box_View(&box,"r",&state,1)==0 && state.zoom==BOX_ZOOM_MAX);
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_A;mock_keys[3]=KEY_A|KEY_LEFT;mock_keys[6]=KEY_B;
+        CHECK(Box_View(&box,"turn",&state,1)==-1);/* A with the D-pad is not a tap */
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_A;mock_keys[6]=KEY_B;
+        CHECK(Box_View(&box,"none",&state,0)==-1);/* no close-ups: A does nothing */
+        CHECK(f_open(&file,"/SYSTEM/big.big",FA_READ)==FR_OK);
+        for(n_back=0;n_back<2;n_back++){
+            memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+            mock_keys[2]=KEY_DOWN;mock_keys[3]=KEY_RIGHT;mock_keys[6]=n_back?KEY_L:KEY_B;
+            CHECK(Box_CloseUp(&file,0));CHECK(mock_event==7);
+        }
+        f_close(&file);
     }
 
     if(argc>2){

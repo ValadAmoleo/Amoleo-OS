@@ -31,8 +31,8 @@ PLATFORMS = {
 EXTENSIONS = {"GBA": (".gba", ".agb"), "GB": (".gb",), "GBC": (".gbc",)}
 MAX_WIDTH, MAX_HEIGHT, MAX_DEPTH, COLOURS = 192, 192, 64, 112
 TOP_COLOURS = 80
-FACE_FILES = {"front": "front", "back": "back", "left": "spine", "right": "right", "top": "top"}
-MAX_FILE = 0x18000  # what the viewer can hold in memory
+FACE_FILES = {"front": "front", "back": "back", "left": "spine", "right": "right", "top": "top", "bottom": "bottom"}
+MAX_FILE = 0x1A000  # what the viewer can hold in memory
 # Game code's last letter (GBA) to LaunchBox's region name.
 REGIONS = {"E": "North America", "P": "Europe", "J": "Japan"}
 
@@ -139,8 +139,41 @@ def texels(image: Image.Image, size: tuple[int, int], first_index: int, colours:
     return palette, data + (b"\0" if len(data) & 1 else b"")
 
 
+BIG_SIDE = 480  # the close-up's longest side, at which back-cover text reads
+BACKGROUND = 3 | 3 << 5 | 4 << 10
+
+
+def build_big(images: dict, box: bytes) -> bytes:
+    """The flat close-up faces, sized to match the box just built."""
+    width, height, depth = box[4], box[5], box[6]
+    sizes = [("front", width, height), ("right", depth, height), ("back", width, height),
+             ("spine", depth, height), ("top", width, depth), ("bottom", width, depth)]
+    head = bytearray(b"SBD1" + bytes(508))
+    body = bytearray()
+    for face, (name, across, down) in enumerate(sizes):
+        image = images.get(name)
+        if not image:
+            continue
+        scale = BIG_SIDE / max(width, height)
+        scale = min(scale, max(image.size) / max(across, down))  # never enlarge a small scan
+        w = min(BIG_SIDE, max(4, round(across * scale / 4) * 4))
+        h = min(BIG_SIDE, max(2, round(down * scale / 2) * 2))
+        small = image.convert("RGB").resize((w, h), Image.LANCZOS)
+        paletted = small.quantize(255, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+        raw = (paletted.getpalette() or [])[: 255 * 3]
+        raw += [0] * (255 * 3 - len(raw))
+        palette = struct.pack("<H", BACKGROUND) + b"".join(
+            struct.pack("<H", raw[i] >> 3 | (raw[i + 1] >> 3) << 5 | (raw[i + 2] >> 3) << 10)
+            for i in range(0, 255 * 3, 3))
+        head[4] |= 1 << face
+        struct.pack_into("<HHI", head, 8 + face * 8, w, h, 512 + len(body))
+        body += palette + bytes(p + 1 for p in paletted.tobytes())
+        body += bytes(-len(body) % 512)
+    return bytes(head + body)
+
+
 def build(images: dict, tallest: int = MAX_HEIGHT) -> bytes:
-    """images: {"front", and optionally "back", "spine" (left side), "right", "top"}."""
+    """images: {"front", and optionally "back", "spine" (left side), "right", "top", "bottom"}."""
     front = images["front"]
     ratio = front.width / front.height
     width, height = round(tallest * ratio), tallest
@@ -149,13 +182,14 @@ def build(images: dict, tallest: int = MAX_HEIGHT) -> bytes:
     spine = images.get("spine")
     depth = round(height * spine.width / spine.height) if spine else round(height * 23 / 125)  # a GBA box is 125 x 125 x 23 mm
     depth = max(4, min(MAX_DEPTH, depth))
-    # A top needs a third run of the palette, so every face gets fewer colours.
-    colours = TOP_COLOURS if images.get("top") else COLOURS
+    # An end needs a third run of the palette, so every face gets fewer colours.
+    colours = TOP_COLOURS if images.get("top") or images.get("bottom") else COLOURS
     side = 16 + colours
-    # face order in the file: front, right side, back, left side, top
+    # face order in the file: front, right side, back, left side, top, bottom
     faces = [(front, (width, height), 16), (images.get("right"), (depth, height), side),
              (images.get("back"), (width, height), 16), (spine, (depth, height), side),
-             (images.get("top"), (width, depth), 16 + 2 * colours)]
+             (images.get("top"), (width, depth), 16 + 2 * colours),
+             (images.get("bottom"), (width, depth), 16 + 2 * colours)]
     mask = sum(1 << i for i, (image, _, _) in enumerate(faces) if image)
     out = bytearray(b"SBX1" + bytes((width, height, depth, mask, colours)) + bytes(7))
     for image, size, first in faces:
@@ -172,7 +206,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, help="write under this root instead of the card")
     parser.add_argument("--only", action="append", default=[], help="cart file name without extension")
     parser.add_argument("--faces", type=Path, help="your own scans for the --only games: a folder with "
-                        "any of front, back, left, right, top (.png or .jpg)")
+                        "any of front, back, left, right, top, bottom (.png or .jpg)")
     parser.add_argument("--dry", action="store_true", help="report matches; download no images, write nothing")
     args = parser.parse_args()
     if args.faces and not args.only:
@@ -220,7 +254,9 @@ def main() -> int:
             continue
         out = (args.output or args.card) / "SYSTEM" / "SLOT" / "BOXES" / system / (stem + ".box")
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(build(images))
+        box = build(images)
+        out.write_bytes(box)
+        out.with_suffix(".big").write_bytes(build_big(images, box))
         counts["written"] += 1
     print(counts)
     return 0
