@@ -270,24 +270,30 @@ int main(int argc,char **argv)
         CHECK(!Slot_ShoulderKeys(0,0) && slot_platform==0);
     }
 
-    /* A flag in the corner, from the cartridge's header. */
+    /* A flag in the corner, from the tag file in the game's folder. */
     {
-        unsigned w=slot_widths[0],at=(18+4)*w+17+6,i;char path[MAX_path_len];FILE *file;
+        unsigned w=slot_widths[0],at=(18+4)*w+17+3,i,n;char path[MAX_path_len];
+        static const struct {const char *tag;unsigned region;} tags[]={
+            {"[Europe].txt",SLOT_EUROPE},{"[USA, Europe].txt",SLOT_USA|SLOT_EUROPE<<8},{"[Japan].txt",SLOT_JAPAN},
+            {"[World].txt",SLOT_WORLD},{"[USA, Australia].txt",SLOT_USA|SLOT_AUSTRALIA<<8}};
+        CHECK(!Slot_TagRegion("[Rumble Support].txt") && !Slot_TagRegion("[Europe].sav") && !Slot_TagRegion("Europe.txt"));
         slot_platform=0;slot_shelf[0]=0;Slot_Scan();
-        while(strcmp(slot_shelf_names[slot_shelf[0]],"Letters"))CHECK(Slot_ChangeFolder(1));
-        CHECK(Slot_CartPath(0,path,sizeof(path)));
-        for(i=0;i<3;i++){
-            static const char codes[]="JEP";
-            unsigned char header[0xB0]={0};FIL out;UINT written;SlotCache *cache;
-            header[0xAF]=codes[i];
-            CHECK(f_open(&out,path,FA_WRITE|FA_CREATE_ALWAYS)==FR_OK);
-            CHECK(f_write(&out,header,sizeof(header),&written)==FR_OK);f_close(&out);
-            CHECK(Slot_Region(0)==SLOT_JAPAN+i);
-            slot_index[0]=0;Slot_ResetCache();Slot_FillCache();cache=Slot_GetCache(0);
-            CHECK(cache && Slot_CachedPixels(cache)[at]==Slot_FlagPixel(SLOT_JAPAN+i,5,3));
-            {char name[16];Slot_ReadTitle();Slot_DrawShelf(0,0,0,0);snprintf(name,sizeof(name),"flag-%u",i);shot(name);}
+        while(strcmp(slot_shelf_names[slot_shelf[0]],"Backups"))CHECK(Slot_ChangeFolder(1));
+        for(n=0;n<slot_count && strcmp(pFilename_buffer[n].filename,"Drill Dozer.gba");n++){}
+        CHECK(n<slot_count);CHECK(!Slot_Region(n));
+        for(i=0;i<sizeof(tags)/sizeof(*tags);i++){
+            FIL out;SlotCache *cache;char name[16];
+            snprintf(path,sizeof(path),"/Games/GBA/Backups/Drill Dozer/%s",tags[i].tag);
+            CHECK(f_open(&out,path,FA_WRITE|FA_CREATE_ALWAYS)==FR_OK);f_close(&out);
+            CHECK(Slot_Region(n)==tags[i].region);
+            slot_index[0]=n;Slot_ResetCache();Slot_FillCache();cache=Slot_GetCache(n);
+            CHECK(cache && Slot_CachedPixels(cache)[at]==Slot_FlagPixel(tags[i].region&255,2,3));
+            Slot_ReadTitle();Slot_DrawShelf(n,0,0,0);snprintf(name,sizeof(name),"flag-%u",i);shot(name);
+            CHECK(f_unlink(path)==FR_OK);
         }
-        (void)file;
+        /* A loose game has no folder of its own, so no flag. */
+        while(strcmp(slot_shelf_names[slot_shelf[0]],"Letters"))CHECK(Slot_ChangeFolder(1));
+        CHECK(!Slot_Region(0));
     }
 
     /* While a shelf is read: its name and a spinner. */

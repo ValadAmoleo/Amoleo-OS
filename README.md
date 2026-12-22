@@ -14,7 +14,7 @@
 - Favourites on the Omega DE, as on the GBA Pro.
 - "Put in NOR (Mode B)" in the B menu (Omega DE).
 - Scrolling titles, and the title and version on the loading screen.
-- A star on the cartridge of each favourite, and a region flag read from the game's header.
+- A star on the cartridge of each favourite, and a region flag from the game folder's tag file (such as `[Europe].txt` or `[USA, Europe].txt`).
 - The shelf's name and a spinner while a shelf is read.
 - A start shelf: choose which shelf opens at power on.
 - A scrolling description of the highlighted setting, also listed in Help.
