@@ -94,6 +94,7 @@ static unsigned SlotEd_EmulatorReady(unsigned platform){(void)platform;return 1;
 
 extern void SlotX5_Return(unsigned action) __attribute__((noreturn,long_call));
 unsigned char diskCloseRW(void);
+extern unsigned slot_sd_error;
 static void SlotX5_Leave(unsigned action)
 {
     f_unmount("");diskCloseRW();
@@ -121,8 +122,12 @@ int main(void)
     SlotEd_BlackScreen();
     irqInit();irqSet(IRQ_VBLANK,Slot_VBlank);irqEnable(IRQ_VBLANK);
     UIAudio_Init();
-    if(f_mount(&slot_volume,"",1)!=FR_OK){
-        SlotEd_DiagStage(1,"SD card not read. B: stock menu",0);
+    FRESULT mounted=f_mount(&slot_volume,"",1);
+    if(mounted!=FR_OK){
+        char message[48];
+        snprintf(message,sizeof(message),"SD card not read %u/%02X/%04X. B: stock",
+            (unsigned)mounted,slot_sd_error,*(volatile u16*)0x080000d0u);
+        SlotEd_DiagStage(1,message,0);
         do{VBlankIntrWait();scanKeys();}while(!(keysDown()&KEY_B));
         SlotX5_Return(X5_BROWSER);
     }

@@ -9,12 +9,17 @@
 
 unsigned char ed_init(void);
 unsigned char diskInit(void);
+void diskAttach(unsigned char type);
 unsigned char diskRead(unsigned int sector,unsigned char *data,unsigned short count);
 unsigned char diskWrite(unsigned int sector,void *data,unsigned short count);
 unsigned char diskCloseRW(void);
 
 static unsigned char bounce[512] EWRAM_BSS __attribute__((aligned(4)));
 static unsigned ready;
+unsigned slot_sd_error; /* diskInit's code, for the failure screen */
+/* The X5's boot loader starts the card and leaves its type here, in the copy of
+   the menu it loaded: FF means nothing was left. */
+#define CARD_NOTE (*(volatile u16*)0x080000d0u)
 
 static unsigned direct(const void *data)
 {
@@ -26,7 +31,8 @@ DSTATUS disk_initialize(BYTE drive)
 {
     if(drive)return STA_NOINIT;
     ed_init();
-    ready=!diskInit();
+    if((CARD_NOTE&0xff)!=0xff){diskAttach(CARD_NOTE&0xff);ready=1;}
+    else{slot_sd_error=diskInit();ready=!slot_sd_error;}
     return ready?0:STA_NOINIT;
 }
 DRESULT disk_read(BYTE drive,BYTE *data,LBA_t sector,UINT count)

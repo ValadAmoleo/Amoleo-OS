@@ -338,6 +338,16 @@ u8 diskCloseRW() {
     return 0;
 }
 
+/* slot. advance: take over a card that is already running, as the stock menu
+   does, instead of starting it again from nothing. */
+void diskAttach(u8 type) {
+
+    card_type = type;
+    disk_addr = ~0;
+    ed_sd_speed(SD_SPD_HI);
+    ed_sd_mode(SD_MODE8);
+}
+
 void diskPowerDown() {
 
     diskCmdSD(CMD0, 0x1aa);
