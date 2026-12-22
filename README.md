@@ -1,50 +1,90 @@
-# slot. advance
+# slot. advance (fork)
 
-> **This is a fork** of [FrankieT19/slot-advance](https://github.com/FrankieT19/slot-advance), based on v1.4, for the original Omega Definitive Edition and the EverDrive GBA Pro. The download links below are the upstream releases and do **not** include these changes: [build from source](docs/BUILD.md).
+> **This is a fork** of [FrankieT19/slot-advance](https://github.com/FrankieT19/slot-advance), based on v1.4, for the original Omega Definitive Edition and the EverDrive GBA Pro.
 >
-> - A shelf for each folder of games inside `Games/<system>`, changed with Up/Down.
-> - A game in its own folder can hold other versions (`<Game>/<Version>/<rom>`), chosen in the B menu. A on the shelf plays the original.
-> - L/R jumps to the next letter, Select + L/R changes system and a Select tap adds or removes a favourite.
-> - Favourites on the Omega DE, as on the GBA Pro.
-> - "Put in NOR (Mode B)" in the B menu (Omega DE).
-> - Scrolling titles, and the title and version on the loading screen.
+> **You can't install this fork directly yet.** It has no releases, so there is nothing to download. You install the official v1.4 release and then replace one file with one you build yourself: see [Install](#install).
+>
+> The changes are covered by computer-based tests and both builds compile, but they **have not been tested on a real cartridge**. Back up your SD card and saves first.
+
+## What this fork adds
+
+- A shelf for each folder of games, changed with Up/Down.
+- Other versions of a game (translations, hacks, other releases) kept with it and chosen in the B menu.
+- L/R jumps to the next letter, Select + L/R changes system, and a Select tap adds or removes a favourite.
+- Favourites on the Omega DE, as on the GBA Pro.
+- "Put in NOR (Mode B)" in the B menu (Omega DE).
+- Scrolling titles, and the title and version on the loading screen.
+
+The original EZ-FLASH Omega is untested with these changes: use the [upstream release](https://github.com/FrankieT19/slot-advance/releases) for it.
 
 slot. advance is a port of [slot.](https://github.com/slot-cfw/slot) for the Game Boy Advance, using [DS Style](https://github.com/FrankieT19/omega-de-ds-style-kernel) as its underlying framework.
 
-Cartridge carousels for GBA, GB and GBC, with label artwork, cartridge colours, and Wood, Dark, Light and custom themes. Supports EZ-FLASH Omega, the original Omega Definitive Edition, and EverDrive GBA Pro.
+Cartridge carousels for GBA, GB and GBC, with label artwork, cartridge colours, and Wood, Dark, Light and custom themes.
 
 ## Install
 
-Download the ZIP for your cartridge below. Version v1.4 is available for all three cartridges.
+The newer DE B / EZODE-B and EverDrive GBA Mini / X5 are not supported.
 
-| Cartridge | Download |
+### 1. Install the official v1.4 release
+
+| Cartridge | Download (upstream, without this fork's changes) |
 | --- | --- |
-| EZ-FLASH Omega | [Omega ZIP](https://github.com/FrankieT19/slot-advance/releases/download/v1.4/slot-advance-v1.4-omega.zip) |
 | Original Omega DE, Rev A / Rev B | [Omega DE ZIP](https://github.com/FrankieT19/slot-advance/releases/download/v1.4/slot-advance-v1.4-omega-de.zip) |
 | EverDrive GBA Pro | [EverDrive Pro ZIP](https://github.com/FrankieT19/slot-advance/releases/download/v1.4/slot-advance-v1.4-everdrive-pro.zip) |
 
-The newer DE B / EZODE-B and EverDrive GBA Mini / X5 are not supported.
-
 1. Extract the ZIP on your computer and back up your SD card and saves.
-2. Open the extracted **`SD_CARD`** folder. Copy everything inside it to the **top level of your SD card**, rather than copying the `SD_CARD` folder itself. The top level is the first folder you see when opening the card, such as `D:\` on Windows. Add the supplied files to any existing folders. If you are updating, keep your saves and `USERNAME.TXT`, and replace the other supplied program files.
-3. Copy your GBA games into `Games/GBA`, GB games into `Games/GB`, and GBC games into `Games/GBC` on the card. These folders are included in the download.
-4. Follow the installation steps below for your cartridge.
+2. Copy everything inside the **`SD_CARD`** folder (not the folder itself) to the **top level of your SD card**. Keep your saves, `USERNAME.TXT` and, on the Pro, your existing `edgba` folder: add to it rather than replacing it.
+3. Follow the steps for your cartridge in the ZIP's README. On the Omega DE, turn on the GBA while holding **R**. On the Pro, select **`slot-advance-pro.efu`** in the original EverDrive file browser and choose **Install Firmware**.
 
-### EZ-FLASH Omega / Omega DE
+### 2. Build this fork
 
-1. Safely eject the card from your computer and put it back into the EZ-FLASH.
-2. Turn on the GBA while holding **R**, then follow the on-screen instructions to update the kernel. Keep the supplied filename: `ezkernel.bin` for Omega or `ezkernelnew.bin` for Omega DE.
-3. Once the update has finished, restart the GBA to open slot. advance.
+Get the source, then install devkitPro's `gba-dev` toolchain and Python 3.10 or newer. More detail is in the [build instructions](docs/BUILD.md).
 
-### EverDrive GBA Pro
+```sh
+git clone https://github.com/ValadAmoleo/slot-advance.git
+cd slot-advance
+```
 
-Keep your existing `edgba` folder on the card and add the supplied files to it. Do not delete that folder.
+**Omega DE**
 
-1. Safely eject the card from your computer, put it back into the EverDrive and turn on the GBA.
-2. In the EverDrive's original file browser, open the top level of the card and select **`slot-advance-pro.efu`**. Choose **Install Firmware** and follow the on-screen instructions. If slot. advance is already installed, press **Start** and choose **EverDrive menu** to reach that file browser first.
-3. Once the update has finished, restart the GBA. It will now open slot. advance automatically.
+```sh
+python tools/build.py --target omega-de --devkitpro C:/devkitPro
+```
 
-For future updates, copy all the supplied `SD_CARD` contents again before installing `slot-advance-pro.efu`. The update needs both that file and `SLOTADV/FRONTEND.BIN`. The ZIP's README also explains how to restore the original EverDrive firmware.
+Copy `release/omega-de/ezkernelnew.bin` to the top level of the card, replacing the official one. Put the card back, turn on the GBA while holding **R** and follow the on-screen instructions.
+
+**EverDrive GBA Pro**
+
+The Pro build also needs the official EverDrive firmware `edgba-pro-fw-v26.1026.efu`, which is in the upstream ZIP's `RESTORE` folder.
+
+```powershell
+python tools/build_everdrive.py --firmware path/to/edgba-pro-fw-v26.1026.efu --output-dir work/pro-release
+```
+
+Copy `work/pro-release/SD_CARD/SLOTADV/FRONTEND.BIN` to `SLOTADV/FRONTEND.BIN` on the card. This fork only changes that menu file, so the official `slot-advance-pro.efu` from step 1 stays installed.
+
+If you later copy the official release onto the card again, it overwrites your build: repeat step 2's copy.
+
+## Where to put games
+
+```
+Games/
+  GBA/
+    Backups/                          <- a shelf
+      Advance Wars/                   <- a game
+        Advance Wars.gba
+      Drill Dozer/
+        Drill Dozer.gba               <- A on the shelf plays this
+        English Translation/          <- a version, offered in the B menu
+          Drill Dozer [English Translation].gba
+  GB/
+  GBC/
+```
+
+- Each folder directly inside `Games/GBA`, `Games/GB` or `Games/GBC` that holds games is a shelf. Up to 16 per system.
+- Inside a shelf, a game can be a single file, or a folder holding a file of the same name.
+- Sub-folders of a game's folder are its other versions, up to 16. The folder name is what the menu shows.
+- Games left directly in `Games/GBA` and so on still work, as their own shelf.
 
 ## Artwork
 
@@ -93,23 +133,33 @@ Theme Studio resizes the image and saves `SYSTEM/SLOT/THEME.BIN`. It does not in
 | Button | Action |
 | --- | --- |
 | Left / Right | Choose a game; hold to scroll |
-| L / R | Change shelf |
+| L / R | Jump to the previous or next letter |
+| Select + L / R | Change system, including Favourites |
+| Select | Add or remove a favourite, when you let go |
+| Up / Down | Change folder shelf |
 | A | Play |
+| B | Game options and versions; back in menus |
 | Start | Settings |
-| B | GBA game options; back in menus |
-| Select | Toggle favourite on EverDrive Pro |
 
 In Settings, press **Up / Down** to choose an item, **A** to open or change it, and **B** to return to the previous menu.
 
-By default, **Start + Select** opens the in-game menu. Hold **Select for three seconds** to return to the shelf with the eject animation. To change the shortcuts, open Settings and choose **In-game hotkeys**. On Omega, set **Boot mode** to **Addons** in Settings to use the GBA shortcuts; this is the default. On EverDrive Pro, the GBA shortcuts work in games supported by its original in-game menu.
+By default, **Start + Select** opens the in-game menu. Hold **Select for three seconds** to return to the shelf with the eject animation. To change the shortcuts, open Settings and choose **In-game hotkeys**. On the Omega DE, set **Boot mode** to **Addons** in Settings to use the GBA shortcuts; this is the default. On EverDrive Pro, the GBA shortcuts work in games supported by its original in-game menu.
 
-Press **B** on a GBA game to change its **In-game features** or **Save type**. Press **A** or **Left / Right** to change a choice, and **B** to close. Choices are remembered for that game and save immediately. **Default** follows your usual boot mode. **Off** uses Clean boot on Omega or Safe boot on EverDrive, disabling that game's in-game features. Leave **Save type** on **Auto** unless a game needs a specific type.
+### The B menu
+
+- **Version** (shown when a game has more than one): **Left / Right** to choose, **A** to play it. A on the shelf still plays the original.
+- **In-game features** and **Save type** (GBA games): press **A** or **Left / Right** to change. Choices are saved separately for each version. **Default** follows your usual boot mode. **Off** uses Clean boot on the Omega DE or Safe boot on the Pro. Leave **Save type** on **Auto** unless a game needs a specific type.
+- **Put in NOR (Mode B)** (Omega DE, GBA games): press **A** and confirm. This replaces whatever is in NOR. When the screen says it is ready, switch off and move the switch to B. Afterwards, move the switch back to A and start slot. advance once so the save is written back to the SD card.
+
+### Favourites
+
+Favourites is its own shelf, sorted by name, mixing GBA, GB and GBC. On the Omega DE it also picks up favourites saved by the original DS Style menu.
 
 GB/GBC borders are disabled by default. To hide the clock, open Settings and set **Show clock** to **Off**. To add your name to the footer, open `USERNAME.TXT` at the top level of the card in a text editor, enter your name on the first line and save the file. slot. advance displays up to 10 characters. Leave the file empty if you do not want a name.
 
-**Omega:** use **Set date and time** and **Cartridge settings** for the clock and EZ-FLASH options. **EverDrive Pro:** use **EverDrive menu** for the clock and cartridge options. The original EverDrive menu is reached through Settings.
+**Omega DE:** use **Set date and time** and **Cartridge settings** for the clock and EZ-FLASH options. **EverDrive Pro:** use **EverDrive menu** for the clock and cartridge options. The original EverDrive menu is reached through Settings.
 
-All three versions offer **Thin / Chunky** fonts and optional game titles. EverDrive Pro also offers an alphabetical favourites shelf.
+Settings also offers **Thin / Chunky** fonts and optional game titles.
 
 ## Moving between cartridges
 
