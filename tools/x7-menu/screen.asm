@@ -5,9 +5,10 @@
 
 ; ---------------------------------------------------------------- piece 1: A6F8
 screen:
-    ld a,[$bc9a]            ; a shelf change is waiting for this folder's list
+    ld a,[$bc9a]            ; something is waiting for this folder's list
     or a
-    jp nz,sibling
+    jp nz,waiting
+normal:
     ld a,[$bc86]            ; depth: below Games/<system>, name the shelf on top
     cp 2
     call nc,header
@@ -148,6 +149,36 @@ os_go:
     ld l,a
     jp hl
 
+; ---------------------------------------------------------------- A plays the game
+; bc9a: 0 nothing, 1/$ff shelf change, 2 find the ROM in this game folder,
+; 3 ROM found, press A for the player, 4 back from the launch menu, $80 Select.
+waiting:
+    cp 2
+    jp z,find
+    cp 3
+    jp z,normal             ; draw it; the button hook presses A
+    cp 4
+    jp nz,sibling
+    xor a                   ; launch menu closed: back to the shelf
+    ld [$bc9a],a
+    call $b7ae
+    jp $a30d
+
+enter_a:                    ; A on a folder; on a shelf that is a game folder
+    ld a,[$bc9a]
+    cp $80
+    jr nz,by_a
+    xor a                   ; opened with Select: just show what is inside
+    jr set_waiting
+by_a:
+    ld a,[$bc86]
+    cp 3                    ; Games/<system>/<tier>
+    jp nz,enter
+    ld a,2
+set_waiting:
+    ld [$bc9a],a
+    jp enter
+
 ; ---------------------------------------------------------------- shared helpers (in piece 1)
 selected:                   ; de = buffer: read the selected entry into it
     call selected_ptr
@@ -164,20 +195,6 @@ get:                        ; hl -> entry id, de = buffer; e = 0 when read
     push de
     call os_entry
     add sp,6
-    ret
-
-selected_ptr:               ; hl = &ids[selected]; keeps de
-    ld a,[$bc84]
-    ld l,a
-    ld a,[$bc85]
-    ld h,a
-    add hl,hl
-    add hl,hl
-    ld a,[$bc94]
-    ld c,a
-    ld a,[$bc95]
-    ld b,a
-    add hl,bc
     ret
 
 enter:                      ; stock enter-folder, remembering which entry it was
@@ -234,13 +251,9 @@ art:                        ; de = the game's file name
     inc a
     ret
 colour:
-    add sp,-128
-    add sp,-128
-    add sp,-128
-    add sp,-128
-    add sp,-128
-    add sp,-128
-    add sp,-4               ; 772 bytes
+    ld hl,$fcfc             ; make room for 772 bytes
+    add hl,sp
+    ld sp,hl
 
     ; hash = 5381 ; for each byte: hash = hash * 33 + byte
     ld hl,765
@@ -479,13 +492,9 @@ attr_cell:
 fail:
     ld c,1
 leave:
-    add sp,127
-    add sp,127
-    add sp,127
-    add sp,127
-    add sp,127
-    add sp,127
-    add sp,10
+    ld hl,772
+    add hl,sp
+    ld sp,hl
     ld a,c
     ret
 
@@ -531,7 +540,16 @@ digit:
 
 ; wraps the button wait: take the picture down before anything else is drawn
 keyhook:
+    ld a,[$bc9a]
+    cp 3
+    jr z,press_a
     call $b81d              ; hl = the stock wait routine
+    jr waited
+press_a:
+    ld a,4
+    ld [$bc9a],a
+    ld e,1                  ; A
+waited:
     push de
     ldh a,[$4f]
     inc a
@@ -575,6 +593,37 @@ clear:
 unhooked:
     pop de
     ret
+
+selected_ptr:               ; hl = &ids[selected]; keeps de
+    ld a,[$bc84]
+    ld l,a
+    ld a,[$bc85]
+    ld h,a
+    add hl,hl
+    add hl,hl
+    ld a,[$bc94]
+    ld c,a
+    ld a,[$bc95]
+    ld b,a
+    add hl,bc
+    ret
+
+open_folder:
+    ld a,$80
+    ld [$bc9a],a
+    ld a,[$bc84]
+    ld l,a
+    ld a,[$bc85]
+    ld h,a
+    push hl
+    call $a9ba
+    add sp,2
+    xor a
+    ld [$bc9a],a
+    ld a,e
+    or a
+    jp z,$a079
+    jp $a306
 
 prefix:
     db "/GBCSYS/A/",0
@@ -625,6 +674,12 @@ header:                     ; "<parent>  <folder>" over the stock page number
     ld c,6
     jp part
 
+select:                     ; Select on a shelf opens the game folder (other versions)
+    ld a,[$bc86]
+    cp 3
+    jp z,open_folder
+    ld hl,$0012             ; elsewhere, the main menu as before
+    jp $a2e5
 ; piece4: the old page-up body at A212
 piece4:
 previous_shelf:
@@ -679,3 +734,71 @@ store:
     call enter
     add sp,2
     jp $a30d                ; start the drawing routine again, which loads the new list
+
+is_rom:                     ; hl = a name; z if it ends .gb or .gbc
+    ld de,0
+dots:
+    ld a,[hl+]
+    or a
+    jr z,ended
+    cp $2e
+    jr nz,dots
+    ld d,h
+    ld e,l
+    jr dots
+ended:
+    ld a,d
+    or e
+    jr z,not_rom
+    ld a,[de]
+    or $20
+    cp $67
+    ret nz
+    inc de
+    ld a,[de]
+    or $20
+    cp $62
+    ret nz
+    inc de
+    ld a,[de]
+    or a
+    ret z
+    or $20
+    cp $63
+    ret
+not_rom:
+    or 1
+    ret
+
+; piece5: the blank space after the variables, at BCC0
+piece5:
+find:                       ; select the folder's ROM (runs in the drawing frame)
+    xor a
+    ld [$bc84],a
+    ld [$bc85],a
+look:
+    ld hl,sp+4
+    ld d,h
+    ld e,l
+    call selected
+    ld hl,232
+    add hl,sp
+    ld a,[hl]
+    or a
+    jr nz,look_on
+    ld hl,sp+4
+    call is_rom
+    jr nz,look_on
+    ld a,3
+    jr found
+look_on:
+    ld hl,$bc84
+    inc [hl]
+    ld a,[$bc8c]
+    cp [hl]
+    jr nz,look
+    xor a                   ; no ROM here: stay in the folder
+    ld [$bc84],a
+found:
+    ld [$bc9a],a
+    jp $a30d

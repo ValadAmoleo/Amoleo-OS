@@ -16,6 +16,7 @@ KEYWAIT = 0xa0a0                        # `call $b81d` that waits for a button
 ATTRS = 110
 PENDING = 0xbc9a                        # a shelf change in progress
 ENTER = 0xabbd                          # where A on a folder enters it
+SELECT = 0xa2e2
 
 
 def off(address):
@@ -27,8 +28,8 @@ def build(stock: bytes):
     source = (Path(__file__).parent / 'screen.asm').read_text(encoding='utf-8')
     parts = re.split(r'^piece\d:$', source, flags=re.M)
     # where each piece goes and where that space ends: the row loop, the blank space, and
-    # the two page up/down routines that shelves replace
-    places = [(LOOP, LOOP_END), (SPARE, SPARE_END), (0xa1a6, 0xa20b), (0xa212, 0xa297)]
+    # the two page up/down routines that shelves replace, and blank space after the variables
+    places = [(LOOP, LOOP_END), (SPARE, SPARE_END), (0xa1a6, 0xa20b), (0xa212, 0xa297), (0xbcc0, 0xbd00)]
     symbols = {name: LOOP for name in re.findall(r'^(\w+):', source, flags=re.M)}
     # The pieces call into each other, so assemble until the addresses settle.
     for _ in range(4):
@@ -50,7 +51,9 @@ def build(stock: bytes):
         d[off(origin):off(origin) + len(blob)] = blob
     d[off(PENDING)] = 0
     assert d[off(ENTER):off(ENTER) + 3] == bytes.fromhex('cd5ab7')     # call enter folder
-    d[off(ENTER):off(ENTER) + 3] = bytes([0xcd]) + symbols['enter'].to_bytes(2, 'little')
+    d[off(ENTER):off(ENTER) + 3] = bytes([0xcd]) + symbols['enter_a'].to_bytes(2, 'little')
+    assert d[off(SELECT):off(SELECT) + 3] == bytes.fromhex('211200')    # Select: main menu
+    d[off(SELECT):off(SELECT) + 3] = bytes([0xc3]) + symbols['select'].to_bytes(2, 'little')
 
     assert d[off(KEYWAIT):off(KEYWAIT) + 3] == bytes.fromhex('cd1db8')
     d[off(KEYWAIT):off(KEYWAIT) + 3] = bytes([0xcd]) + symbols['keyhook'].to_bytes(2, 'little')

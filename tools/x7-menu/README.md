@@ -45,7 +45,12 @@ browser and OS code against a fake card; use it after any change to the patch.
 Up/Down move to the previous or next folder beside the current one, so inside
 `Games/<system>/<tier>` they change shelf, and the top line names it. Left/Right step
 one game (hold to repeat). The stock page up/down is gone: the shelf code sits where
-it was. A, B, Select and Start are unchanged.
+it was.
+
+On a shelf (`Games/<system>/<tier>`), **A** opens the launch menu for the ROM in the
+game's folder, and closing it returns to the shelf. **Select** opens the folder, for
+the other versions; anywhere else Select is still the main menu. B and Start are
+unchanged.
 
 ## State
 - Cartridge art and folder browsing work on a real X7 (22 Dec 2026).

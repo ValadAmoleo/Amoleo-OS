@@ -308,6 +308,10 @@ class Machine:
                 return nn
             if z == 0 and y < 4:            # ret cc
                 return self.pop() if self.cond(y) else pc + 1
+            if op == 0xf9:
+                self.sp = self.pair('hl')
+                self.low = min(self.low, self.sp)
+                return pc + 1
             if z == 4 and y < 4:
                 if not self.cond(y):
                     return pc + 3
