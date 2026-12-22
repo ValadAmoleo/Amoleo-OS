@@ -19,6 +19,8 @@ static void make(const char *path)
 }
 /* The menu ignores keys until one frame with nothing held. */
 static void back(unsigned a,unsigned b,unsigned c){events(0,a,b,c,0);Slot_CartBack();}
+/* A on the shelf, choose on the split cartridges, A or Down. */
+static void pick(unsigned a,unsigned b){events(0,a,b,0,0);if(Slot_PickVersion())Slot_Play();}
 static unsigned tap(unsigned key){Slot_ShoulderKeys(key,key);return Slot_ShoulderKeys(0,0);}
 int main(int argc,char **argv)
 {
@@ -63,20 +65,20 @@ int main(int argc,char **argv)
     CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/Drill Dozer.gba"));
     CHECK(!strcmp(pFilename_buffer[slot_index[0]].filename,"Drill Dozer.gba")); /* rescanned */
     memcpy(slot_frame,loading_frame,sizeof(loading_frame));shot("loading");
-    back(KEY_RIGHT,KEY_A,0);CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/English Translation/Drill Dozer [English Translation].gba"));
+    pick(KEY_RIGHT,KEY_A);CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/English Translation/Drill Dozer [English Translation].gba"));
     memcpy(slot_frame,loading_frame,sizeof(loading_frame));shot("loading-version");
     /* Animated, as on the cart: nothing from the B screen may survive at the top. */
     {static uint16_t still[240*160];slot_animations=1;Slot_Scan();Slot_DrawShelf(1,0,0,0);
-    back(KEY_RIGHT,KEY_A,0);memcpy(still,loading_frame,sizeof(still));
+    pick(KEY_RIGHT,KEY_A);memcpy(still,loading_frame,sizeof(still));
     memcpy(slot_frame,still,sizeof(still));shot("loading-anim");
     Slot_Background();Slot_Chrome(0,0,0,0,0);CHECK(!memcmp(still,slot_frame,240*16*2));
     slot_animations=0;Slot_Scan();}
-    back(KEY_LEFT,KEY_A,0);CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/Wii U eShop/Drill Dozer [Wii U eShop].gba"));
+    pick(KEY_LEFT,KEY_A);CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/Wii U eShop/Drill Dozer [Wii U eShop].gba"));
     boots=mock_boots;Slot_Play();CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/Drill Dozer.gba"));
-    back(KEY_RIGHT,KEY_B,0);CHECK(mock_boots==boots+1); /* B leaves without launching */
+    pick(KEY_RIGHT,KEY_DOWN);CHECK(mock_boots==boots+1); /* Down leaves without launching */
     slot_chunky_font=1;Slot_Scan();Slot_DrawShelf(1,0,0,0);shot("shelf-chunky");slot_chunky_font=0;
-    /* A on a game with versions splits it: the original first, B backs out. */
-    events(0,KEY_B,0,0,0);CHECK(!Slot_PickVersion() && !slot_launch_version);
+    /* A on a game with versions splits it: the original first, Down backs out. */
+    events(0,KEY_DOWN,0,0,0);CHECK(!Slot_PickVersion() && !slot_launch_version);
     events(0,KEY_A,0,0,0);CHECK(Slot_PickVersion() && slot_launch_version==0);
     events(0,KEY_RIGHT,KEY_A,0,0);CHECK(Slot_PickVersion() && slot_launch_version==1);
     events(0,KEY_LEFT,KEY_A,0,0);CHECK(Slot_PickVersion() && slot_launch_version==2);
@@ -93,28 +95,52 @@ int main(int argc,char **argv)
         CHECK(art[0][(18+4)*w+17+5]!=SLOT_RGB(206,30,48));
         Slot_SplitDraw(art,0,1,256);shot("split");
         Slot_SplitDraw(art,0,0,128);shot("split-opening");
+        /* The chosen font, and a name too long for its column scrolls inside it. */
+        {
+            static uint16_t still[240*13];
+            const int y=66+(71*74/120)/2+4;
+            snprintf(slot_version_names[1],SLOT_SHELF_NAME,"Fire Emblem Sacred Echoes Demake");
+            slot_chunky_font=1;slot_split_start=slot_vblanks;
+            Slot_SplitDraw(art,0,1,256);shot("split-chunky");
+            memcpy(still,slot_frame+y*240,sizeof(still));
+            slot_vblanks+=SLOT_TITLE_PAUSE+40;
+            CHECK(Slot_SplitNames(0,1));shot("split-scrolled");
+            CHECK(memcmp(still,slot_frame+y*240,sizeof(still)));
+            CHECK(!memcmp(still,slot_frame+y*240,3*2)); /* nothing spills out of its column */
+            CHECK(slot_clip_left==0 && slot_clip_right==240 && !slot_scrolling_text);
+            slot_chunky_font=0;
+        }
         Slot_ListVersions(1);
+    }
+    /* B on a split cartridge opens that copy's menu; back from it, the split is still there. */
+    {
+        SlotGameOptions game;
+        events(0,KEY_RIGHT,KEY_B,0,KEY_RIGHT);mock_keys[5]=KEY_B;mock_keys[7]=KEY_DOWN;
+        CHECK(!Slot_PickVersion() && !slot_launch_version);
+        CHECK(Slot_GameLoad("/Games/GBA/Backups/Drill Dozer/English Translation/Drill Dozer [English Translation].gba",&game) && game.features==1);
+        CHECK(Slot_GameLoad("/Games/GBA/Backups/Drill Dozer/Drill Dozer.gba",&game) && game.features==0);
+        events(0,0,0,0,0);
     }
     /* One version: straight in, no screen. */
     slot_index[0]=0;events(0,0,0,0,0);CHECK(Slot_PickVersion() && !slot_launch_version);slot_index[0]=1;
     /* The menu on the second version. */
-    events(0,KEY_RIGHT,0,0,0);mock_keys[100]=KEY_B;Slot_CartBack();shot("back");
+    events(0,0,0,0,0);mock_keys[100]=KEY_B;Slot_VersionMenu(1);shot("back");
     slot_index[0]=0;events(0,KEY_B,0,0,0);Slot_CartBack();shot("back-single");slot_index[0]=1;
 
     /* Each copy keeps its own options. */
     {
         SlotGameOptions game;
-        events(0,KEY_RIGHT,KEY_DOWN,KEY_RIGHT,KEY_B);Slot_CartBack();
-        CHECK(Slot_GameLoad("/Games/GBA/Backups/Drill Dozer/English Translation/Drill Dozer [English Translation].gba",&game) && game.features==1);
+        events(0,KEY_RIGHT,KEY_B,0,0);Slot_VersionMenu(1);
+        CHECK(Slot_GameLoad("/Games/GBA/Backups/Drill Dozer/English Translation/Drill Dozer [English Translation].gba",&game) && game.features==2);
         CHECK(Slot_GameLoad("/Games/GBA/Backups/Drill Dozer/Drill Dozer.gba",&game) && game.features==0);
     }
 
-    /* "Put in NOR" is the last row: one Up from Version. */
+    /* "Put in NOR" is the last row: one Up from the first. */
     nor_calls=0;boots=mock_boots;
     events(0,KEY_UP,KEY_A,0,KEY_B);Slot_CartBack();CHECK(!nor_calls); /* cancelled */
     events(0,KEY_UP,KEY_A,KEY_A,0);mock_keys[5]=KEY_B;Slot_CartBack();CHECK(!nor_calls); /* A held from before is not a yes */
-    nor_result=0;nor_calls=0;events(0,KEY_RIGHT,KEY_UP,KEY_A,0);mock_keys[5]=KEY_A;
-    if(!setjmp(nor_off)){Slot_CartBack();CHECK(!"ready screen should wait for power off");}
+    nor_result=0;nor_calls=0;events(0,KEY_UP,KEY_A,0,0);mock_keys[5]=KEY_A;
+    if(!setjmp(nor_off)){Slot_VersionMenu(1);CHECK(!"ready screen should wait for power off");}
     else shot("nor-ready");
     CHECK(nor_calls==1 && !strcmp(nor_asked,"/Games/GBA/Backups/Drill Dozer/English Translation/Drill Dozer [English Translation].gba"));
     nor_result=1;mock_waits=0;events(0,KEY_UP,KEY_A,0,KEY_A);Slot_CartBack();CHECK(mock_waits==1);shot("nor-pending");
@@ -196,7 +222,7 @@ int main(int argc,char **argv)
         Slot_DrawShelf(0,0,0,0);shot("favourites");
         boots=mock_boots;Slot_Play();CHECK(mock_boots==boots+1 && !strcmp(mock_launched,dozer));
         CHECK(slot_platform==SLOT_FAVOURITES && slot_count==2);
-        back(KEY_RIGHT,KEY_A,0);CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/English Translation/Drill Dozer [English Translation].gba"));
+        pick(KEY_RIGHT,KEY_A);CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/English Translation/Drill Dozer [English Translation].gba"));
         /* The shelf and position survive a restart. */
         slot_index[SLOT_FAVOURITES]=1;slot_config_dirty=1;CHECK(Slot_SaveConfig());
         slot_platform=0;slot_index[SLOT_FAVOURITES]=0;slot_last_shelf=0;Slot_ReadConfig();

@@ -603,14 +603,14 @@ static void Slot_LoadingNames(void)
 {
     char lines[3][37];
     const char *text=slot_title;
-    unsigned count=0,version_line=3,font=slot_chunky_font,i,width=0;
+    unsigned count=0,version_line=3,i,width=0,columns=slot_chunky_font?28:36;
     int y;
     while(*text && count<2) {
         unsigned length=strlen(text),cut=length;
-        if(length>36) {
-            cut=36;
+        if(length>columns) {
+            cut=columns;
             while(cut && text[cut]!=' ') cut--;
-            if(!cut) cut=36;
+            if(!cut) cut=columns;
         }
         snprintf(lines[count++],sizeof(lines[0]),"%.*s",(int)cut,text);
         text+=cut;
@@ -618,17 +618,15 @@ static void Slot_LoadingNames(void)
     }
     if(slot_launch_version && slot_launch_version<slot_version_count) {
         version_line=count;
-        snprintf(lines[count++],sizeof(lines[0]),"%.36s",slot_version_names[slot_launch_version]);
+        snprintf(lines[count++],sizeof(lines[0]),"%.*s",(int)columns,slot_version_names[slot_launch_version]);
     }
     if(!count) return;
-    slot_chunky_font=0;
     for(i=0;i<count;i++) if(Slot_TextWidth(lines[i])>width) width=Slot_TextWidth(lines[i]);
     y=55-(int)count*13;
     if(Slot_TitleShown()) Slot_BackgroundRange(128,141); /* not twice */
     Slot_Rect(120-(int)width/2-6,y-3,width+12,count*13+5,SLOT_RGB(36,36,41));
     for(i=0;i<count;i++)
         Slot_Centred(lines[i],y+(int)i*13,i==version_line?SLOT_RGB(181,183,177):0x7fff);
-    slot_chunky_font=font;
     slot_redraw_top=0; slot_redraw_bottom=160;
 }
 static void Slot_ShowVersion(unsigned index,unsigned version);

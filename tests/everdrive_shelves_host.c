@@ -21,6 +21,8 @@ static void make(const char *path)
 }
 /* The menu ignores keys until one frame with nothing held. */
 static void back(unsigned a,unsigned b,unsigned c){events(0,a,b,c,0);Slot_CartBack();}
+/* A on the shelf, choose on the split cartridges, A or Down. */
+static void pick(unsigned a,unsigned b){events(0,a,b,0,0);if(Slot_PickVersion())Slot_Play();}
 static void returned(const char *path)
 {
     strcpy(slot_return_path,path);strcpy(slot_return_filename,strrchr(path,'/')+1);
@@ -64,16 +66,16 @@ int main(int argc,char **argv)
 
     boots=mock_boots;Slot_Play();CHECK(mock_boots==boots+1);
     CHECK(!strcmp(mock_launched,DOZER "/Drill Dozer.gba"));shot("pro-loading",loading_frame);
-    back(KEY_RIGHT,KEY_A,0);CHECK(!strcmp(mock_launched,DOZER "/English Translation/Drill Dozer [English Translation].gba"));
+    pick(KEY_RIGHT,KEY_A);CHECK(!strcmp(mock_launched,DOZER "/English Translation/Drill Dozer [English Translation].gba"));
     shot("pro-loading-version",loading_frame);
-    back(KEY_LEFT,KEY_A,0);CHECK(!strcmp(mock_launched,DOZER "/Wii U eShop/Drill Dozer [Wii U eShop].gba"));
+    pick(KEY_LEFT,KEY_A);CHECK(!strcmp(mock_launched,DOZER "/Wii U eShop/Drill Dozer [Wii U eShop].gba"));
     boots=mock_boots;Slot_Play();CHECK(!strcmp(mock_launched,DOZER "/Drill Dozer.gba")); /* A is the original again */
-    back(KEY_RIGHT,KEY_B,0);CHECK(mock_boots==boots+1); /* B leaves without launching */
-    events(0,KEY_RIGHT,0,0,0);mock_keys[100]=KEY_B;Slot_CartBack();shot("pro-back",slot_frame);
+    pick(KEY_RIGHT,KEY_DOWN);CHECK(mock_boots==boots+1); /* Down leaves without launching */
+    events(0,0,0,0,0);mock_keys[100]=KEY_B;Slot_VersionMenu(1);shot("pro-back",slot_frame);
 
     /* Animated, as on the cart: nothing from the B screen may stay at the top. */
     {static uint16_t still[240*160];slot_animations=1;Slot_Scan();Slot_DrawShelf(1,0,0,0);Slot_Present();
-    back(KEY_RIGHT,KEY_A,0);memcpy(still,loading_frame,sizeof(still));shot("pro-loading-anim",still);
+    pick(KEY_RIGHT,KEY_A);memcpy(still,loading_frame,sizeof(still));shot("pro-loading-anim",still);
     Slot_Background();Slot_Chrome(0,0,0,0,0);CHECK(!memcmp(still,slot_frame,240*16*2));
     slot_animations=0;Slot_Scan();}
     /* Folder and position survive a restart; a return from a version finds its cart. */
@@ -91,7 +93,7 @@ int main(int argc,char **argv)
     CHECK(slot_count==1 && !strcmp(slot_label,"Favourites"));
     CHECK(!Slot_ChangeFolder(1));
     Slot_ReadTitle();boots=mock_boots;Slot_Play();CHECK(mock_boots==boots+1 && !strcmp(mock_launched,DOZER "/Drill Dozer.gba"));
-    back(KEY_RIGHT,KEY_A,0);CHECK(!strcmp(mock_launched,DOZER "/English Translation/Drill Dozer [English Translation].gba"));
+    pick(KEY_RIGHT,KEY_A);CHECK(!strcmp(mock_launched,DOZER "/English Translation/Drill Dozer [English Translation].gba"));
     returned(DOZER "/English Translation/Drill Dozer [English Translation].gba");
     CHECK(Slot_SelectReturnCart());slot_return_pending=0;
     CHECK(!strcmp(Slot_ToggleFavourite(0,&removed),"Removed from favourites") && removed);

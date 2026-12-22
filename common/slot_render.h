@@ -19,6 +19,7 @@ static unsigned slot_show_titles;
 static char slot_label[72]; /* "system - folder" at the top of the shelf */
 /* Chunky glyphs are 8 px: strings too long for the screen stay thin. */
 static unsigned slot_scrolling_text; /* set while drawing a marquee: it may run off screen */
+static int slot_clip_left,slot_clip_right=240; /* narrowed for a marquee in a column */
 static unsigned Slot_Chunky(const char *text){return slot_chunky_font && (slot_scrolling_text || strlen(text)<=29);}
 #ifdef __arm__
 #include <gba_base.h>
@@ -119,10 +120,10 @@ static void SLOT_FAST Slot_Text(const char *text,int x,int y,uint16_t colour)
         if(c<32 || c>126) c='?';
         for(row=0;row<12;row++) for(col=0;col<8;col++){
             unsigned bits=chunky?(row>=2 && row<10?slot_unscii[c-32][row-2]:0):slot_font[c][row];
-            if((bits&(128>>col)) && (unsigned)(x+col)<240 && (unsigned)(y+row)<160) slot_frame[(y+row)*240+x+col]=colour;
+            if((bits&(128>>col)) && x+col>=slot_clip_left && x+col<slot_clip_right && (unsigned)(y+row)<160) slot_frame[(y+row)*240+x+col]=colour;
         }
         x+=chunky?8:6;
-        if(x>=240) break;
+        if(x>=slot_clip_right) break;
     }
 }
 static unsigned Slot_TextWidth(const char *text)

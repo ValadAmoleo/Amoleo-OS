@@ -2,9 +2,11 @@
 #define SLOT_SPLIT_H
 
 /* A on a game with other versions: the cartridge lifts and splits into one per
-   version, each named. Left/Right chooses, A drops that one in, B closes it. */
+   version, each named. Left/Right chooses, A drops that one in, B opens its own
+   menu where it has one, and Down closes it. */
 #define SLOT_SPLIT_FRAMES 12
 #define SLOT_SPLIT_BANKS 5
+static unsigned Slot_VersionMenu(unsigned version); /* slot_game_menu.h */
 _Static_assert(SLOT_SPLIT_BANKS<=SLOT_CACHE_SLOTS,"Version art needs cache banks");
 
 /* The first of the three versions on screen. */
@@ -16,29 +18,63 @@ static unsigned Slot_SplitFirst(unsigned chosen)
     return first+3>slot_version_count?slot_version_count-3:first;
 }
 
-/* The version's name under its cartridge, on up to two lines. */
-static void Slot_SplitLabel(const char *name,int x,int y,int w,unsigned chosen)
+static unsigned slot_split_start; /* when the names on screen began to scroll */
+
+/* How far a name has scrolled, as the shelf's title does: pause, scroll to the
+   end at 1 px every 2 frames, pause, start over. */
+static int Slot_SplitOffset(const char *text,int w)
 {
-    char line[2][20];
-    unsigned count=0,columns=(unsigned)w/6,i;
-    const char *text=name;
-    if(columns>19)columns=19;
-    while(*text && count<2) {
-        unsigned length=strlen(text),cut=length;
-        if(length>columns) {
-            cut=columns;
-            while(cut && text[cut]!=' ')cut--;
-            if(!cut || count==1)cut=columns;
-        }
-        snprintf(line[count],sizeof(line[0]),"%.*s",(int)cut,text);
-        text+=cut;
-        while(*text==' ')text++;
-        count++;
+    unsigned over,at,scrolling=slot_scrolling_text;
+    int width;
+    slot_scrolling_text=1;width=(int)Slot_TextWidth(text);slot_scrolling_text=scrolling;
+    if(width<=w)return 0;
+    over=(unsigned)(width-w);
+    at=(slot_vblanks-slot_split_start)%(over*2+SLOT_TITLE_PAUSE*2);
+    if(at<SLOT_TITLE_PAUSE)return 0;
+    at=(at-SLOT_TITLE_PAUSE)/2;
+    return (int)(at>over?over:at);
+}
+/* A line in the chosen font, centred in a column; one too wide scrolls in it. */
+static void Slot_SplitText(const char *text,int x,int w,int y,uint16_t colour)
+{
+    int width;
+    slot_scrolling_text=1;width=(int)Slot_TextWidth(text);
+    slot_clip_left=x;slot_clip_right=x+w;
+    Slot_Text(text,width<=w?x+(w-width)/2:x-Slot_SplitOffset(text,w),y,colour);
+    slot_clip_left=0;slot_clip_right=240;slot_scrolling_text=0;
+}
+
+/* Where the three (or two) cartridges stand when fully split. */
+typedef struct {unsigned shown;int w,h,centre,gap,left;} SlotSplitLayout;
+static SlotSplitLayout Slot_SplitLayout(unsigned platform)
+{
+    SlotSplitLayout at;
+    at.shown=slot_version_count<3?slot_version_count:3;
+    at.w=at.shown==2?(platform==0?106:76):(platform==0?74:60);
+    at.h=(int)slot_heights[platform]*at.w/(int)slot_widths[platform];
+    at.centre=platform==0?66:62;
+    at.gap=at.shown==2?10:5;
+    at.left=120-((int)at.shown*at.w+((int)at.shown-1)*at.gap)/2;
+    return at;
+}
+/* The game's title above and each version's name below. Returns whether any of
+   them is too long for its space. Drawn over a clean background each time. */
+static unsigned Slot_SplitNames(unsigned platform,unsigned chosen)
+{
+    SlotSplitLayout at=Slot_SplitLayout(platform);
+    unsigned first=Slot_SplitFirst(chosen),i,moving;
+    const int y=at.centre+at.h/2+4,w=at.w+at.gap-2;
+    Slot_BackgroundRange(4,15);
+    Slot_BackgroundRange(y-2,y+13);
+    Slot_SplitText(slot_title,6,228,3,Slot_Ink());
+    slot_scrolling_text=1;moving=Slot_TextWidth(slot_title)>228;slot_scrolling_text=0;
+    for(i=first;i<first+at.shown;i++) {
+        int x=at.left+(int)(i-first)*(at.w+at.gap)-(at.gap-2)/2;
+        if(i==chosen)Slot_Rect(x,y-2,w,15,SLOT_RGB(36,36,41));
+        Slot_SplitText(slot_version_names[i],x+3,w-6,y,i==chosen?0x7fff:Slot_Ink());
+        slot_scrolling_text=1;if((int)Slot_TextWidth(slot_version_names[i])>w-6)moving=1;slot_scrolling_text=0;
     }
-    if(*text && count==2){i=strlen(line[1]);if(i>2){line[1][i-1]='.';line[1][i-2]='.';}}
-    if(chosen)Slot_Rect(x,y-2,w,(int)count*12+3,SLOT_RGB(36,36,41));
-    for(i=0;i<count;i++)
-        Slot_Text(line[i],x+w/2-(int)Slot_TextWidth(line[i])/2,y+(int)i*12,chosen?0x7fff:Slot_Ink());
+    return moving;
 }
 
 /* A version's cartridge, drawn into a cache bank: its own label art where the
@@ -93,39 +129,34 @@ static void Slot_SplitDraw(const uint16_t *const *art,unsigned platform,unsigned
 {
     const int full_w=(int)slot_widths[platform],full_h=(int)slot_heights[platform];
     const int rest_y=platform==0?116-full_h:126-full_h;
-    const unsigned shown=slot_version_count<3?slot_version_count:3;
-    const int w=shown==2?(platform==0?106:76):(platform==0?74:60);
-    const int h=full_h*w/full_w;
-    const int centre=platform==0?66:62;
-    const int gap=shown==2?10:5;
-    const int left=120-((int)shown*w+((int)shown-1)*gap)/2;
-    const unsigned font=slot_chunky_font;
+    const SlotSplitLayout at=Slot_SplitLayout(platform);
     unsigned first=Slot_SplitFirst(chosen),pass,i;
-    char heading[37];
-    slot_chunky_font=0;
+    char count[24];
     Slot_BlankShelf();
-    snprintf(heading,sizeof(heading),"%.36s",slot_title);
-    Slot_Centred(heading,4,Slot_Ink());
+    if(open!=256) {
+        Slot_SplitText(slot_title,6,228,3,Slot_Ink());
+    }
     /* The chosen one last, so it is on top while they overlap. */
-    for(pass=0;pass<2;pass++)for(i=first;i<first+shown;i++) {
+    for(pass=0;pass<2;pass++)for(i=first;i<first+at.shown;i++) {
         int x,y,cw,ch;
         if((i==chosen)!=pass)continue;
-        x=left+(int)(i-first)*(w+gap);
-        y=centre-h/2-(i==chosen?7:0);
-        cw=full_w+(w-full_w)*(int)open/256;
-        ch=full_h+(h-full_h)*(int)open/256;
+        x=at.left+(int)(i-first)*(at.w+at.gap);
+        y=at.centre-at.h/2-(i==chosen?7:0);
+        cw=full_w+(at.w-full_w)*(int)open/256;
+        ch=full_h+(at.h-full_h)*(int)open/256;
         x=(120-full_w/2)+(x-(120-full_w/2))*(int)open/256;
         y=rest_y+(y-rest_y)*(int)open/256;
         Slot_Image(art[i%SLOT_SPLIT_BANKS],full_w,full_h,x,y,cw,ch);
-        if(open==256)Slot_SplitLabel(slot_version_names[i],x,centre+h/2+4,w,i==chosen);
     }
-    if(open==256 && slot_version_count>shown) {
-        snprintf(heading,sizeof(heading),"%u of %u",chosen+1,slot_version_count);
-        Slot_Centred(heading,128,Slot_Ink());
-        if(first)Slot_Text("<",6,128,Slot_Ink());
-        if(first+shown<slot_version_count)Slot_Text(">",228,128,Slot_Ink());
+    if(open==256) {
+        Slot_SplitNames(platform,chosen);
+        if(slot_version_count>at.shown) {
+            snprintf(count,sizeof(count),"%u of %u",chosen+1,slot_version_count);
+            Slot_Centred(count,128,Slot_Ink());
+            if(first)Slot_Text("<",6,128,Slot_Ink());
+            if(first+at.shown<slot_version_count)Slot_Text(">",228,128,Slot_Ink());
+        }
     }
-    slot_chunky_font=font;
     slot_redraw_top=0;slot_redraw_bottom=160;
 }
 
@@ -153,6 +184,7 @@ static unsigned Slot_PickVersion(void)
     Slot_ListVersions(index);
     if(slot_version_count<2)return 1;
     Slot_ClearNav();Slot_DropArt();
+    slot_split_start=slot_vblanks;
     for(i=0;i<SLOT_SPLIT_BANKS;i++)held[i]=SLOT_VERSIONS;
     UIAudio_PlaySfx(UI_SFX_MOVE);
     while(1) {
@@ -163,11 +195,23 @@ static unsigned Slot_PickVersion(void)
                 art[i%SLOT_SPLIT_BANKS]=Slot_VersionArt(index,i,i%SLOT_SPLIT_BANKS);held[i%SLOT_SPLIT_BANKS]=i;
             }
             if(dirty==2)Slot_SplitMove(art,platform,chosen,1);
+            slot_split_start=slot_vblanks;
             Slot_SplitDraw(art,platform,chosen,256);Slot_Present();dirty=0;
+        } else if(!(slot_vblanks&1) && Slot_SplitNames(platform,chosen)) {
+            slot_redraw_top=0;slot_redraw_bottom=160;Slot_Present();
         }
         VBlankIntrWait();UIAudio_Update();scanKeys();down=keysDown();
         if(!armed){if(!keysHeld())armed=1;continue;}
         if(down&KEY_B) {
+            /* This copy's own menu, over the shelf showing its cartridge. */
+            Slot_ShowVersion(index,chosen);
+            if(Slot_VersionMenu(chosen)) {
+                Slot_DropArt();
+                for(i=0;i<SLOT_SPLIT_BANKS;i++)held[i]=SLOT_VERSIONS;
+                armed=0;dirty=1;continue;
+            }
+        }
+        if(down&(KEY_B|KEY_DOWN)) {
             UIAudio_PlayBack();
             Slot_SplitMove(art,platform,chosen,0);
             Slot_DropArt();Slot_FillCache();
