@@ -114,6 +114,12 @@ int main(int argc,char **argv)
     slot_config_dirty=1;CHECK(Slot_SaveConfig());slot_start=0;slot_start_folder=0;slot_shelf[0]=0;
     CHECK(Slot_ReadConfigFile(SLOT_CONFIG));CHECK(slot_start==1);
     Slot_ApplyStart();CHECK(slot_platform==0 && slot_shelf[0]==1);slot_start=0;
+    /* No rumble motor on the Pro: an amber cross. It has the sensors, so none there. */
+    {
+        uint16_t icon[11*10];
+        Slot_Symbol(icon,11,SLOT_RUMBLE);CHECK(icon[0]==SLOT_RGB(255,160,0));
+        Slot_Symbol(icon,11,SLOT_SOLAR);CHECK(icon[0]!=SLOT_RGB(220,20,30) && icon[0]!=SLOT_RGB(255,160,0));
+    }
     printf("Pro shelf tests: %u checks, %u failed\n",checks,failed);
     return failed?1:0;
 }
