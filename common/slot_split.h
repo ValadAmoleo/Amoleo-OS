@@ -146,7 +146,8 @@ static void Slot_SplitDraw(const uint16_t *const *art,unsigned platform,unsigned
         ch=full_h+(at.h-full_h)*(int)open/256;
         x=(120-full_w/2)+(x-(120-full_w/2))*(int)open/256;
         y=rest_y+(y-rest_y)*(int)open/256;
-        Slot_Image(art[i%SLOT_SPLIT_BANKS],full_w,full_h,x,y,cw,ch);
+        /* the art's own size, which for GBA is not the size it is shown at */
+        Slot_Image(art[i%SLOT_SPLIT_BANKS],(int)slot_widths[platform],(int)slot_heights[platform],x,y,cw,ch);
     }
     if(open==256) {
         Slot_SplitNames(platform,chosen);
