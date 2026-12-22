@@ -30,6 +30,8 @@ PLATFORMS = {
 }
 EXTENSIONS = {"GBA": (".gba", ".agb"), "GB": (".gb",), "GBC": (".gbc",)}
 MAX_WIDTH, MAX_HEIGHT, MAX_DEPTH, COLOURS = 192, 192, 64, 112
+TOP_COLOURS = 80
+FACE_FILES = {"front": "front", "back": "back", "left": "spine", "right": "right", "top": "top"}
 MAX_FILE = 0x18000  # what the viewer can hold in memory
 # Game code's last letter (GBA) to LaunchBox's region name.
 REGIONS = {"E": "North America", "P": "Europe", "J": "Japan"}
@@ -123,21 +125,22 @@ class Index:
         return chosen, ident, name
 
 
-def texels(image: Image.Image, width: int, first_index: int) -> tuple[bytes, bytes]:
+def texels(image: Image.Image, size: tuple[int, int], first_index: int, colours: int) -> tuple[bytes, bytes]:
     """(palette, column-major indices) for one face."""
-    small = image.convert("RGB").resize((width, image.info["box_height"]), Image.LANCZOS)
-    paletted = small.quantize(COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-    raw = (paletted.getpalette() or [])[: COLOURS * 3]
-    raw += [0] * (COLOURS * 3 - len(raw))
+    width, height = size
+    small = image.convert("RGB").resize(size, Image.LANCZOS)
+    paletted = small.quantize(colours, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    raw = (paletted.getpalette() or [])[: colours * 3]
+    raw += [0] * (colours * 3 - len(raw))
     palette = b"".join(struct.pack("<H", raw[i] >> 3 | (raw[i + 1] >> 3) << 5 | (raw[i + 2] >> 3) << 10)
-                       for i in range(0, COLOURS * 3, 3))
+                       for i in range(0, colours * 3, 3))
     pixels = paletted.load()
-    data = bytes(first_index + pixels[x, y] for x in range(width) for y in range(small.height))
+    data = bytes(first_index + pixels[x, y] for x in range(width) for y in range(height))
     return palette, data + (b"\0" if len(data) & 1 else b"")
 
 
 def build(images: dict, tallest: int = MAX_HEIGHT) -> bytes:
-    """images: {"front": Image, "back": Image?, "spine": Image?}. The front is required."""
+    """images: {"front", and optionally "back", "spine" (left side), "right", "top"}."""
     front = images["front"]
     ratio = front.width / front.height
     width, height = round(tallest * ratio), tallest
@@ -146,15 +149,18 @@ def build(images: dict, tallest: int = MAX_HEIGHT) -> bytes:
     spine = images.get("spine")
     depth = round(height * spine.width / spine.height) if spine else round(height * 23 / 125)  # a GBA box is 125 x 125 x 23 mm
     depth = max(4, min(MAX_DEPTH, depth))
-    # face order in the file: front, right side, back, left side. The database
-    # holds one spine; it goes on the left, and the viewer repeats it, greyed.
-    faces = [(front, width, 16), (None, depth, 128), (images.get("back"), width, 16), (spine, depth, 128)]
+    # A top needs a third run of the palette, so every face gets fewer colours.
+    colours = TOP_COLOURS if images.get("top") else COLOURS
+    side = 16 + colours
+    # face order in the file: front, right side, back, left side, top
+    faces = [(front, (width, height), 16), (images.get("right"), (depth, height), side),
+             (images.get("back"), (width, height), 16), (spine, (depth, height), side),
+             (images.get("top"), (width, depth), 16 + 2 * colours)]
     mask = sum(1 << i for i, (image, _, _) in enumerate(faces) if image)
-    out = bytearray(b"SBX1" + bytes((width, height, depth, mask)) + bytes(8))
-    for image, across, first in faces:
+    out = bytearray(b"SBX1" + bytes((width, height, depth, mask, colours)) + bytes(7))
+    for image, size, first in faces:
         if image:
-            image.info["box_height"] = height
-            palette, data = texels(image, across, first)
+            palette, data = texels(image, size, first, colours)
             out += palette + data
     return bytes(out) if len(out) <= MAX_FILE else build(images, tallest - 8)
 
@@ -165,8 +171,12 @@ def main() -> int:
     parser.add_argument("--cache", type=Path, required=True, help="where downloads are kept")
     parser.add_argument("--output", type=Path, help="write under this root instead of the card")
     parser.add_argument("--only", action="append", default=[], help="cart file name without extension")
+    parser.add_argument("--faces", type=Path, help="your own scans for the --only games: a folder with "
+                        "any of front, back, left, right, top (.png or .jpg)")
     parser.add_argument("--dry", action="store_true", help="report matches; download no images, write nothing")
     args = parser.parse_args()
+    if args.faces and not args.only:
+        parser.error("--faces needs --only, so one box's scans never go to another game")
     index = Index(args.cache)
     wanted = {name.casefold() for name in args.only}
     counts = {"written": 0, "no match": 0, "no front": 0, "failed": 0}
@@ -175,25 +185,35 @@ def main() -> int:
         if wanted and stem.casefold() not in wanted:
             continue
         title = re.sub(r"\s*\[[^\]]*\]", "", stem)
+        own = {}
+        if args.faces:  # your scans win over the database, face by face
+            own = {key: path for name, key in FACE_FILES.items()
+                   for path in (args.faces / f"{name}.png", args.faces / f"{name}.jpg") if path.is_file()}
         found = index.faces(system, title, region_order(rom, system))
+        if not found and "front" in own:
+            found = {}, 0, "no database entry"
         if not found:
             counts["no match"] += 1
             print(f"no match   {system} {stem}")
             continue
         chosen, ident, name = found
-        if "front" not in chosen:
+        if "front" not in chosen and "front" not in own:
             counts["no front"] += 1
             print(f"no front   {system} {stem}")
             continue
-        summary = ", ".join(f"{face} {region or 'unknown region'}" for face, (region, _) in chosen.items())
+        summary = ", ".join([f"{face} {region or 'unknown region'}" for face, (region, _) in chosen.items() if face not in own]
+                            + [f"{face} from {path.name}" for face, path in own.items()])
         print(f"{'would make' if args.dry else 'make'}  {system} {stem}  <- {name} (#{ident}): {summary}")
         if args.dry:
             continue
         images = {}
         for face, (_, image) in chosen.items():
+            if face in own:
+                continue
             target = args.cache / "images" / image
             if fetch(IMAGES + image, target):
                 images[face] = Image.open(target)
+        images.update((face, Image.open(path)) for face, path in own.items())
         if "front" not in images:
             counts["failed"] += 1
             print(f"download failed  {system} {stem}")
