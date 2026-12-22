@@ -17,6 +17,9 @@ static unsigned Slot_VersionMenu(unsigned version)
     unsigned char rows[4];unsigned count=0,gba,versions,boxed=0;
     if(!slot_count)return 0;
     gba=Slot_MenuPlatform()==0;
+#ifdef SLOT_X5
+    gba=0; /* the stock menu has no per-game features to choose */
+#endif
     slot_menu_version=version;
     Slot_CancelArt();
     Slot_ListVersions(slot_index[slot_platform]);
