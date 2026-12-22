@@ -136,6 +136,8 @@ class Machine:
             self.mem[buf:buf + len(data)] = data
         elif slot == 0x22:
             self.show(self.text(self.word(a)))
+        elif slot == 0x2a:
+            self.show(self.text(self.word(a)))
         elif slot == 0x38:
             self.cursor = [self.read(a), self.read(a + 1)]
         elif slot == 0x3c:
@@ -302,6 +304,13 @@ class Machine:
             if z == 2 and y < 4:
                 return nn if self.cond(y) else pc + 3
             if op == 0xcd:
+                self.push(pc + 3)
+                return nn
+            if z == 0 and y < 4:            # ret cc
+                return self.pop() if self.cond(y) else pc + 1
+            if z == 4 and y < 4:
+                if not self.cond(y):
+                    return pc + 3
                 self.push(pc + 3)
                 return nn
             if z == 5 and q == 0:

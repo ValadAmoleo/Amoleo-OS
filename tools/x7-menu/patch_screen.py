@@ -3,6 +3,7 @@
 Run from a folder outside the repo. screen.asm goes in two places in the file
 browser overlay: over the stock row-drawing loop, and in the blank space after it."""
 import hashlib
+import re
 from pathlib import Path
 
 from asm import assemble
@@ -13,6 +14,8 @@ LOOP, LOOP_END = 0xa6f8, 0xa871         # the stock row loop we replace
 SPARE, SPARE_END = 0xb95d, 0xbc00       # blank in the file; variables start at BC00
 KEYWAIT = 0xa0a0                        # `call $b81d` that waits for a button
 ATTRS = 110
+PENDING = 0xbc9a                        # a shelf change in progress
+ENTER = 0xabbd                          # where A on a folder enters it
 
 
 def off(address):
@@ -22,26 +25,32 @@ def off(address):
 def build(stock: bytes):
     assert hashlib.sha256(stock).hexdigest() == STOCK, 'not the stock v1.06 menu'
     source = (Path(__file__).parent / 'screen.asm').read_text(encoding='utf-8')
-    first, second = source.split('piece2:')
-    # Each piece calls into the other, so assemble until the addresses settle.
-    symbols = {name: LOOP for name in ('screen', 'attr', 'os_entry', 'os_fill', 'os_print',
-                                       'os_cursor', 'os_attr', 'os_go', 'done',
-                                       'guard', 'unguard')}
-    symbols['art'] = SPARE
-    for _ in range(3):
-        one, labels = assemble(first, LOOP, {'art': symbols['art'], 'attrs': symbols.get('attrs', SPARE)})
-        two, more = assemble(second, SPARE, {k: labels[k] for k in ('os_go', 'guard', 'unguard')})
-        symbols.update(labels)
-        symbols.update(more)
-
-    room1, room2 = LOOP_END - LOOP, SPARE_END - SPARE
-    print(f'screen: {len(one)} of {room1} bytes; art: {len(two)} + {ATTRS} scratch of {room2}')
-    assert len(one) <= room1 and len(two) + ATTRS <= room2
+    parts = re.split(r'^piece\d:$', source, flags=re.M)
+    # where each piece goes and where that space ends: the row loop, the blank space, and
+    # the two page up/down routines that shelves replace
+    places = [(LOOP, LOOP_END), (SPARE, SPARE_END), (0xa1a6, 0xa20b), (0xa212, 0xa297)]
+    symbols = {name: LOOP for name in re.findall(r'^(\w+):', source, flags=re.M)}
+    # The pieces call into each other, so assemble until the addresses settle.
+    for _ in range(4):
+        code = []
+        for part, (origin, limit) in zip(parts, places):
+            blob, labels = assemble(part, origin, symbols)
+            symbols.update(labels)
+            code.append((origin, blob, limit))
 
     d = bytearray(stock)
     assert set(d[off(SPARE):off(SPARE_END)]) == {0xff}, 'spare area is not blank'
-    d[off(LOOP):off(LOOP) + len(one)] = one
-    d[off(SPARE):off(SPARE) + len(two)] = two
+    assert d[off(0xa1a3):off(0xa1a6)] == bytes.fromhex('ca0ba2')       # around page down
+    assert d[off(0xa20f):off(0xa212)] == bytes.fromhex('ca97a2')       # around page up
+    for n, (origin, blob, limit) in enumerate(code, 1):
+        # attrs is the last thing in the art code: its 110 bytes must stay free after it
+        need = len(blob) + (ATTRS if n == 2 else 0)
+        print(f'piece {n}: {need} of {limit - origin} bytes at {origin:04x}')
+        assert origin + need <= limit
+        d[off(origin):off(origin) + len(blob)] = blob
+    d[off(PENDING)] = 0
+    assert d[off(ENTER):off(ENTER) + 3] == bytes.fromhex('cd5ab7')     # call enter folder
+    d[off(ENTER):off(ENTER) + 3] = bytes([0xcd]) + symbols['enter'].to_bytes(2, 'little')
 
     assert d[off(KEYWAIT):off(KEYWAIT) + 3] == bytes.fromhex('cd1db8')
     d[off(KEYWAIT):off(KEYWAIT) + 3] = bytes([0xcd]) + symbols['keyhook'].to_bytes(2, 'little')

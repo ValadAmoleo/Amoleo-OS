@@ -1,34 +1,20 @@
 ; EverDrive GB X7 menu patch: one game at a time, with its cartridge art.
-; Assembled in two pieces into the file browser overlay (see patch_screen.py).
+; Assembled in pieces into the file browser overlay (see patch_screen.py).
 ;
 ; OS jump table words: os_* are the addresses of the table slots at 0200.
 
 ; ---------------------------------------------------------------- piece 1: A6F8
 screen:
-    ld a,[$bc84]            ; selected entry
-    ld l,a
-    ld a,[$bc85]
-    ld h,a
-    add hl,hl
-    add hl,hl
-    ld a,[$bc94]            ; -> array of 32-bit entry ids
-    ld e,a
-    ld a,[$bc95]
-    ld d,a
-    add hl,de
-    ld e,[hl]
-    inc hl
-    ld d,[hl]
-    inc hl
-    ld c,[hl]
-    inc hl
-    ld b,[hl]
+    ld a,[$bc9a]            ; a shelf change is waiting for this folder's list
+    or a
+    jp nz,sibling
+    ld a,[$bc86]            ; depth: below Games/<system>, name the shelf on top
+    cp 2
+    call nc,header
     ld hl,sp+4              ; name buffer in the stock routine's frame
-    push hl
-    push bc
-    push de
-    call os_entry
-    add sp,6
+    ld d,h
+    ld e,l
+    call selected
     ld a,e
     or a
     jp nz,$a88f             ; stock error exit
@@ -148,6 +134,9 @@ os_fill:
 os_print:
     ld hl,$0222
     jr os_go
+os_put:
+    ld hl,$022a
+    jr os_go
 os_cursor:
     ld hl,$0238
     jr os_go
@@ -158,6 +147,82 @@ os_go:
     ld h,[hl]
     ld l,a
     jp hl
+
+; ---------------------------------------------------------------- shared helpers (in piece 1)
+selected:                   ; de = buffer: read the selected entry into it
+    call selected_ptr
+get:                        ; hl -> entry id, de = buffer; e = 0 when read
+    push de
+    ld e,[hl]
+    inc hl
+    ld d,[hl]
+    inc hl
+    ld c,[hl]
+    inc hl
+    ld b,[hl]
+    push bc
+    push de
+    call os_entry
+    add sp,6
+    ret
+
+selected_ptr:               ; hl = &ids[selected]; keeps de
+    ld a,[$bc84]
+    ld l,a
+    ld a,[$bc85]
+    ld h,a
+    add hl,hl
+    add hl,hl
+    ld a,[$bc94]
+    ld c,a
+    ld a,[$bc95]
+    ld b,a
+    add hl,bc
+    ret
+
+enter:                      ; stock enter-folder, remembering which entry it was
+    ld a,[$bc86]
+    cp 8
+    jr nc,go
+    add a
+    add a
+    ld c,a
+    ld b,0
+    ld hl,$bca0
+    add hl,bc
+    ld d,h
+    ld e,l
+    call selected_ptr
+    ld b,4
+    call move
+go:
+    jp $b75a
+
+part:                       ; a = level, b = most characters, c = column, de = buffer
+    push bc
+    push de
+    add a
+    add a
+    ld c,a
+    ld b,0
+    ld hl,$bca0
+    add hl,bc
+    call get
+    pop de
+    pop bc
+    ld l,b
+    ld h,0
+    add hl,de
+    ld [hl],0
+    push de
+    ld l,c
+    ld h,0
+    push hl
+    call os_cursor
+    add sp,2
+    call os_put             ; print where the cursor is, without moving down first
+    add sp,2
+    ret
 
 ; ---------------------------------------------------------------- piece 2: B95D
 ; stack frame: sector buffer 0-511, FIL 512-740, path 741-764, hash 765-768
@@ -514,3 +579,103 @@ unhooked:
 prefix:
     db "/GBCSYS/A/",0
 attrs:                      ; 110 bytes of scratch, in the overlay itself
+
+; ---------------------------------------------------------------- shelves
+; Up/Down leave the folder, move to the one before or after it and go in. The
+; parent's list is only loaded by the next draw, so the move finishes there.
+; Variables: bc9a = waiting move (1 or $ff), bca0 = entry id entered at each of 8 levels.
+; piece3: the old page-down body at A1A6
+piece3:
+next_shelf:
+    ld a,1
+shelf_key:
+    ld c,a
+    ld a,[$bc86]
+    or a
+    jp z,$a079              ; no shelves at the top of the card
+    ld a,c
+    ld [$bc9a],a
+    call $b7ae              ; stock: up one folder
+    jp $a079
+
+header:                     ; "<parent>  <folder>" over the stock page number
+    cp 4
+    ret nc                  ; not inside a game folder
+    ld hl,$0114             ; clear row 0
+    push hl
+    ld hl,0
+    push hl
+    ld hl,$0020
+    push hl
+    call os_fill
+    add sp,6
+    ld hl,sp+6              ; the name buffer, past our return address
+    ld d,h
+    ld e,l
+    push de
+    ld a,[$bc86]
+    sub 2
+    ld b,5
+    ld c,0
+    call part
+    pop de
+    ld a,[$bc86]
+    dec a
+    ld b,14
+    ld c,6
+    jp part
+
+; piece4: the old page-up body at A212
+piece4:
+previous_shelf:
+    ld a,$ff
+    jp shelf_key
+
+sibling:                    ; runs in the drawing routine's frame (name buffer at 4)
+    ld a,[$bc84]
+    ld l,a
+    ld a,[$bc85]
+    ld h,a
+    ld a,[$bc9a]
+    inc a
+    jr z,back
+    inc hl
+    ld a,[$bc8c]
+    cp l
+    jr nz,store
+    ld a,[$bc8d]
+    cp h
+    jr nz,store
+    ld hl,0
+    jr store
+back:
+    ld a,h
+    or l
+    jr nz,less
+    ld a,[$bc8c]
+    ld l,a
+    ld a,[$bc8d]
+    ld h,a
+less:
+    dec hl
+store:
+    ld a,l
+    ld [$bc84],a
+    ld a,h
+    ld [$bc85],a
+    ld hl,sp+4
+    ld d,h
+    ld e,l
+    call selected
+    ld hl,232               ; the entry's "is a folder" byte, at 4 + 228
+    add hl,sp
+    ld a,[hl]
+    or a
+    jr z,sibling            ; a file: keep going (the folder we left is in this list)
+    xor a
+    ld [$bc9a],a
+    ld hl,sp+4
+    push hl
+    call enter
+    add sp,2
+    jp $a30d                ; start the drawing routine again, which loads the new list

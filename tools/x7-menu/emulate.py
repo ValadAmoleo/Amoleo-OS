@@ -57,7 +57,8 @@ class Card:
         plain = len(stem) <= 8 and len(ext) <= 3 and name == name.upper() and ' ' not in name
         if plain:
             return self.entry(stem.ljust(8).encode() + ext.ljust(3).encode(), attr, cluster, size)
-        short = f'{stem[:6].upper().replace(" ", "")}~{n}'.ljust(8).encode() + ext[:3].upper().ljust(3).encode()
+        tail = f'~{n}'
+        short = (stem.upper().replace(" ", "")[:8 - len(tail)] + tail).ljust(8).encode() + ext[:3].upper().ljust(3).encode()
         check = 0
         for b in short:
             check = ((check >> 1) + ((check & 1) << 7) + b) & 0xff
@@ -380,6 +381,16 @@ TREE = {
 }
 
 
+GAME = lambda *names: {n: {n + '.gb': bytes(1024)} for n in names}
+SHELVES = {
+    'GBCSYS': {'GBCOS.BIN': b'x' * 1024, 'A': {}},
+    'Games': {'GB': {'Backups': GAME('Tetris', 'Wario'),
+                     'Backups-Demos': GAME('Demo One'),
+                     'Extras': GAME('Homebrew')},
+              'GBC': {'Backups': GAME('Zelda')}},
+}
+
+
 def boot(rom, keys, tree=TREE):
     cpu = Cpu(rom, Card(tree), keys)
     assert cpu.run(MOUNT), 'mount did not return'
@@ -393,8 +404,8 @@ if __name__ == '__main__':
     stock = Path('out/GBCOS.BIN').read_bytes()
     rom = stock if sys.argv[1:] == ['stock'] else build(stock)[0]
     step = DOWN if rom is stock else RIGHT                  # the patch steps with Left/Right
-    # into Games (past GBCSYS), down to the game, then back out to the top
-    cpu = boot(rom, [step, A, A, A, A, B, B, B, B])
+    # into Games and down to a shelf, round the shelves with Up/Down, back out
+    cpu = boot(rom, [step, A, A, A, DOWN, DOWN, UP, RIGHT, A, DOWN, B, B, B, B], SHELVES)
     for text, state in cpu.screens:
-        print(state, [line for line in text if line][1:])
+        print(state, text[0], '|', [line for line in text[1:] if line])
     print(f'deepest stack {0xdfff - cpu.low}')
