@@ -24,8 +24,10 @@ static void Slot_ResumeNav(unsigned count,unsigned index,unsigned wrap,unsigned 
 {unsigned irq=Slot_NavLock();SlotNav_Reset(&slot_navigation,count,index,wrap,animated);Slot_NavUnlock(irq);}
 static void Slot_NavSnapshot(unsigned *index,int *pose,unsigned *steps)
 {unsigned irq=Slot_NavLock();*index=slot_navigation.index;*pose=SlotNav_Pose(slot_navigation.offset);*steps=slot_navigation.steps;Slot_NavUnlock(irq);}
+#include "slot_boot_spinner.h"
 static void Slot_VBlank(void) {
     slot_vblanks++;
+    Slot_SpinnerTick();
 #ifdef __arm__
     SlotNav_Tick(&slot_navigation,(~REG_KEYINPUT)&0x3ff,(unsigned)(((uint64_t)slot_vblanks*4389000)>>18));
 #endif

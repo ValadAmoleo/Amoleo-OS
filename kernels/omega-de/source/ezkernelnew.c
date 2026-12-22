@@ -13858,8 +13858,7 @@ int main(void) {
     f_chdir("/"); strcpy(currentpath,"/");
     Read_NOR_info(); gl_norOffset=0;
     game_total_NOR=GetFileListFromNor();
-    if(!slot_return_pending)Slot_FadeBlack();
-    else {REG_BLDCNT=0x00ff;REG_BLDY=16;}
+    if(slot_return_pending){REG_BLDCNT=0x00ff;REG_BLDY=16;}
     SetMode(MODE_3|BG2_ENABLE);
     Slot_Run();
     return 0;

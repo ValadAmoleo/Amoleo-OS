@@ -1093,9 +1093,10 @@ static void Slot_Run(void)
     if(!slot_count && !Slot_ChangeShelf(1) && slot_platform==SLOT_FAVOURITES){
         slot_platform=slot_last_platform;Slot_Scan();
     }
-    if(!slot_count)Slot_Empty(slot_platform==SLOT_FAVOURITES?"Favourites":slot_library[slot_platform],slot_scan_error?"SD read error":0);
+    if(!slot_count){Slot_BootDone();Slot_Empty(slot_platform==SLOT_FAVOURITES?"Favourites":slot_library[slot_platform],slot_scan_error?"SD read error":0);}
     else if(slot_return_pending){Slot_EjectReplay();ejected=1;}
     else Slot_DrawShelf(slot_index[slot_platform],0,0,0);
+    Slot_BootDone();
     Slot_PresentShelf();
 #ifdef __arm__
     if(!ejected)Slot_FadeIn();

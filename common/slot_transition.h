@@ -16,7 +16,12 @@ static void Slot_BootSplash(void)
 {
     unsigned i;REG_BLDCNT=0x00ff;REG_BLDY=16;REG_DISPCNT=MODE_3|BG2_ENABLE;
     dmaCopy(slot_splash,VideoBuffer,240*160*2);
+    Slot_SpinnerStart();
     Slot_FadeIn();for(i=0;i<18;i++)VBlankIntrWait();
 }
+/* The shelf is ready: take the start screen down. */
+static void Slot_BootDone(void){if(Slot_SpinnerStop())Slot_FadeBlack();}
+#else
+static void Slot_BootDone(void){}
 #endif
 #endif
