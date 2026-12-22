@@ -179,13 +179,13 @@ int main(int argc,char **argv)
     slot_frame=(uint16_t*)pReadCache;f_mkdir("/SYSTEM");f_mkdir(SLOT_DIR);f_mkdir("/Games");
     f_mkdir("/Games/GBC");put_file("/Games/GBC/Boxed.gbc","ROM",3);
     slot_animations=0;slot_platform=2;Slot_Scan();
-    CHECK(!Slot_HasBox());box_frames=0;events(0,KEY_A,KEY_B,0,0);Slot_CartBack();
-    CHECK(!box_frames && mock_event==0); /* GBC with no versions or box: no menu */
+    CHECK(!Slot_HasBox());box_frames=0;events(0,KEY_B,0,0,0);Slot_CartBack();
+    CHECK(!box_frames && mock_event==2); /* GBC with no versions or box: only the favourite row */
     f_mkdir(SLOT_DIR "/BOXES");f_mkdir(SLOT_DIR "/BOXES/GBC");
     size=fake(data,128,128,23,13);put_file(SLOT_DIR "/BOXES/GBC/Boxed.box",data,size);
     CHECK(Slot_HasBox());
     memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
-    mock_keys[1]=KEY_A;                       /* menu: A on the only row */
+    mock_keys[1]=KEY_A;                       /* menu: A on the box row */
     for(i=4;i<60;i++)mock_keys[i]=KEY_RIGHT;  /* viewer: turn */
     mock_keys[62]=KEY_B;mock_keys[66]=KEY_B;  /* leave the viewer, then the menu */
     Slot_CartBack();
