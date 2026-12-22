@@ -123,6 +123,14 @@ static unsigned Slot_Tags(unsigned index)
     return region|features<<16;
 }
 static unsigned Slot_Region(unsigned index){return Slot_Tags(index)&0xffffu;}
+/* Features a game cannot be played without, which this flash cartridge lacks:
+   their symbols are crossed out. The GBA Pro has the sensors; the Omega DE has
+   neither. Rumble is never needed, and both have a clock. */
+#ifdef SLOT_EVERDRIVE_PRO
+#define SLOT_MISSING 0u
+#else
+#define SLOT_MISSING (1u<<SLOT_MOTION | 1u<<SLOT_SOLAR)
+#endif
 /* A symbol, 11 by 10 with its border, at the given place in a picture. */
 static void Slot_Symbol(uint16_t *pixels,unsigned stride,unsigned feature)
 {
@@ -152,6 +160,10 @@ static void Slot_Symbol(uint16_t *pixels,unsigned stride,unsigned feature)
             }
         }
         pixels[y*stride+x]=colour;
+    }
+    if(SLOT_MISSING&(1u<<feature))for(y=0;y<10;y++){
+        x=(y*10+4)/9;
+        pixels[y*stride+x]=pixels[y*stride+10-x]=SLOT_RGB(220,20,30);
     }
 }
 static uint16_t Slot_FlagPixel(unsigned region,unsigned x,unsigned y) /* 11 by 8 */

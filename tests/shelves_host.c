@@ -317,6 +317,10 @@ int main(int argc,char **argv)
         /* Six fit; the clock is the second symbol, its top edge dark. */
         CHECK(cache && Slot_CachedPixels(cache)[(17+45-11)*w+17+12+5]==SLOT_RGB(48,32,8));
         CHECK(Slot_CachedPixels(cache)[(17+45-11+1)*w+17+12+4]==SLOT_RGB(40,40,47));
+        /* The Omega DE has no sensors: motion and solar are crossed out, rumble is not. */
+        CHECK(Slot_CachedPixels(cache)[(17+45-11)*w+17+36]==SLOT_RGB(220,20,30));
+        CHECK(Slot_CachedPixels(cache)[(17+45-11)*w+17+48]==SLOT_RGB(220,20,30));
+        CHECK(Slot_CachedPixels(cache)[(17+45-11)*w+17+24]!=SLOT_RGB(220,20,30));
         Slot_ReadTitle();Slot_DrawShelf(n,0,0,0);shot("symbols");
         for(i=0;i<sizeof(tags)/sizeof(*tags);i++){
             snprintf(path,sizeof(path),"/Games/GBA/Backups/Drill Dozer/%s",tags[i]);CHECK(f_unlink(path)==FR_OK);

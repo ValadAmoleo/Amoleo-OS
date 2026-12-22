@@ -153,12 +153,12 @@ static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,u
         {"B","Game options and versions."},
         {"Start","Open Settings."},
         {"In menus","Up/Down chooses. A or Left/Right changes. B goes back."}};
-    static const SlotHelpItem symbols[]={
+    const SlotHelpItem symbols[]={
         {"Link cable","Can be played with others over a link cable.",SLOT_LINK+1},
         {"Clock","The game keeps real time.",SLOT_CLOCK+1},
         {"Rumble","The game can rumble.",SLOT_RUMBLE+1},
-        {"Motion","Played by tilting or turning.",SLOT_MOTION+1},
-        {"Solar","The cartridge senses sunlight.",SLOT_SOLAR+1},
+        {"Motion",SLOT_MISSING&(1u<<SLOT_MOTION)?"Needs tilting or turning. Crossed out: this cartridge can't.":"Played by tilting or turning.",SLOT_MOTION+1},
+        {"Solar",SLOT_MISSING&(1u<<SLOT_SOLAR)?"Needs sunlight. Crossed out: this cartridge can't sense it.":"The cartridge senses sunlight.",SLOT_SOLAR+1},
         {"Game Boy Color","A Game Boy game with extra colour.",SLOT_COLOUR+1},
         {"Advance","Has extra features on a Game Boy Advance.",SLOT_ADVANCE+1},
         {"Game Boy Player","Has extra features on a Game Boy Player.",SLOT_PLAYER+1}};
