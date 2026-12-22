@@ -38,9 +38,15 @@ DSTATUS disk_initialize(BYTE drive)
 DRESULT disk_read(BYTE drive,BYTE *data,LBA_t sector,UINT count)
 {
     if(drive || !ready)return RES_NOTRDY;
-    if(direct(data))return diskRead(sector,data,count)?RES_ERROR:RES_OK;
+    /* The driver leaves the card streaming and carries on if the next read
+       follows on. Stop after every read so each one asks for its own sector. */
+    if(direct(data)){
+        DRESULT result=diskRead(sector,data,count)?RES_ERROR:RES_OK;
+        diskCloseRW();
+        return result;
+    }
     while(count--){
-        if(diskRead(sector++,bounce,1))return RES_ERROR;
+        if(diskRead(sector++,bounce,1) || diskCloseRW())return RES_ERROR;
         if((uintptr_t)data&1)memcpy(data,bounce,512);
         else dmaCopy(bounce,data,512);
         data+=512;
