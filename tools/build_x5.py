@@ -57,6 +57,10 @@ run(gcc, *flags, f'-specs={work / "payload.specs"}', f'-Wl,-T,{work / "payload.l
     *objects, f'-L{sdk / "libgba/lib"}', '-lgba', '-o', elf)
 run(binary / 'arm-none-eabi-objcopy', '-O', 'binary', elf, rom)
 run(sdk / 'tools/bin/gbafix', rom, '-tSLOT ADV X5', '-cSLX5')
+# The stock menu reads this into cartridge memory and copies a part-filled last
+# sector a byte at a time, which that memory cannot take: fill the sector.
+data = rom.read_bytes()
+rom.write_bytes(data + bytes(-len(data) % 512))
 for line in run(binary / 'arm-none-eabi-size', '-A', elf).splitlines():
     parts = line.split()
     if len(parts) == 3 and parts[1].isdigit():

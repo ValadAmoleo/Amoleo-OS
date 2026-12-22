@@ -1,6 +1,6 @@
 /* Takes the place of the stock menu's file browser (and fits in the space of
    its diagnostics menu): load our front end, let it choose, then start the
-   game with the stock menu's own code. Holding Select as the menu starts skips it all. */
+   game with the stock menu's own code. Holding B at power on skips it all. */
 typedef unsigned short u16;
 typedef unsigned int u32;
 #include "handover.h"
@@ -41,7 +41,8 @@ int x5_main(void)
     const char *from=(const char*)X5_MAILBOX;
     unsigned i;
     int result;
-    if(KEYS()&4) return BROWSER(); /* Select: B dismisses the battery warning */
+    if(KEYS()&2) return BROWSER();
+    CLEAR();LINE(9);PRINT("slot."); /* over whatever the stock menu last showed */
     result=OPEN("GBASYS/SLOT/FRONTEND.BIN");
     if(!result){
         result=READ((void*)X5_FRONTEND_ADDRESS,0x100000);
