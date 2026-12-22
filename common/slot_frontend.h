@@ -136,7 +136,12 @@ static void Slot_Stem(unsigned index,char *out,unsigned size)
 static void Slot_ReadTitle(void)
 {
     slot_title[0]=0;
-    if(slot_count) Slot_Stem(slot_index[slot_platform],slot_title,sizeof(slot_title));
+    if(slot_count) {
+        char name[sizeof(slot_title)];
+        Slot_Stem(slot_index[slot_platform],name,sizeof(name));
+        Slot_PlainName(name,slot_title,sizeof(slot_title),0,0);
+        if(!slot_title[0])snprintf(slot_title,sizeof(slot_title),"%s",name);
+    }
 }
 static unsigned Slot_LoadBMP(const char *path,uint16_t *destination,unsigned platform)
 {
@@ -183,6 +188,9 @@ static void Slot_LoadFallback(uint16_t *pixels,const char *name,unsigned platfor
     unsigned w=slot_widths[platform],h=slot_heights[platform],row,col,n;
     unsigned panel_x=platform==0?16:15,panel_y=platform==0?17:platform==1?32:37;
     unsigned panel_w=platform==0?88:74,panel_h=platform==0?45:66;
+    char plain[100];
+    Slot_PlainName(name,plain,sizeof(plain),0,0);
+    if(plain[0])name=plain; /* tags show as icons */
     unsigned cells=(panel_w-8)/6,len=(unsigned)strlen(name),lines=(len+cells-1)/cells;
     if(lines>(panel_h-4)/12)lines=(panel_h-4)/12;
     Slot_InvalidateFastSource(pixels);dmaCopy(Slot_Fallback(platform),pixels,w*h*2);
@@ -727,10 +735,13 @@ static void Slot_LoadingNames(void)
         while(*text==' ') text++;
     }
 #ifndef SLOT_EVERDRIVE_PRO
-    if(slot_launch_version && slot_launch_version<slot_version_count)
-    {
-        version_line=count;
-        snprintf(lines[count++],sizeof(lines[0]),"%.*s",(int)columns,slot_version_names[slot_launch_version]);
+    if(slot_launch_version && slot_launch_version<slot_version_count) {
+        char label[SLOT_SHELF_NAME];
+        Slot_PlainName(slot_version_names[slot_launch_version],label,sizeof(label),1,0);
+        if(label[0]) {
+            version_line=count;
+            snprintf(lines[count++],sizeof(lines[0]),"%.*s",(int)columns,label);
+        }
     }
 #endif
     if(!count) return;

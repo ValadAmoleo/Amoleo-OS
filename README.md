@@ -158,6 +158,10 @@ To open a particular shelf at power on, go to it, open Settings and press **A** 
 
 By default, **Start + Select** opens the in-game menu. Hold **Select for three seconds** to return to the shelf with the eject animation. To change the shortcuts, open Settings and choose **In-game hotkeys**. On the Omega DE, set **Boot mode** to **Addons** in Settings to use the GBA shortcuts; this is the default. On EverDrive Pro, the GBA shortcuts work in games supported by its original in-game menu.
 
+### Tags in names
+
+A `[tag]` in a game's name that says where the copy came from (3DS eShop, Wii U eShop, Switch, Steam, Evercade, itch.io or a compilation) is shown as an icon on the cartridge instead. In the version split, a version that differs only by region is called Original and flies its flag. Files and folders are never renamed.
+
 ### The B menu
 
 B on the shelf opens the menu for the original. For another version, press A to split the cartridge, choose it, then press B.

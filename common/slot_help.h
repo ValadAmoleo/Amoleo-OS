@@ -125,7 +125,8 @@ static unsigned Slot_HelpSection(const char *section,const SlotHelpItem *items,u
             int y=25+(int)line*11;
             Slot_Rect(4,y,232,12,Slot_SelectionGround());
             Slot_Text(items[i].head,7,y,Slot_SelectionInk());
-            if(items[i].symbol)Slot_Symbol(slot_frame+(y+1)*240+220,240,items[i].symbol-1);
+            if(items[i].symbol>SLOT_FEATURES)Slot_SourceIcon(slot_frame+y*240+218,240,items[i].symbol-SLOT_FEATURES);
+            else if(items[i].symbol)Slot_Symbol(slot_frame+(y+1)*240+220,240,items[i].symbol-1);
             for(row=0;row<n;row++)Slot_Text(lines[row],12,y+11*((int)row+1),Slot_PanelInk());
         }
         line+=1+n;
@@ -161,7 +162,14 @@ static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,u
         {"Solar",SLOT_MISSING&(1u<<SLOT_SOLAR)?"Needs sunlight. Crossed out: this cartridge can't sense it.":"The cartridge senses sunlight.",SLOT_SOLAR+1},
         {"Game Boy Color","A Game Boy game with extra colour.",SLOT_COLOUR+1},
         {"Advance","Has extra features on a Game Boy Advance.",SLOT_ADVANCE+1},
-        {"Game Boy Player","Has extra features on a Game Boy Player.",SLOT_PLAYER+1}};
+        {"Game Boy Player","Has extra features on a Game Boy Player.",SLOT_PLAYER+1},
+        {"3DS eShop","Copy from the Nintendo 3DS eShop.",SLOT_FEATURES+SLOT_FROM_3DS},
+        {"Wii U eShop","Copy from the Wii U eShop.",SLOT_FEATURES+SLOT_FROM_WIIU},
+        {"Switch","Copy from Nintendo Switch Online.",SLOT_FEATURES+SLOT_FROM_SWITCH},
+        {"Steam","Copy from a Steam release.",SLOT_FEATURES+SLOT_FROM_STEAM},
+        {"Evercade","Copy from an Evercade cartridge.",SLOT_FEATURES+SLOT_FROM_EVERCADE},
+        {"itch.io","Bought from itch.io.",SLOT_FEATURES+SLOT_FROM_ITCH},
+        {"Collection","Copy from a compilation release.",SLOT_FEATURES+SLOT_FROM_COLLECTION}};
     char hold_head[24],menu_head[24];unsigned first=chord&-chord,menu_pages,game_pages;
     SlotHelpItem game[3]={{0,0,0}};
     if(hold)snprintf(hold_head,sizeof(hold_head),"Hold %s 3 seconds",Slot_KeyName(hold));

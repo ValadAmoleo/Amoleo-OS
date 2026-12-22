@@ -70,9 +70,11 @@ static unsigned Slot_SplitNames(unsigned platform,unsigned chosen)
     slot_scrolling_text=1;moving=Slot_TextWidth(slot_title)>228;slot_scrolling_text=0;
     for(i=first;i<first+at.shown;i++) {
         int x=at.left+(int)(i-first)*(at.w+at.gap)-(at.gap-2)/2;
+        char label[SLOT_SHELF_NAME];
+        Slot_VersionLabel(slot_version_names[i],label,sizeof(label));
         if(i==chosen)Slot_Rect(x,y-2,w,15,SLOT_RGB(36,36,41));
-        Slot_SplitText(slot_version_names[i],x+3,w-6,y,i==chosen?0x7fff:Slot_Ink());
-        slot_scrolling_text=1;if((int)Slot_TextWidth(slot_version_names[i])>w-6)moving=1;slot_scrolling_text=0;
+        Slot_SplitText(label,x+3,w-6,y,i==chosen?0x7fff:Slot_Ink());
+        slot_scrolling_text=1;if((int)Slot_TextWidth(label)>w-6)moving=1;slot_scrolling_text=0;
     }
     return moving;
 }
@@ -97,16 +99,14 @@ static const uint16_t *Slot_VersionArt(unsigned index,unsigned version,unsigned 
         snprintf(slot_path,sizeof(slot_path),SLOT_DIR "/%s/%s/%s.bmp",slot_skeuo?"CARTS":"CARTS_FLAT",slot_platform_names[platform],slot_line);
         if(!Slot_LoadBMP(slot_path,pixels,platform))Slot_LoadFallback(pixels,slot_line,platform);
     }
-    slot_flag_override=SLOT_NO_FLAG;
+    slot_flag_override=SLOT_NO_FLAG;slot_source_override=0;
     if(version && version<slot_version_count) {
-        const char *close=strchr(slot_version_names[version],']');
-        if(close) {
-            snprintf(slot_line,sizeof(slot_line),"%.*s.txt",(int)(close+1-slot_version_names[version]),slot_version_names[version]);
-            slot_flag_override=Slot_TagRegion(slot_line);
-        }
+        unsigned region,source;
+        source=Slot_PlainName(slot_version_names[version],slot_line,sizeof(slot_line),1,&region);
+        slot_flag_override=region;slot_source_override=source;
     }
     Slot_Badges(pixels,index);
-    slot_flag_override=SLOT_NO_FLAG;
+    slot_flag_override=SLOT_NO_FLAG;slot_source_override=0;
     Slot_InvalidateFastSource(pixels);
     return pixels;
 }

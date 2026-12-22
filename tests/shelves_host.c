@@ -121,6 +121,28 @@ int main(int argc,char **argv)
         CHECK(Slot_GameLoad("/Games/GBA/Backups/Drill Dozer/Drill Dozer.gba",&game) && game.features==0);
         events(0,0,0,0,0);
     }
+    /* Tags become pictures: sources and regions leave the name, others stay. */
+    {
+        char plain[100];unsigned region,w=slot_widths[0],s;
+        static uint16_t sheet[240*160];
+        CHECK(Slot_PlainName("Drill Dozer [Wii U eShop]",plain,sizeof(plain),0,0)==SLOT_FROM_WIIU && !strcmp(plain,"Drill Dozer"));
+        CHECK(Slot_PlainName("Tetris [3DS eShop] [Unreleased]",plain,sizeof(plain),0,0)==SLOT_FROM_3DS && !strcmp(plain,"Tetris [Unreleased]"));
+        CHECK(Slot_PlainName("Qwak (Demo) [No-Intro]",plain,sizeof(plain),0,0)==SLOT_FROM_UNKNOWN && !strcmp(plain,"Qwak (Demo)"));
+        CHECK(Slot_PlainName("Contra [Contra Anniversary Collection]",plain,sizeof(plain),0,0)==SLOT_FROM_COLLECTION);
+        CHECK(Slot_PlainName("A [Wii Disc]",plain,sizeof(plain),0,0)==SLOT_FROM_COLLECTION);
+        Slot_VersionLabel("[Japan]",plain,sizeof(plain));CHECK(!strcmp(plain,"Original"));
+        Slot_VersionLabel("[Europe] [Spanish & Italian]",plain,sizeof(plain));CHECK(!strcmp(plain,"Original"));
+        Slot_VersionLabel("[USA, Australia]",plain,sizeof(plain));CHECK(!strcmp(plain,"Original"));
+        Slot_VersionLabel("[French]",plain,sizeof(plain));CHECK(!strcmp(plain,"Original"));
+        Slot_VersionLabel("[Alt 1]",plain,sizeof(plain));CHECK(!strcmp(plain,"[Alt 1]"));
+        Slot_VersionLabel("Pocket Rumble",plain,sizeof(plain));CHECK(!strcmp(plain,"Pocket Rumble"));
+        Slot_PlainName("[French]",plain,sizeof(plain),1,&region);CHECK(region==SLOT_FRANCE);
+        /* Every icon side by side, to look at. */
+        for(s=0;s<240*160;s++)sheet[s]=SLOT_RGB(240,232,228);
+        for(s=1;s<SLOT_SOURCES;s++)Slot_SourceIcon(sheet+10*240+10+(s-1)*20,240,s);
+        memcpy(slot_frame,sheet,sizeof(sheet));shot("source-icons");
+        (void)w;
+    }
     /* One version: straight in, no screen. */
     slot_index[0]=0;events(0,0,0,0,0);CHECK(Slot_PickVersion() && !slot_launch_version);slot_index[0]=1;
     /* The menu on the second version. */

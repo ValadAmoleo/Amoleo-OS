@@ -50,7 +50,11 @@ static unsigned Slot_VersionMenu(unsigned version)
                 else {labels[i]="Put in NOR (Mode B)";values[i]="A";}
             }
             Slot_DrawShelf(slot_index[slot_platform],0,0,0);
-            Slot_GameOptionsPanel(selected,labels,values,count,versions?slot_version_names[slot_menu_version]:0);
+            {
+                char label[SLOT_SHELF_NAME];
+                if(versions)Slot_VersionLabel(slot_version_names[slot_menu_version],label,sizeof(label));
+                Slot_GameOptionsPanel(selected,labels,values,count,versions?label:0);
+            }
             slot_redraw_top=0;slot_redraw_bottom=160;
             Slot_Present();dirty=0;
         }
