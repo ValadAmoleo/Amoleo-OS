@@ -4,12 +4,23 @@
 /* A on a game with other versions: the cartridge lifts and splits into one per
    version, each named. Left/Right chooses, A drops that one in, B closes it. */
 #define SLOT_SPLIT_FRAMES 12
+#define SLOT_SPLIT_BANKS 5
+_Static_assert(SLOT_SPLIT_BANKS<=SLOT_CACHE_SLOTS,"Version art needs cache banks");
 
-/* The version's name across the face of its cartridge, on up to two lines. */
-static void Slot_SplitLabel(const char *name,int x,int y,int w,int h,unsigned chosen)
+/* The first of the three versions on screen. */
+static unsigned Slot_SplitFirst(unsigned chosen)
+{
+    unsigned first;
+    if(slot_version_count<=3)return 0;
+    first=chosen?chosen-1:0;
+    return first+3>slot_version_count?slot_version_count-3:first;
+}
+
+/* The version's name under its cartridge, on up to two lines. */
+static void Slot_SplitLabel(const char *name,int x,int y,int w,unsigned chosen)
 {
     char line[2][20];
-    unsigned count=0,columns=(unsigned)(w-8)/6,i;
+    unsigned count=0,columns=(unsigned)w/6,i;
     const char *text=name;
     if(columns>19)columns=19;
     while(*text && count<2) {
@@ -25,29 +36,72 @@ static void Slot_SplitLabel(const char *name,int x,int y,int w,int h,unsigned ch
         count++;
     }
     if(*text && count==2){i=strlen(line[1]);if(i>2){line[1][i-1]='.';line[1][i-2]='.';}}
-    y+=(h-(int)count*12)/2+h/10;
-    Slot_Rect(x+3,y-2,w-6,(int)count*12+3,chosen?SLOT_RGB(36,36,41):SLOT_RGB(92,92,96));
+    if(chosen)Slot_Rect(x,y-2,w,(int)count*12+3,SLOT_RGB(36,36,41));
     for(i=0;i<count;i++)
-        Slot_Text(line[i],x+w/2-(int)Slot_TextWidth(line[i])/2,y+(int)i*12,chosen?0x7fff:SLOT_RGB(226,226,222));
+        Slot_Text(line[i],x+w/2-(int)Slot_TextWidth(line[i])/2,y+(int)i*12,chosen?0x7fff:Slot_Ink());
 }
 
-/* open runs from 0 (one cartridge, at rest) to 256 (fully split). */
-static void Slot_SplitDraw(const uint16_t *pixels,unsigned platform,unsigned chosen,unsigned open)
+/* A version's cartridge, drawn into a cache bank: its own label art where the
+   card has it (named after its ROM), otherwise the original's. A folder named
+   for a region, such as [Japan], flies that flag. */
+static const uint16_t *Slot_VersionArt(unsigned index,unsigned version,unsigned bank)
+{
+    uint16_t *pixels=(uint16_t*)(SLOT_CACHE_BASE+bank*SLOT_CACHE_STRIDE);
+    unsigned platform=Slot_GamePlatform(index),found=0;
+    slot_cache[bank].valid=0;
+    if(version && version<slot_version_count) {
+        char *dot;
+        snprintf(slot_line,sizeof(slot_line),"%s",slot_version_files[version]);
+        dot=strrchr(slot_line,'.');if(dot)*dot=0;
+        snprintf(slot_path,sizeof(slot_path),SLOT_DIR "/%s/%s/%s.bmp",slot_skeuo?"CARTS":"CARTS_FLAT",slot_platform_names[platform],slot_line);
+        found=Slot_LoadBMP(slot_path,pixels,platform);
+    }
+    Slot_Stem(index,slot_line,sizeof(slot_line));
+    if(!found) {
+        snprintf(slot_path,sizeof(slot_path),SLOT_DIR "/%s/%s/%s.bmp",slot_skeuo?"CARTS":"CARTS_FLAT",slot_platform_names[platform],slot_line);
+        if(!Slot_LoadBMP(slot_path,pixels,platform))Slot_LoadFallback(pixels,slot_line,platform);
+    }
+    slot_flag_override=SLOT_NO_FLAG;
+    if(version && version<slot_version_count) {
+        const char *close=strchr(slot_version_names[version],']');
+        if(close) {
+            snprintf(slot_line,sizeof(slot_line),"%.*s.txt",(int)(close+1-slot_version_names[version]),slot_version_names[version]);
+            slot_flag_override=Slot_TagRegion(slot_line);
+        }
+    }
+    Slot_Badges(pixels,index);
+    slot_flag_override=SLOT_NO_FLAG;
+    Slot_InvalidateFastSource(pixels);
+    return pixels;
+}
+static void Slot_DropArt(void)
+{
+    unsigned i;
+    for(i=0;i<SLOT_CACHE_SLOTS;i++)slot_cache[i].valid=0;
+}
+/* The shelf's centre cartridge becomes this version's, ready to insert. */
+static void Slot_ShowVersion(unsigned index,unsigned version)
+{
+    Slot_CancelArt();Slot_DropArt();
+    Slot_VersionArt(index,version,0);
+    slot_cache[0].index=(int)index;slot_cache[0].missing=0;slot_cache[0].valid=1;
+}
+
+/* open runs from 0 (one cartridge, at rest) to 256 (fully split). art holds
+   each version's picture, by version number modulo SLOT_SPLIT_BANKS. */
+static void Slot_SplitDraw(const uint16_t *const *art,unsigned platform,unsigned chosen,unsigned open)
 {
     const int full_w=(int)slot_widths[platform],full_h=(int)slot_heights[platform];
     const int rest_y=platform==0?116-full_h:126-full_h;
     const unsigned shown=slot_version_count<3?slot_version_count:3;
-    const int w=shown==2?(platform==0?106:96):(platform==0?74:72);
+    const int w=shown==2?(platform==0?106:76):(platform==0?74:60);
     const int h=full_h*w/full_w;
+    const int centre=platform==0?66:62;
     const int gap=shown==2?10:5;
     const int left=120-((int)shown*w+((int)shown-1)*gap)/2;
     const unsigned font=slot_chunky_font;
-    unsigned first=0,pass,i;
+    unsigned first=Slot_SplitFirst(chosen),pass,i;
     char heading[37];
-    if(slot_version_count>shown) {
-        first=chosen?chosen-1:0;
-        if(first+shown>slot_version_count)first=slot_version_count-shown;
-    }
     slot_chunky_font=0;
     Slot_BlankShelf();
     snprintf(heading,sizeof(heading),"%.36s",slot_title);
@@ -57,15 +111,15 @@ static void Slot_SplitDraw(const uint16_t *pixels,unsigned platform,unsigned cho
         int x,y,cw,ch;
         if((i==chosen)!=pass)continue;
         x=left+(int)(i-first)*(w+gap);
-        y=(platform==0?70:74)-h/2-(i==chosen?7:0);
+        y=centre-h/2-(i==chosen?7:0);
         cw=full_w+(w-full_w)*(int)open/256;
         ch=full_h+(h-full_h)*(int)open/256;
         x=(120-full_w/2)+(x-(120-full_w/2))*(int)open/256;
         y=rest_y+(y-rest_y)*(int)open/256;
-        Slot_Image(pixels,full_w,full_h,x,y,cw,ch);
-        if(open==256)Slot_SplitLabel(slot_version_names[i],x,y,cw,ch,i==chosen);
+        Slot_Image(art[i%SLOT_SPLIT_BANKS],full_w,full_h,x,y,cw,ch);
+        if(open==256)Slot_SplitLabel(slot_version_names[i],x,centre+h/2+4,w,i==chosen);
     }
-    if(open==256) {
+    if(open==256 && slot_version_count>shown) {
         snprintf(heading,sizeof(heading),"%u of %u",chosen+1,slot_version_count);
         Slot_Centred(heading,128,Slot_Ink());
         if(first)Slot_Text("<",6,128,Slot_Ink());
@@ -75,14 +129,14 @@ static void Slot_SplitDraw(const uint16_t *pixels,unsigned platform,unsigned cho
     slot_redraw_top=0;slot_redraw_bottom=160;
 }
 
-static void Slot_SplitMove(const uint16_t *pixels,unsigned platform,unsigned chosen,unsigned opening)
+static void Slot_SplitMove(const uint16_t *const *art,unsigned platform,unsigned chosen,unsigned opening)
 {
     unsigned start=slot_vblanks,frame;
     if(!slot_animations)return;
     do {
         unsigned elapsed=slot_vblanks-start+1;
         frame=elapsed>=SLOT_SPLIT_FRAMES?256:elapsed*256/SLOT_SPLIT_FRAMES;
-        Slot_SplitDraw(pixels,platform,chosen,opening?frame:256-frame);
+        Slot_SplitDraw(art,platform,chosen,opening?frame:256-frame);
         Slot_Present();UIAudio_Update();
     } while(frame<256);
 }
@@ -90,27 +144,33 @@ static void Slot_SplitMove(const uint16_t *pixels,unsigned platform,unsigned cho
 /* 1 to launch, with slot_launch_version set; 0 if the player backed out. */
 static unsigned Slot_PickVersion(void)
 {
-    unsigned index,platform,chosen=0,armed=0,dirty=1,down;
-    const uint16_t *pixels;
-    SlotCache *cache;
+    unsigned index,platform,chosen=0,armed=0,dirty=2,down,held[SLOT_SPLIT_BANKS],i;
+    const uint16_t *art[SLOT_SPLIT_BANKS]={0};
     if(!slot_count)return 0;
     index=slot_index[slot_platform];platform=Slot_GamePlatform(index);
     slot_launch_version=0;
     Slot_CancelArt();
     Slot_ListVersions(index);
     if(slot_version_count<2)return 1;
-    Slot_ClearNav();
-    cache=Slot_GetCache((int)index);
-    pixels=cache?Slot_CachedPixels(cache):Slot_Fallback(platform);
+    Slot_ClearNav();Slot_DropArt();
+    for(i=0;i<SLOT_SPLIT_BANKS;i++)held[i]=SLOT_VERSIONS;
     UIAudio_PlaySfx(UI_SFX_MOVE);
-    Slot_SplitMove(pixels,platform,chosen,1);
     while(1) {
-        if(dirty){Slot_SplitDraw(pixels,platform,chosen,256);Slot_Present();dirty=0;}
+        if(dirty){
+            /* Read the card before drawing: the frame shares its buffer. */
+            unsigned first=Slot_SplitFirst(chosen);
+            for(i=first;i<first+3 && i<slot_version_count;i++)if(held[i%SLOT_SPLIT_BANKS]!=i) {
+                art[i%SLOT_SPLIT_BANKS]=Slot_VersionArt(index,i,i%SLOT_SPLIT_BANKS);held[i%SLOT_SPLIT_BANKS]=i;
+            }
+            if(dirty==2)Slot_SplitMove(art,platform,chosen,1);
+            Slot_SplitDraw(art,platform,chosen,256);Slot_Present();dirty=0;
+        }
         VBlankIntrWait();UIAudio_Update();scanKeys();down=keysDown();
         if(!armed){if(!keysHeld())armed=1;continue;}
         if(down&KEY_B) {
             UIAudio_PlayBack();
-            Slot_SplitMove(pixels,platform,chosen,0);
+            Slot_SplitMove(art,platform,chosen,0);
+            Slot_DropArt();Slot_FillCache();
             slot_old_coverage_safe=0;
             return 0;
         }
@@ -121,7 +181,8 @@ static unsigned Slot_PickVersion(void)
         }
     }
     /* Close onto the chosen cartridge; the usual insert carries on from there. */
-    Slot_SplitMove(pixels,platform,chosen,0);
+    Slot_SplitMove(art,platform,chosen,0);
+    Slot_ShowVersion(index,chosen);
     slot_old_coverage_safe=0;
     slot_launch_version=chosen;
     return 1;

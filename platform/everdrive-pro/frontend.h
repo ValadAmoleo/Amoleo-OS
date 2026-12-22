@@ -631,11 +631,13 @@ static void Slot_LoadingNames(void)
     slot_chunky_font=font;
     slot_redraw_top=0; slot_redraw_bottom=160;
 }
+static void Slot_ShowVersion(unsigned index,unsigned version);
 static void Slot_Play(void)
 {
     unsigned frame,start,sounded=0,index,version;
     if(!slot_count) return;
     index=slot_index[slot_platform];
+    if(slot_launch_version)Slot_ShowVersion(slot_index[slot_platform],slot_launch_version);
     Slot_ClearNav();
     /* Start from the displayed cache. Card access belongs after the insert. */
     if(slot_animations) {

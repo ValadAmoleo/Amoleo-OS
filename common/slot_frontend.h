@@ -745,6 +745,7 @@ static void Slot_LoadingNames(void)
     slot_chunky_font=font;
     slot_redraw_top=0; slot_redraw_bottom=160;
 }
+static void Slot_ShowVersion(unsigned index,unsigned version);
 static void Slot_Play(void)
 {
     unsigned frame,start,sounded=0,index,record,platform;char shelf_name[100];
@@ -752,6 +753,7 @@ static void Slot_Play(void)
     index=slot_index[slot_platform];platform=Slot_GamePlatform(index);
     /* The loader reads a file record; favourites have none, so borrow the first. */
     record=slot_platform==SLOT_FAVOURITES?0:index;
+    if(slot_launch_version)Slot_ShowVersion(slot_index[slot_platform],slot_launch_version);
     Slot_ClearNav();
     /* Start from the displayed cache. Card access belongs after the insert. */
     if(slot_animations) {

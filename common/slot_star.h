@@ -195,12 +195,13 @@ static uint16_t Slot_FlagPixel(unsigned region,unsigned x,unsigned y) /* 11 by 8
         default:return x>=1 && x<=3 && y>=1 && y<=3?gold:red;
     }
 }
+static unsigned slot_flag_override; /* a region to fly instead of the game's */
 static void Slot_TagBadges(uint16_t *pixels,unsigned index)
 {
     unsigned platform=Slot_GamePlatform(index),width=slot_widths[platform],x,y,feature,shown=0;
     unsigned left=(platform==0?16:15)+1,top=platform==0?18:platform==1?33:38;
     unsigned bottom=platform==0?17+45:platform==1?32+66:37+66;
-    unsigned tags=Slot_Tags(index),first=tags&255,second=(tags>>8)&255;
+    unsigned tags=Slot_Tags(index),region=slot_flag_override?slot_flag_override:tags,first=region&255,second=(region>>8)&255;
     if(first)for(y=0;y<10;y++)for(x=0;x<13;x++)
         pixels[(top+y)*width+left+x]=x && x<12 && y && y<9?
             Slot_FlagPixel(second && x>6?second:first,x-1,y-1):SLOT_RGB(48,32,8);

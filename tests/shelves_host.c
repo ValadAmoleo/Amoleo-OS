@@ -84,10 +84,16 @@ int main(int argc,char **argv)
     CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/Wii U eShop/Drill Dozer [Wii U eShop].gba"));
     Slot_DrawShelf(1,0,0,0);Slot_ListVersions(1);
     {
-        SlotCache *cache=Slot_GetCache(1);
-        const uint16_t *art=cache?Slot_CachedPixels(cache):Slot_Fallback(0);
+        const uint16_t *art[SLOT_SPLIT_BANKS]={0};
+        unsigned v,w=slot_widths[0];
+        /* Version folders named for regions fly their own flag. */
+        snprintf(slot_version_names[1],SLOT_SHELF_NAME,"[Japan]");
+        for(v=0;v<3;v++)art[v]=Slot_VersionArt(1,v,v);
+        CHECK(art[1][(18+4)*w+17+5]==SLOT_RGB(206,30,48));
+        CHECK(art[0][(18+4)*w+17+5]!=SLOT_RGB(206,30,48));
         Slot_SplitDraw(art,0,1,256);shot("split");
         Slot_SplitDraw(art,0,0,128);shot("split-opening");
+        Slot_ListVersions(1);
     }
     /* One version: straight in, no screen. */
     slot_index[0]=0;events(0,0,0,0,0);CHECK(Slot_PickVersion() && !slot_launch_version);slot_index[0]=1;
