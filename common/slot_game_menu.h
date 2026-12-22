@@ -5,9 +5,6 @@
    for every game whether it is a favourite. From the shelf that copy is the
    original; from the split, the chosen one. Holding Select on the shelf opens
    the favourites menu. */
-#if !defined(SLOT_EVERDRIVE_PRO) || defined(SLOT_X5)
-#define SLOT_BOX_ART 1
-#endif
 enum { SLOT_ROW_FEATURES, SLOT_ROW_SAVE, SLOT_ROW_NOR, SLOT_ROW_BOX, SLOT_ROW_FAVOURITE, SLOT_ROW_MANUAL };
 static const char *Slot_FavouriteLabel(void)
 {return Slot_IsFavourite(slot_index[slot_platform])?"Remove favourite":"Add to favourites";}
@@ -15,7 +12,7 @@ static const char *Slot_FavouriteLabel(void)
 static unsigned Slot_VersionMenu(unsigned version)
 {
     static const char *const features[]={"Default","On","Off"};
-#ifdef SLOT_EVERDRIVE_PRO
+#if CART_SAVE_IN_OPTIONS
     static const char *const saves[]={"Auto","EEPROM","SRAM","Flash 64K","Flash 128K","None"};
 #else
     static const char *const saves[]={"Auto","SRAM","EEPROM 8K","EEPROM 512","Flash 64K","Flash 128K"};
@@ -24,20 +21,18 @@ static unsigned Slot_VersionMenu(unsigned version)
     unsigned char rows[6];unsigned count=0,gba,versions,boxed=0,manual=0;
     if(!slot_count)return 0;
     gba=Slot_MenuPlatform()==0;
-#ifdef SLOT_X5
-    gba=0; /* the stock menu has no per-game features to choose */
+#if !CART_HAS_GAME_FEATURES
+    gba=0; /* no per-game features to choose */
 #endif
     slot_menu_version=version;
     Slot_CancelArt();
     Slot_ListVersions(slot_index[slot_platform]);
     versions=slot_version_count>1;
-#ifdef SLOT_BOX_ART
     boxed=Slot_HasBox(); /* no scans, no row */
     manual=Slot_HasManual();
-#endif
     if(gba){
         rows[count++]=SLOT_ROW_FEATURES;rows[count++]=SLOT_ROW_SAVE;
-#ifndef SLOT_EVERDRIVE_PRO
+#if CART_HAS_NOR
         rows[count++]=SLOT_ROW_NOR;
 #endif
     }
@@ -84,7 +79,6 @@ static unsigned Slot_VersionMenu(unsigned version)
                     dirty=1;
                 }
             }else if(row==SLOT_ROW_BOX || row==SLOT_ROW_MANUAL){
-#ifdef SLOT_BOX_ART
                 if(down&KEY_A){
                     if(row==SLOT_ROW_BOX) Slot_ViewBox(); else Slot_ReadManual();
                     /* draw the menu before leaving the viewer's screen mode */
@@ -92,9 +86,8 @@ static unsigned Slot_VersionMenu(unsigned version)
                     slot_redraw_top=0;slot_redraw_bottom=160;
                     Slot_Present();Box_Leave();armed=0;dirty=1;
                 }
-#endif
             }else if(row==SLOT_ROW_NOR){
-#ifndef SLOT_EVERDRIVE_PRO
+#if CART_HAS_NOR
                 if(down&KEY_A){
                     if(!Slot_GamePrepareSave(&game)){
                         Slot_Message("Game options unavailable","Check the SD card");wait_btn();return 1;
@@ -106,7 +99,7 @@ static unsigned Slot_VersionMenu(unsigned version)
                 unsigned save=row==SLOT_ROW_SAVE,value=save?save_type:game.features,limit=save?6:3;
                 value=(value+(down&KEY_LEFT?limit-1:1))%limit;next=game;
                 if(!save)next.features=value;
-#ifdef SLOT_EVERDRIVE_PRO
+#if CART_SAVE_IN_OPTIONS
                 else {next.save_choice=value;next.save_stamp=SLOT_GAME_PENDING;}
                 if(!Slot_GameSave(&next)){
 #else

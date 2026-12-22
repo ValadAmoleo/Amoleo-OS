@@ -15,6 +15,11 @@
 #define _Static_assert(c,m) typedef char ASSERT_NAME(static_assertion_,__LINE__)[(c)?1:-1]
 #endif
 #define SLOT_EVERDRIVE_PRO 1
+#ifdef SLOT_X5
+#include "../platform/x5/cart.h"
+#else
+#include "../platform/everdrive-pro/cart.h"
+#endif
 #define EWRAM_BSS
 #define MAX_files 512
 #define MAX_path_len 256
@@ -103,8 +108,9 @@ static int f_read(FIL *f,void *p,unsigned n,UINT *got)
     if(io_fail_read && io_read_calls>=io_fail_read) { *got=0;f->error=1;return FR_DISK_ERR; }
     *got=(UINT)fread(p,1,io_short_read?n/2:n,f->file);return ferror(f->file)?FR_DISK_ERR:FR_OK;
 }
+#include "trace.h"
 static int f_write(FIL *f,const void *p,unsigned n,UINT *got)
-{
+{ TRACE_WRITE(p,n); 
     io_write_calls++;
     if(io_short_write) n/=2;
     *got=(UINT)fwrite(p,1,n,f->file);return ferror(f->file)?FR_DISK_ERR:FR_OK;
@@ -165,6 +171,7 @@ static unsigned centre_hash(void)
 }
 static void VBlankIntrWait(void) {
     slot_vblanks++;
+    TRACE_SCREEN(mock_video);
     if(capture_motion && capture_count<128){
         capture_reads[capture_count]=io_read_calls;
         capture_writes[capture_count]=io_write_calls;
@@ -210,7 +217,7 @@ static void SlotEd_NativeMenu(void){native_menu_calls++;}
 static void Slot_SetAddonOptions(unsigned a,unsigned b,unsigned c){(void)a;(void)b;(void)c;}
 static void rtc_get(unsigned char *time){memset(time,0,7);time[1]=time[2]=1;}
 #include "../platform/everdrive-pro/emulator_files.h"
-#include "../platform/everdrive-pro/frontend.h"
+#include "slot_frontend.h"
 static unsigned SD_list_MENU(unsigned index,unsigned select,unsigned recent)
 {
     if(select || recent!=0xbb || !mock_indicator_active)abort();mock_boots++;
@@ -757,6 +764,7 @@ static void pro_ui_tests(void)
     slot_show_titles=0;CHECK(Slot_ReadConfigFile(SLOT_CONFIG));CHECK(slot_show_titles==1);
     slot_chunky_font=0;slot_config_dirty=1;CHECK(Slot_SaveConfig());
     slot_chunky_font=1;CHECK(Slot_ReadConfigFile(SLOT_CONFIG) && !slot_chunky_font);slot_chunky_font=1;
+#ifndef SLOT_X5 /* no in-game hooks on the X5, so no hotkey rows */
     /* The hotkey submenu applies/saves each change, with normal A and B roles. */
     gl_reset_on=1;slot_return_key=4;slot_menu_keys=12;
     memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
@@ -767,9 +775,15 @@ static void pro_ui_tests(void)
     gl_reset_on=1;slot_return_key=4;slot_menu_keys=12;
     CHECK(Slot_ReadConfigFile(SLOT_CONFIG));CHECK(!gl_reset_on && slot_return_key==8 && slot_menu_keys==24);
     gl_reset_on=1;slot_return_key=4;slot_menu_keys=12;slot_config_dirty=1;CHECK(Slot_SaveConfig());
+#endif
     memset(mock_keys,0,sizeof(mock_keys));mock_event=0;native_menu_calls=0;
+    #ifdef SLOT_X5
+    for(i=1;i<=10;i++)mock_keys[i]=KEY_DOWN;
+    mock_keys[11]=KEY_A;mock_keys[12]=KEY_B;Slot_SettingsMenu();
+#else
     for(i=1;i<=11;i++)mock_keys[i]=KEY_DOWN;
     mock_keys[12]=KEY_A;mock_keys[13]=KEY_B;Slot_SettingsMenu();
+#endif
     CHECK(native_menu_calls==1); /* Still reachable through its Settings link. */
     /* The optional font is exactly the native Unscii bitmap. */
     memset(slot_frame,0,240*160*2);Slot_Text("A",5,5,0x1234);
@@ -800,7 +814,7 @@ __declspec(dllexport) int main(int argc,char **argv)
     void *memory;if(argc!=2)return 2;snprintf(card_root,sizeof(card_root),"%s",argv[1]);
     memory=VirtualAlloc((void*)SLOT_FAVOURITE_BASE,0x09000000-SLOT_FAVOURITE_BASE,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);
     if(memory!=(void*)SLOT_FAVOURITE_BASE){printf("Cannot map mock PSRAM\n");return 2;}
-    slot_frame=(uint16_t*)pReadCache;f_mkdir("/SLOTADV");f_mkdir("/SYSTEM");f_mkdir(SLOT_DIR);
+    slot_frame=(uint16_t*)pReadCache;f_mkdir("/SLOTADV");f_mkdir("/GBASYS");f_mkdir("/GBASYS/SLOT");f_mkdir("/SYSTEM");f_mkdir(SLOT_DIR);
     {
         unsigned char header[192]={0};header[0xb2]=0x96;
         CHECK(SlotEd_EmulatorReady(0) && !SlotEd_EmulatorReady(1));

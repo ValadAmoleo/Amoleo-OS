@@ -60,7 +60,7 @@ static unsigned Slot_GameSave(SlotGameOptions *game)
     }
     return Slot_GameWriteBytes(file,game,sizeof(*game));
 }
-#ifdef SLOT_EVERDRIVE_PRO
+#if CART_SAVE_IN_OPTIONS
 static unsigned Slot_GameNativeType(const SlotGameOptions *game,unsigned *stamp)
 {
     char path[320];unsigned char data[8];*stamp=0;

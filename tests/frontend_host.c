@@ -94,8 +94,9 @@ static int f_read(FIL *f,void *p,unsigned n,UINT *got)
     if(io_fail_read && io_read_calls>=io_fail_read) { *got=0;f->error=1;return FR_DISK_ERR; }
     *got=(UINT)fread(p,1,io_short_read?n/2:n,f->file);return ferror(f->file)?FR_DISK_ERR:FR_OK;
 }
+#include "trace.h"
 static int f_write(FIL *f,const void *p,unsigned n,UINT *got)
-{
+{ TRACE_WRITE(p,n); 
     io_write_calls++;
     if(io_short_write) n/=2;
     *got=(UINT)fwrite(p,1,n,f->file);return ferror(f->file)?FR_DISK_ERR:FR_OK;
@@ -154,6 +155,7 @@ static unsigned Slot_PrepareNor(const char *folder,char *name)
 {nor_calls++;snprintf(nor_asked,sizeof(nor_asked),"%s/%s",folder,name);nor_halting=!nor_result;nor_frames=0;return nor_result;}
 static void VBlankIntrWait(void) {
     slot_vblanks++;
+    TRACE_SCREEN(mock_video);
     if(nor_halting && ++nor_frames>3){nor_halting=0;longjmp(nor_off,1);}
     if(capture_motion && capture_count<128){
         capture_reads[capture_count]=io_read_calls;
@@ -202,6 +204,7 @@ static int filecmp(const void *a,const void *b) { return _stricmp(((const FM_FIL
 static void Sort_file(unsigned count) { qsort(pFilename_buffer,count,sizeof(FM_FILE_FS),filecmp); }
 #define UNBCD(x) (((x)&15)+(((x)>>4)*10))
 #define SLOT_OMEGA_DE 1
+#include "../platform/omega-de/cart.h"
 enum { assress_engine_sel=11,assress_ingame_RTC_open_status=13,assress_ModeB_INIT=15,
        assress_led_open_sel,assress_Breathing_R,assress_Breathing_G,assress_Breathing_B,
        assress_SD_R,assress_SD_G,assress_SD_B,assress_toggle_reset,assress_toggle_backup };

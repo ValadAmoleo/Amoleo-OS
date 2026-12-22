@@ -1,13 +1,9 @@
 /* Read once before shelf setup. Uses existing staging RAM and reserved PSRAM. */
 #ifndef SLOT_THEME_IO_H
 #define SLOT_THEME_IO_H
-#ifdef SLOT_EVERDRIVE_PRO
-#define SLOT_CUSTOM_BASE 0x08740000u
-_Static_assert(SLOT_CUSTOM_BASE>=SLOT_CACHE_BASE+SLOT_CACHE_STRIDE*SLOT_CACHE_SLOTS,"Theme overlaps artwork");
-#else
-#define SLOT_CUSTOM_BASE 0x08FB0000u
-_Static_assert(SLOT_CUSTOM_BASE+SLOT_CUSTOM_BYTES<=SLOT_CACHE_BASE,"Theme overlaps artwork");
-#endif
+#define SLOT_CUSTOM_BASE CART_CUSTOM_THEME_BASE
+_Static_assert(SLOT_CUSTOM_BASE>=SLOT_CACHE_BASE+SLOT_CACHE_STRIDE*SLOT_CACHE_SLOTS ||
+               SLOT_CUSTOM_BASE+SLOT_CUSTOM_BYTES<=SLOT_CACHE_BASE,"Theme overlaps artwork");
 _Static_assert(SLOT_CUSTOM_BASE+SLOT_CUSTOM_BYTES<=LAUNCHER_FILE_LIST_PSRAM_ADDRESS,"Theme overlaps file table");
 static void Slot_ReadCustomTheme(void)
 {

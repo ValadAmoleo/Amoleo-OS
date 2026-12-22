@@ -17,7 +17,7 @@ def main():
         for platform in ('omega','pro'):
             elf=work/f'{platform}.elf';rom=work/f'{platform}.gba'
             cmd=[gcc,'-Os','-mcpu=arm7tdmi','-mthumb','-mthumb-interwork','-specs=gba.specs','-I'+str(ROOT/'common'),'-I'+str(sdk/'libgba/include')]
-            if platform=='pro':cmd+=['-DSLOT_EVERDRIVE_PRO=1']
+            if platform=='pro':cmd+=['-DSLOT_EVERDRIVE_PRO=1','-DCART_DEFAULT_CHUNKY=1']
             subprocess.run([str(x) for x in cmd+[ROOT/'tests/theme_preview_gba.c',ROOT/'common/slot_blit.s',source,'-L'+str(sdk/'libgba/lib'),'-lgba','-o',elf]],check=True,capture_output=True)
             subprocess.run([str(sdk/'devkitARM/bin/arm-none-eabi-objcopy.exe'),'-O','binary',str(elf),str(rom)],check=True)
             subprocess.run([str(sdk/'tools/bin/gbafix.exe'),str(rom)],check=True,capture_output=True)

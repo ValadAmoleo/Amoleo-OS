@@ -13,6 +13,7 @@
 
 /* The shared Pro front end, with SLOT_X5 where the two differ. */
 #define SLOT_EVERDRIVE_PRO 1
+#include "cart.h"
 #define MAX_files 512
 #define MAX_path_len 256
 #define MAX_pReadCache_size 0x20000
@@ -91,7 +92,7 @@ static void Slot_SetAddonOptions(unsigned theme,unsigned hold,unsigned menu)
 static unsigned SD_list_MENU(unsigned index,unsigned select,unsigned recent);
 /* GB and GBC games go through the stock menu's own emulators. */
 static unsigned SlotEd_EmulatorReady(unsigned platform){(void)platform;return 1;}
-#include "../everdrive-pro/frontend.h"
+#include "slot_frontend.h"
 
 extern void SlotX5_Return(unsigned action) __attribute__((noreturn,long_call));
 unsigned char diskCloseRW(void);

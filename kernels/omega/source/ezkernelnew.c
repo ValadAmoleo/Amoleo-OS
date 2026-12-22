@@ -13778,6 +13778,7 @@ static u32 Get_path_depth(const TCHAR *path)
 //---------------------------------------------------------------------------------
 #include "system_browser.h"
 
+#include "../../../platform/omega-de/cart.h"
 #include "slot_frontend.h"
 
 int main(void) {

@@ -35,7 +35,7 @@ int main(int argc,char **argv)
     if(argc!=2)return 2;snprintf(card_root,sizeof(card_root),"%s",argv[1]);
     memory=VirtualAlloc((void*)SLOT_FAVOURITE_BASE,0x09000000-SLOT_FAVOURITE_BASE,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);
     if(memory!=(void*)SLOT_FAVOURITE_BASE)return 2;
-    slot_frame=(uint16_t*)pReadCache;f_mkdir("/SLOTADV");f_mkdir("/SYSTEM");f_mkdir(SLOT_DIR);
+    slot_frame=(uint16_t*)pReadCache;f_mkdir("/SLOTADV");f_mkdir("/GBASYS");f_mkdir("/GBASYS/SLOT");f_mkdir("/SYSTEM");f_mkdir(SLOT_DIR);
     slot_animations=0;slot_addon=1;slot_wrap=1;slot_remember=1;slot_theme=0;slot_skeuo=1;slot_show_titles=1;
 
     /* A flat library behaves as before: one unnamed shelf, no label. */
@@ -120,7 +120,12 @@ int main(int argc,char **argv)
     {
         uint16_t icon[11*10];
         Slot_Symbol(icon,11,SLOT_RUMBLE);CHECK(icon[0]==SLOT_RGB(255,160,0));
-        Slot_Symbol(icon,11,SLOT_SOLAR);CHECK(icon[0]!=SLOT_RGB(220,20,30) && icon[0]!=SLOT_RGB(255,160,0));
+        Slot_Symbol(icon,11,SLOT_SOLAR);
+#ifdef SLOT_X5 /* the X5 has no sensors: a red cross */
+        CHECK(icon[0]==SLOT_RGB(220,20,30));
+#else
+        CHECK(icon[0]!=SLOT_RGB(220,20,30) && icon[0]!=SLOT_RGB(255,160,0));
+#endif
     }
     printf("Pro shelf tests: %u checks, %u failed\n",checks,failed);
     return failed?1:0;

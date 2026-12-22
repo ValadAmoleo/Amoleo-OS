@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include "cart.h"
 #include "vendor/everdrive.h"
 #include "filesystem.h"
 #include "bridge.h"
@@ -24,7 +25,7 @@ _Static_assert(LAUNCHER_FILE_LIST_PSRAM_ADDRESS+MAX_files*sizeof(FM_FILE_FS)<=0x
                "File list overlaps the EverDrive save cache");
 #define pFilename_buffer ((FM_FILE_FS*)LAUNCHER_FILE_LIST_PSRAM_ADDRESS)
 static FM_FILE_FS pFilename_temp;
-static unsigned char pReadCache[MAX_pReadCache_size] EWRAM_BSS;
+static unsigned char pReadCache[MAX_pReadCache_size] EWRAM_BSS __attribute__((aligned(4)));
 static signed char g_ui_audio_buffer[8192] EWRAM_BSS __attribute__((aligned(4)));
 static char currentpath[256];
 static unsigned folder_total,game_total_SD,recents_view_active,launcher_active_page;
@@ -116,7 +117,7 @@ static unsigned SD_list_MENU(unsigned index,unsigned select,unsigned recent);
 static unsigned slot_ed_running_firmware_test;
 #endif
 extern void SlotEd_ResetStock(void) __attribute__((noreturn));
-#include "frontend.h"
+#include "slot_frontend.h"
 
 static void SlotEd_StoreMailbox(SlotEdMailbox *mailbox)
 {

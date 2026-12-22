@@ -29,7 +29,7 @@ def build(tcc,labels,destination):
             lib.tcc_set_lib_path(state,str(tcc).encode())
             for path in [tcc/'include',tcc/'include/winapi',ROOT/'common',ROOT/'platform/everdrive-pro']:lib.tcc_add_include_path(state,str(path).encode())
             lib.tcc_add_library_path(state,str(tcc/'lib').encode())
-            if platform=='pro':lib.tcc_define_symbol(state,b'SLOT_EVERDRIVE_PRO',b'1')
+            if platform=='pro':(lib.tcc_define_symbol(state,b'SLOT_EVERDRIVE_PRO',b'1'),lib.tcc_define_symbol(state,b'CART_DEFAULT_CHUNKY',b'1'))
             assert lib.tcc_set_output_type(state,3)==0
             assert lib.tcc_add_file(state,str(ROOT/'tools/theme_renderer.c').encode())==0
             assert lib.tcc_output_file(state,str(destination/f'preview-{platform}.dll').encode())==0

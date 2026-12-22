@@ -57,6 +57,7 @@ static void game_options_tests(void)
     game.save_choice=5;game.save_stamp=SLOT_GAME_PENDING;
 #endif
     CHECK(Slot_GameSave(&game));
+#ifndef SLOT_X5 /* no per-game features rows on the X5 */
     events(KEY_B,KEY_B,0,KEY_A,KEY_DOWN);mock_keys[5]=KEY_LEFT;mock_keys[6]=KEY_B;
     Slot_CartBack();CHECK(mock_event==7);CHECK(!slot_addon && mock_boots==before);
     CHECK(Slot_GameLoad(game.path,&loaded) && loaded.features==1);
@@ -83,6 +84,7 @@ static void game_options_tests(void)
         game.features=i;CHECK(Slot_GameSave(&game));Slot_Play();
         CHECK(gl_boot_mode_pref==(i==2?1:2) && slot_addon==1);
     }
+#endif
 #endif
     slot_platform=0;slot_count=0;events(0,0,0,0,0);Slot_CartBack();CHECK(mock_event==0);
     f_unlink(file);f_unlink(backup);slot_index[0]=0;

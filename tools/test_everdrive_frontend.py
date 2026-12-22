@@ -39,7 +39,7 @@ def main():
                 'custom_themes':'Header/payload CRC, bounded startup reads, missing/corrupt/unsupported fallback, four-theme cycling, no SD reads during drawing, partial/full comparisons across all systems/styles/fonts.',
                 'favourites_capacity':1536,'mixed_stream_frames':330,'cart_cache_entries':32,'startup_cache':'warm before reveal; no art IO on first eight steps either way; no splash overwrite','completed_cart_fci_writes':1,'font_title_settings':'round-trip and native glyph/pixel checks','steady_stream_frames':stream_frames,'steady_visible_cache_misses':stream_misses,
                 'streaming_checks':'32-slot cache; twenty-game holds/reversals across both styles and all systems, 24-row reads, no partial image exposure, cancel/retry, missing/malformed/failing reads; 36 endpoint image comparisons and 288 full-versus-incremental comparisons.',
-                'scope':'Actual platform/everdrive-pro/frontend.h with mocked hardware/SD IO, real converter BMPs, settings faults, streaming cache, empty/missing/error/512-entry shelves, launch delegation and menus. Does not measure physical SD latency.'}
+                'scope':'Actual common/slot_frontend.h built for the GBA Pro with mocked hardware/SD IO, real converter BMPs, settings faults, streaming cache, empty/missing/error/512-entry shelves, launch delegation and menus. Does not measure physical SD latency.'}
         (ROOT/'work/everdrive-pro/frontend-validation.json').write_text(json.dumps(report,indent=2)+'\n', encoding='utf-8')
         print(json.dumps(report,indent=2))
 if __name__=='__main__':main()

@@ -10,11 +10,10 @@
 #include "slot_hotkeys.h"
 #include "slot_assets.h"
 #include "slot_unscii.h"
-#ifdef SLOT_EVERDRIVE_PRO
-static unsigned slot_chunky_font=1;
-#else
-static unsigned slot_chunky_font;
+#ifndef CART_DEFAULT_CHUNKY /* the PC preview tools have no cartridge */
+#define CART_DEFAULT_CHUNKY 0
 #endif
+static unsigned slot_chunky_font=CART_DEFAULT_CHUNKY;
 static unsigned slot_show_titles;
 static char slot_label[72]; /* "system - folder" at the top of the shelf */
 /* Chunky glyphs are 8 px: strings too long for the screen stay thin. */

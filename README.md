@@ -21,8 +21,8 @@
 - A scrolling description of the highlighted setting, also listed in Help.
 - The version split: A cuts the cartridge into one per version, each with its own label art, name and region flag.
 - Icons for where a copy came from (3DS, Wii U, Switch, Steam, Evercade and more) in place of the name tag.
-- **View box art** (Omega DE, X5): the retail box in 3D, turned, tilted and zoomed, with flat close-ups of each side. See [box art](docs/BOX_ART.md).
-- **Read manual** (Omega DE, X5): the instruction booklet, whole page or zoomed. See [manuals](docs/MANUALS.md).
+- **View box art** (Omega DE, GBA Pro, X5): the retail box in 3D, turned, tilted and zoomed, with flat close-ups of each side. See [box art](docs/BOX_ART.md).
+- **Read manual** (Omega DE, GBA Pro, X5): the instruction booklet, whole page or zoomed. See [manuals](docs/MANUALS.md).
 - An Appearance menu: a Time of day theme, and the console drawn at the foot of the shelf.
 - A spinner on the start screen while the card is read.
 - **EverDrive GBA Mini / X5** support: the same shelf in front of the stock menu.
@@ -162,7 +162,7 @@ python tools/make_box_art.py --card E:/ --cache D:/boxcache
 python tools/make_manual.py --card E:/ --pages D:/scans/manual --only "Game"
 ```
 
-Both need Python with Pillow; the box art tool also needs curl. Add `--dry` to the first to see what it would match. See [box art](docs/BOX_ART.md) and [manuals](docs/MANUALS.md).
+Both need Python with Pillow; the box art tool also needs curl. Add `--dry` to the first to see what it would match. See [box art](docs/BOX_ART.md) and [manuals](docs/MANUALS.md). What each cartridge has is listed in [versions](docs/VERSIONS.md).
 
 The 3D box, its close-ups and the manual share their controls:
 

@@ -45,6 +45,13 @@ __declspec(dllexport) int run_tests(void){
     assert(f_gets(data,sizeof(data),&a)&&!strcmp(data,"three\n"));assert(!f_gets(data,sizeof(data),&a));assert(f_close(&a)==0);
     assert(f_open(&b,"/B",FA_READ)==0);assert(f_read(&b,data,sizeof(data),&got)==0&&got==11&&!memcmp(data,"hello world",11));
     assert(f_read(&b,data,sizeof(data),&got)==0&&got==0);assert(f_close(&b)==0);
+    /* Seeking, on the active stream and on one that another file displaced. */
+    assert(f_open(&a,"/A",FA_READ)==0);assert(f_lseek(&a,4)==0);
+    assert(f_read(&a,data,4,&got)==0 && got==4 && !memcmp(data,"two\n",4));
+    assert(f_open(&b,"/B",FA_READ)==0);
+    assert(f_lseek(&a,8)==0);assert(f_read(&a,data,5,&got)==0 && got==5 && !memcmp(data,"three",5));
+    assert(f_lseek(&a,0)==0);assert(f_read(&a,data,4,&got)==0 && got==4 && !memcmp(data,"one\n",4));
+    assert(f_lseek(&a,100)==0);assert(f_read(&a,data,4,&got)==0 && got==0);assert(f_close(&a)==0);
     assert(f_stat("/Games",&info)==0 && info.fattrib==AM_DIR);
     assert(f_stat("/B",&info)==0 && info.fattrib==0 && info.fsize==11);
     assert(f_rename("/B","/BAK")==0 && find("B")==-1 && find("BAK")>=0);

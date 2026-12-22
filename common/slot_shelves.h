@@ -1,6 +1,6 @@
-#ifndef SLOT_ED_SHELVES_H
-#define SLOT_ED_SHELVES_H
-/* Folder shelves and versions, as on the Omega DE build. A shelf is a folder of
+#ifndef SLOT_SHELVES_H
+#define SLOT_SHELVES_H
+/* Folder shelves and versions. A shelf is a folder of
    Games/<system> that holds games. ROMs left directly in Games/<system> are the
    unnamed first shelf. Inside a shelf folder, a sub-folder is one game:
    <Game>/<Game>.<ext>, and <Game>/<Version>/<rom> for other versions. */
@@ -19,7 +19,20 @@ static char slot_boot_path[MAX_path_len] EWRAM_BSS; /* the file being launched *
 static DIR slot_subdir EWRAM_BSS;
 static FILINFO slot_subinfo EWRAM_BSS;
 
-static FRESULT Slot_OpenShelfDirectory(void);
+static FRESULT Slot_OpenShelfDirectory(void)
+{
+    const char *patterns[3]={"/Games/%s","/ROMS/%s","/%s"}; unsigned n;
+    FRESULT first=FR_NO_PATH;
+    for(n=0;n<3;n++) {
+        FRESULT result;
+        snprintf(slot_library[slot_platform],MAX_path_len,patterns[n],slot_platform_names[slot_platform]);
+        result=f_opendir(&dir,slot_library[slot_platform]);
+        if(result==FR_OK)return result;
+        if(!n)first=result;
+    }
+    snprintf(slot_library[slot_platform],MAX_path_len,"/Games/%s",slot_platform_names[slot_platform]);
+    return first;
+}
 
 static unsigned Slot_Hidden(const FILINFO *info)
 {return (info->fattrib&(AM_HID|AM_SYS)) || info->fname[0]=='.';}
@@ -79,6 +92,7 @@ static unsigned Slot_Within(const char *path,const char *folder)
     size_t length=strlen(folder);
     return !strncasecmp(path,folder,length) && path[length]=='/';
 }
+#if CART_RETURN_HAS_PATH
 /* After a game: open the folder it was launched from, remembered or not. */
 static void Slot_ReturnShelf(void)
 {
@@ -89,6 +103,7 @@ static void Slot_ReturnShelf(void)
         if(Slot_Within(slot_return_path,slot_path)){slot_shelf[slot_platform]=i;return;}
     }
 }
+#endif
 /* The folder holding this cart's versions; 0 if the cart is a plain file. */
 static unsigned Slot_GameFolder(unsigned index,char *out)
 {

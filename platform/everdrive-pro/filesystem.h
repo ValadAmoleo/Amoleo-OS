@@ -88,6 +88,15 @@ static FRESULT f_read(FIL *file,void *data,unsigned length,UINT *got)
     *got=length;file->position+=length;
     return FR_OK;
 }
+static FRESULT f_lseek(FIL *file,unsigned position)
+{
+    file->position=position>file->size?file->size:position;
+    /* A stream that has to be reopened is positioned as it is activated. */
+    if(slot_ed_open_file!=file)return SlotEd_Activate(file);
+    unsigned result=ed_fs_file_set_ptr(file->position);
+    if(result)file->error=result;
+    return result;
+}
 static FRESULT f_write(FIL *file,const void *data,unsigned length,UINT *written)
 {
     unsigned result=SlotEd_Activate(file);

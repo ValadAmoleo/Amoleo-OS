@@ -188,7 +188,7 @@ static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,u
     game[2].head="Where these work";game[2].text="GBA games with in-game features, and GB/GBC games, where B resumes.";
     menu_pages=Slot_HelpSection("Menu",menu,sizeof(menu)/sizeof(*menu),0,0,0);
     if(pages && page<menu_pages)Slot_HelpSection("Menu",menu,sizeof(menu)/sizeof(*menu),page,number,pages);
-#ifdef SLOT_X5
+#if !CART_HAS_INGAME_MENU
     game_pages=0; /* nothing of ours runs inside a game */
     (void)game;
 #else
@@ -210,7 +210,7 @@ static unsigned Slot_HelpSettingItems(const char *const *labels,unsigned total,S
     static const char *const cartridge[]={"In-game RTC","Back up saves","GBA boot intro","Patch engine",
         "Mode B","LED settings","LED","Breathing","SD activity",0};
     static const char *const hotkeys[]={
-#ifdef SLOT_EVERDRIVE_PRO
+#if CART_HAS_HOLD_TOGGLE
         "Hold to return",
 #endif
         "Return button","Menu button 1","Menu button 2",0};

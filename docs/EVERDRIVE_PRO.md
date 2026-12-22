@@ -79,7 +79,7 @@ Cold boot does not eject. Physical return behaviour, including GB/GBC paths,
 still needs testing. GB/GBC use the ordinary native EverDrive EDAPP loader and the bundled
 Satoru v1.11 EverDrive build with local slot. controls (released 15 December 2026).
 
-The Pro-specific frontend (`platform/everdrive-pro/frontend.h`) now carries
+The shared front end (`common/slot_frontend.h`) carries
 forward the earlier local Omega favourites implementation without altering
 Omega behaviour. Select toggles a favourite and shows a one-second toast.
 The extra shelf mixes GBA/GB/GBC alphabetically, supports removal in place,

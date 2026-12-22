@@ -13792,6 +13792,7 @@ static u32 Get_path_depth(const TCHAR *path)
 #include "system_browser.h"
 
 #define SLOT_OMEGA_DE 1
+#include "../../../platform/omega-de/cart.h"
 /* Puts one game in NOR for Mode B "Link" and loads its save, so the next
    start with the switch on A copies the save back to the card.
    0 ready, 1 an earlier save is still waiting to be written back,
