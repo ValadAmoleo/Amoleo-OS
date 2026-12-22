@@ -148,7 +148,7 @@ Theme Studio resizes the image and saves `SYSTEM/SLOT/THEME.BIN`. It does not in
 | Select | Add or remove a favourite, when you let go |
 | Hold Select for 2 seconds | Go to Favourites, when you let go |
 | Up / Down | Change folder shelf |
-| A | Play. A game with other versions splits into one cartridge per version: Left / Right to choose, A to play, B for that version's menu, Down to go back |
+| A | Play. A game with other versions splits into one cartridge per version: Left / Right to choose, A or Down to play, Up or B to go back, Start for that version's menu |
 | B | Game options and versions; back in menus |
 | Start | Settings |
 
@@ -164,7 +164,7 @@ A `[tag]` in a game's name that says where the copy came from (3DS eShop, Wii U 
 
 ### The B menu
 
-B on the shelf opens the menu for the original. For another version, press A to split the cartridge, choose it, then press B.
+B on the shelf opens the menu for the original. For another version, press A to split the cartridge, choose it, then press Start.
 
 - **In-game features** and **Save type** (GBA games): press **A** or **Left / Right** to change. Choices are saved separately for each version. **Default** follows your usual boot mode. **Off** uses Clean boot on the Omega DE or Safe boot on the Pro. Leave **Save type** on **Auto** unless a game needs a specific type.
 - **Put in NOR (Mode B)** (Omega DE, GBA games): press **A** and confirm. This replaces whatever is in NOR. When the screen says it is ready, switch off and move the switch to B. Afterwards, move the switch back to A and start slot. advance once so the save is written back to the SD card.

@@ -2,8 +2,8 @@
 #define SLOT_SPLIT_H
 
 /* A on a game with other versions: the cartridge lifts and splits into one per
-   version, each named. Left/Right chooses, A drops that one in, B opens its own
-   menu where it has one, and Down closes it. */
+   version, each named. Left/Right chooses, A or Down drops that one in, Up or B
+   closes it, and Start opens that copy's own menu where it has one. */
 #define SLOT_SPLIT_FRAMES 12
 #define SLOT_SPLIT_BANKS 5
 static unsigned Slot_VersionMenu(unsigned version); /* slot_game_menu.h */
@@ -202,23 +202,27 @@ static unsigned Slot_PickVersion(void)
         }
         VBlankIntrWait();UIAudio_Update();scanKeys();down=keysDown();
         if(!armed){if(!keysHeld())armed=1;continue;}
-        if(down&KEY_B) {
+        if(down&KEY_START) {
             /* This copy's own menu, over the shelf showing its cartridge. */
             Slot_ShowVersion(index,chosen);
             if(Slot_VersionMenu(chosen)) {
                 Slot_DropArt();
                 for(i=0;i<SLOT_SPLIT_BANKS;i++)held[i]=SLOT_VERSIONS;
-                armed=0;dirty=1;continue;
+                armed=0;dirty=1;
+            } else {
+                for(i=0;i<SLOT_SPLIT_BANKS;i++)held[i]=SLOT_VERSIONS;
+                dirty=1;
             }
+            continue;
         }
-        if(down&(KEY_B|KEY_DOWN)) {
+        if(down&(KEY_B|KEY_UP)) {
             UIAudio_PlayBack();
             Slot_SplitMove(art,platform,chosen,0);
             Slot_DropArt();Slot_FillCache();
             slot_old_coverage_safe=0;
             return 0;
         }
-        if(down&KEY_A)break;
+        if(down&(KEY_A|KEY_DOWN))break;
         if(down&(KEY_LEFT|KEY_RIGHT)) {
             chosen=(chosen+(down&KEY_LEFT?slot_version_count-1:1))%slot_version_count;
             dirty=1;UIAudio_PlaySfx(UI_SFX_MOVE);

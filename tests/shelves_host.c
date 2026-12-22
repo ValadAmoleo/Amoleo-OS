@@ -75,11 +75,13 @@ int main(int argc,char **argv)
     slot_animations=0;Slot_Scan();}
     pick(KEY_LEFT,KEY_A);CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/Wii U eShop/Drill Dozer [Wii U eShop].gba"));
     boots=mock_boots;Slot_Play();CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/Drill Dozer.gba"));
-    pick(KEY_RIGHT,KEY_DOWN);CHECK(mock_boots==boots+1); /* Down leaves without launching */
+    pick(KEY_RIGHT,KEY_UP);CHECK(mock_boots==boots+1); /* Up leaves without launching */
     slot_chunky_font=1;Slot_Scan();Slot_DrawShelf(1,0,0,0);shot("shelf-chunky");slot_chunky_font=0;
-    /* A on a game with versions splits it: the original first, Down backs out. */
-    events(0,KEY_DOWN,0,0,0);CHECK(!Slot_PickVersion() && !slot_launch_version);
+    /* A on a game with versions splits it: the original first, Up backs out. */
+    events(0,KEY_UP,0,0,0);CHECK(!Slot_PickVersion() && !slot_launch_version);
     events(0,KEY_A,0,0,0);CHECK(Slot_PickVersion() && slot_launch_version==0);
+    events(0,KEY_B,0,0,0);CHECK(!Slot_PickVersion() && !slot_launch_version);
+    events(0,KEY_RIGHT,KEY_DOWN,0,0);CHECK(Slot_PickVersion() && slot_launch_version==1); /* Down inserts */
     events(0,KEY_RIGHT,KEY_A,0,0);CHECK(Slot_PickVersion() && slot_launch_version==1);
     events(0,KEY_LEFT,KEY_A,0,0);CHECK(Slot_PickVersion() && slot_launch_version==2);
     boots=mock_boots;Slot_Play();CHECK(mock_boots==boots+1 && !slot_launch_version);
@@ -112,10 +114,10 @@ int main(int argc,char **argv)
         }
         Slot_ListVersions(1);
     }
-    /* B on a split cartridge opens that copy's menu; back from it, the split is still there. */
+    /* Start on a split cartridge opens that copy's menu; back from it, the split is still there. */
     {
         SlotGameOptions game;
-        events(0,KEY_RIGHT,KEY_B,0,KEY_RIGHT);mock_keys[5]=KEY_B;mock_keys[7]=KEY_DOWN;
+        events(0,KEY_RIGHT,KEY_START,0,KEY_RIGHT);mock_keys[5]=KEY_B;mock_keys[7]=KEY_B;
         CHECK(!Slot_PickVersion() && !slot_launch_version);
         CHECK(Slot_GameLoad("/Games/GBA/Backups/Drill Dozer/English Translation/Drill Dozer [English Translation].gba",&game) && game.features==1);
         CHECK(Slot_GameLoad("/Games/GBA/Backups/Drill Dozer/Drill Dozer.gba",&game) && game.features==0);
