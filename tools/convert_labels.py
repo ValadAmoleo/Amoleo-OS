@@ -19,6 +19,7 @@ import unicodedata
 import zipfile
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from simple_cartridge import shell_face
+import gbc_art
 
 ROOT = Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parents[1]))
 ASSETS = ROOT / 'assets' / 'slot'
@@ -452,6 +453,51 @@ def convert(source: Path, output: Path, rom_root: Path | None=None, fit='cover',
         incoming.close()
 
 
+def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews=False):
+    """The same cartridges as GB Color tiles, for the EverDrive GB X7 menu patch.
+
+    One GBCSYS/A/<digit>/<name hash>.ART per GB or GBC ROM found anywhere under rom_root,
+    and one for the folder of a ROM that shares its name."""
+    incoming = Input(source.resolve())
+    try:
+        labels = incoming.labels()
+        shells = layered_shells(incoming.optional('Config/cart_shell.txt', 'System/cart_shell.txt'),
+                                incoming.optional('Labels/cart_shell.txt', 'cart_shell.txt'))
+        written, unlabelled, seen = [], [], {}
+        for rom in sorted(rom_root.resolve().rglob('*')):
+            platform = rom.suffix[1:].upper()
+            if platform not in ('GB', 'GBC') or not rom.is_file() or rom.name.startswith('.'):
+                continue
+            art_name = gbc_art.file_name(rom.name)
+            if seen.setdefault(art_name, rom.name) != rom.name:
+                raise ValueError(f'Art name clash: {seen[art_name]!r} and {rom.name!r}')
+            stem = key(rom.stem)
+            label_path = labels.get((platform, stem.casefold()))
+            label = None
+            if label_path:
+                with Image.open(io.BytesIO(incoming.read(label_path))) as src:
+                    src.load()
+                    label = src.copy()
+            else:
+                unlabelled.append(rom.name)
+            shell = shells.get(stem, automatic_shell(platform, rom))
+            if shell.outline == 'auto':
+                shell = Shell(automatic_shell(platform, rom).outline, shell.colour, shell.finish)
+            flat, _ = compose(platform, stem, label, shell, fit, skeuomorphic=False)
+            data, picture = gbc_art.encode(flat)
+            atomic(output / 'GBCSYS' / 'A' / art_name[0] / art_name, data)
+            # A folder named after its game (<Game>/<Game>.gb) shows the same cartridge.
+            if rom.parent.name == rom.stem:
+                atomic(output / 'GBCSYS' / 'A' / gbc_art.file_name(rom.parent.name)[0] / gbc_art.file_name(rom.parent.name), data)
+            if previews:
+                (output / 'PREVIEWS').mkdir(parents=True, exist_ok=True)
+                picture.save(output / 'PREVIEWS' / (rom.stem + '.png'))
+            written.append(rom.name)
+        return written, unlabelled
+    finally:
+        incoming.close()
+
+
 def gui():
     from converter_app import run_gui
     run_gui()
@@ -466,11 +512,22 @@ def main():
     parser.add_argument('--dither',action='store_true')
     parser.add_argument('--previews',action='store_true')
     parser.add_argument('--gui',action='store_true')
+    parser.add_argument('--target',choices=['slot','x7'],default='slot',
+                        help='slot: GBA menu BMPs; x7: GB Color art for the EverDrive GB X7 menu (needs --roms)')
     args=parser.parse_args()
     if args.gui:
         gui(); return
     if not args.input or not args.output:
         parser.error('--input and --output are required (or use --gui)')
+    if args.target=='x7':
+        if not args.roms:
+            parser.error('--target x7 needs --roms')
+        try:
+            written,unlabelled=convert_x7(args.input,args.output,args.roms,args.fit,args.previews)
+        except (ValueError,OSError,zipfile.BadZipFile) as e:
+            parser.exit(1,f'Error: {e}\n')
+        print(f'{len(written)} cartridges into {args.output / "GBCSYS/A"}, {len(unlabelled)} without a label scan')
+        return
     try:
         manifest=convert(args.input,args.output,args.roms,args.fit,args.dither,args.previews)
     except (ValueError,OSError,zipfile.BadZipFile) as e:
