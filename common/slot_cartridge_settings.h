@@ -17,8 +17,8 @@ static void Slot_ClockMenu(void)
             snprintf(text[0],sizeof(text[0]),"%04u",2000+datetime[SLOT_YEAR]);
             for(i=1;i<6;i++)snprintf(text[i],sizeof(text[i]),"%02u",datetime[fields[i]]);
             Slot_SettingsPage("Set date and time",labels,values,6,selected);
-            Slot_Present();dirty=0;
-        }
+            Slot_PresentHelp(labels[selected]);dirty=0;
+        }else Slot_TickHelp(labels[selected]);
         VBlankIntrWait();UIAudio_Update();scanKeys();
         if(!armed){armed=!keysHeld();continue;}
         down=keysDown();repeat=keysDownRepeat()|down;
@@ -106,8 +106,8 @@ static void Slot_EditLedSettings(void)
         if(dirty){
             const char *names[]={slot_off_on[gl_led_open_sel],slot_led_colours[breathing],slot_led_colours[activity]};
             Slot_SettingsPage("LED settings",labels,names,3,selected);
-            Slot_Present();dirty=0;
-        }
+            Slot_PresentHelp(labels[selected]);dirty=0;
+        }else Slot_TickHelp(labels[selected]);
         VBlankIntrWait();UIAudio_Update();scanKeys();
         if(!armed){armed=!keysHeld();continue;}
         down=keysDown();
@@ -158,8 +158,8 @@ static void Slot_CartridgeSettings(void)
             const char *text[count];
             for(i=0;i<count;i++)text[i]=settings[i].count?settings[i].choices[*settings[i].value]:">";
             Slot_SettingsPage("Cartridge settings",labels,text,count,selected);
-            Slot_Present();dirty=0;
-        }
+            Slot_PresentHelp(labels[selected]);dirty=0;
+        }else Slot_TickHelp(labels[selected]);
         VBlankIntrWait();UIAudio_Update();scanKeys();
         if(!armed){armed=!keysHeld();continue;}
         down=keysDown();repeat=keysDownRepeat()|down;

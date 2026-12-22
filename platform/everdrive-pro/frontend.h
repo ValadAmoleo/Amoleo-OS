@@ -537,6 +537,17 @@ static unsigned Slot_ChangeFolder(int direction)
     slot_shelf[slot_platform]=next;slot_index[slot_platform]=slot_shelf_index[slot_platform][next];
     slot_config_dirty=1;Slot_Scan();return 1;
 }
+static unsigned Slot_ShowFavourites(void)
+{
+    unsigned original=slot_platform,count=slot_count,warning=slot_warning,skipped=slot_skipped;
+    unsigned error=slot_scan_error,missing=slot_scan_missing;
+    slot_platform=SLOT_FAVOURITES;
+    if(Slot_ScanShelf(1,1)){slot_config_dirty=1;return 1;}
+    slot_platform=original;slot_count=count;slot_warning=warning;slot_skipped=skipped;
+    slot_scan_error=error;slot_scan_missing=missing;
+    Slot_SetFolder();
+    return 0;
+}
 static unsigned Slot_FavouriteKey(void)
 {
     unsigned removed,index=slot_index[slot_platform];
@@ -808,7 +819,7 @@ static void Slot_Run(void)
         } else if((down&KEY_B) && slot_count){
             slot_toast=0;Slot_CancelArt();Slot_ClearNav();Slot_CartBack();modal=1;
         } else if(down&KEY_A) {slot_toast=0;Slot_Play();modal=1;}
-        if(modal){slot_select_alone=0;Slot_ReadTitle();slot_title_start=slot_vblanks;Slot_ResumeNav(slot_count,slot_index[slot_platform],slot_wrap,slot_animations);nav_index=slot_index[slot_platform];pose=0;redraw=1;}
+        if(modal){Slot_ReadTitle();slot_title_start=slot_vblanks;Slot_ResumeNav(slot_count,slot_index[slot_platform],slot_wrap,slot_animations);nav_index=slot_index[slot_platform];pose=0;redraw=1;}
         base=(int)nav_index+(pose>>8);fraction=pose-(pose>>8)*256;
         if(redraw || art_changed || pose!=last_pose || base!=last_base) {
             slot_partial_motion=!redraw;

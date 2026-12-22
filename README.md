@@ -10,7 +10,7 @@
 
 - A shelf for each folder of games, changed with Up/Down.
 - Other versions of a game (translations, hacks, other releases) kept with it and chosen in the B menu.
-- L/R jumps to the next letter, Select + L/R changes system, and a Select tap adds or removes a favourite.
+- L/R jumps to the next letter, Select + L/R changes system, a Select tap adds or removes a favourite, and holding Select goes to Favourites.
 - Favourites on the Omega DE, as on the GBA Pro.
 - "Put in NOR (Mode B)" in the B menu (Omega DE).
 - Scrolling titles, and the title and version on the loading screen.
@@ -143,12 +143,13 @@ Theme Studio resizes the image and saves `SYSTEM/SLOT/THEME.BIN`. It does not in
 | L / R | Jump to the previous or next letter |
 | Select + L / R | Change system, including Favourites |
 | Select | Add or remove a favourite, when you let go |
+| Hold Select for 2 seconds | Go to Favourites, when you let go |
 | Up / Down | Change folder shelf |
 | A | Play |
 | B | Game options and versions; back in menus |
 | Start | Settings |
 
-In Settings, press **Up / Down** to choose an item, **A** to open or change it, and **B** to return to the previous menu. The bottom row describes the highlighted item, and **Help** lists all the descriptions.
+In Settings, press **Up / Down** to choose an item, **A** to open or change it, and **B** to return to the previous menu. The bottom row describes the highlighted item, in Settings and its sub-menus, and **Help** lists all the descriptions.
 
 To open a particular shelf at power on, go to it, open Settings and press **A** on **Start shelf** so it shows **This shelf**. Press **A** again to return to **Last used**.
 

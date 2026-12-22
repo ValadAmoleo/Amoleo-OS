@@ -5,36 +5,8 @@ static const char *const slot_setting_labels[]={"Appearance","Skeuomorphic","Ani
     "UI sounds","Remember shelf","Start shelf","Show clock","Font","Show titles","In-game hotkeys","EverDrive menu","Help","About"};
 static void SlotEd_Help(void)
 {
-    static const char *const lines[]={
-        "Left/Right: game  L/R: letter",
-        "Select+L/R: system  Up/Down: folder",
-        "A: play   Start: settings",
-        "Select: favourite  B: game options",
-        0,0};
-    char hold[40],menu[40];unsigned first=slot_menu_keys&-slot_menu_keys;
-    snprintf(hold,sizeof(hold),"Hold %s 3s: return",Slot_KeyName(slot_return_key));
-    if(!gl_reset_on)strcpy(hold,"Hold to return: Off");
-    snprintf(menu,sizeof(menu),"Menu: %s+%s",Slot_KeyName(first),Slot_KeyName(slot_menu_keys^first));
-    unsigned i,armed=0;
-    unsigned page=0,dirty=1,total=sizeof(slot_setting_labels)/sizeof(*slot_setting_labels);
-    unsigned pages=1+Slot_HelpSettings(slot_setting_labels,total,0,0);
-    while(1){
-        if(dirty){
-            if(!page){
-            Slot_Background();Slot_Centred("Help",15,Slot_Ink());
-            {const char *text[7];
-             for(i=0;i<7;i++)text[i]=i==5?hold:i==6?menu:lines[i];
-             Slot_TextColumn(text,7,34,13,Slot_Ink());}
-            }else Slot_HelpSettings(slot_setting_labels,total,page-1,1);
-            Slot_Present();dirty=0;
-        }
-        VBlankIntrWait();UIAudio_Update();scanKeys();
-        {
-            unsigned down=keysDown();
-            if(Slot_DialogCanClose(&armed,keysHeld(),down))return;
-            if(armed && (down&(KEY_LEFT|KEY_RIGHT))){page=(page+(down&KEY_LEFT?pages-1:1))%pages;dirty=1;}
-        }
-    }
+    Slot_RunHelp(slot_setting_labels,sizeof(slot_setting_labels)/sizeof(*slot_setting_labels),
+                 gl_reset_on?slot_return_key:0,slot_menu_keys);
 }
 static void SlotEd_HotkeysMenu(void)
 {
@@ -45,8 +17,8 @@ static void SlotEd_HotkeysMenu(void)
         unsigned down,repeat;
         if(dirty){
             const char *values[]={gl_reset_on?"On":"Off",Slot_KeyName(keys[0]),Slot_KeyName(keys[1]),Slot_KeyName(keys[2])};
-            Slot_SettingsPage("In-game hotkeys",labels,values,4,selected);Slot_Present();dirty=0;
-        }
+            Slot_SettingsPage("In-game hotkeys",labels,values,4,selected);Slot_PresentHelp(labels[selected]);dirty=0;
+        }else Slot_TickHelp(labels[selected]);
         VBlankIntrWait();UIAudio_Update();scanKeys();
         if(!armed){armed=!keysHeld();continue;}
         down=keysDown();repeat=keysDownRepeat()|down;

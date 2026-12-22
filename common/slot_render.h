@@ -416,31 +416,6 @@ static const char *Slot_KeyName(unsigned key)
     while(key>1){key>>=1;i++;}
     return names[i];
 }
-static void Slot_Help(unsigned page,unsigned hold,unsigned chord)
-{
-    static const char *const menu[]={
-        "Left/Right: game  L/R: letter",
-        "Select+L/R: system  Up/Down: folder",
-        "A: play   Start: settings",
-        "Select: favourite  B: game options",
-        "Settings: Up/Down to select",
-        "A/Left/Right: change option"};
-    char hold_line[36],menu_line[36];
-    unsigned first=chord&-chord;
-    const char *const ingame[]={"GBA Addons and GB/GBC:",hold_line,menu_line,
-        "Settings: Hold to return",
-        "Save states On: save/load",
-        "GB/GBC: B resumes the game."};
-    uint16_t ink=Slot_Ink();Slot_BlankShelf();
-    Slot_Centred(page?"Help - In-game":"Help - Menu",14,ink);
-    if(page){
-        snprintf(hold_line,sizeof(hold_line),"Hold %s 3s: eject",Slot_KeyName(hold));
-        snprintf(menu_line,sizeof(menu_line),"%s+%s: in-game menu",Slot_KeyName(chord^first),Slot_KeyName(first));
-    }
-    Slot_TextColumn(page?ingame:menu,6,34,13,ink);
-    Slot_Centred("Left/Right: pages   B: back",128,ink);
-    Slot_Clock();
-}
 static void Slot_Board(const uint16_t *board,int board_h,const char *title,unsigned addon,unsigned platform)
 {
     Slot_Background();

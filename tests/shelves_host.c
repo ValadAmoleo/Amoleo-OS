@@ -222,8 +222,11 @@ int main(int argc,char **argv)
     {
         unsigned total=sizeof(slot_setting_labels)/sizeof(*slot_setting_labels),pages,n;
         for(n=0;n<total;n++)CHECK(Slot_SettingText(slot_setting_labels[n])!=0);
-        pages=Slot_HelpSettings(slot_setting_labels,total,0,0);CHECK(pages>1 && pages<12);
-        Slot_HelpSettings(slot_setting_labels,total,0,1);shot("help-settings");
+        pages=Slot_HelpScreen(slot_setting_labels,total,0,0,KEY_SELECT,KEY_START|KEY_SELECT);CHECK(pages>5 && pages<20);
+        for(n=0;n<pages;n++){
+            char name[24];Slot_HelpScreen(slot_setting_labels,total,n,1,KEY_SELECT,KEY_START|KEY_SELECT);
+            snprintf(name,sizeof(name),"help-%u",n);shot(name);
+        }
         {
             const char *values[sizeof(slot_setting_labels)/sizeof(*slot_setting_labels)];
             for(n=0;n<total;n++)values[n]="On";
@@ -233,6 +236,24 @@ int main(int argc,char **argv)
             slot_vblanks=1000+60+40;CHECK(Slot_HelpMoved(slot_setting_labels[10]));
             Slot_HelpRow(slot_setting_labels[10]);CHECK(slot_help_offset==20);shot("settings-help-scrolled");
         }
+    }
+
+    /* Holding Select goes to Favourites; a tap still toggles. */
+    {
+        unsigned before;
+        slot_platform=0;Slot_Scan();if(!slot_favourite_count){slot_index[0]=0;Slot_FavouriteKey();}
+        before=slot_favourite_count;CHECK(before);
+        slot_select_up=1;slot_vblanks=5000;CHECK(!Slot_ShoulderKeys(KEY_SELECT,KEY_SELECT));
+        slot_vblanks=5119;CHECK(!Slot_ShoulderKeys(0,KEY_SELECT));
+        slot_vblanks=5120;CHECK(Slot_ShoulderKeys(0,KEY_SELECT)==1 && !strcmp(slot_toast,"Release for Favourites"));
+        CHECK(!Slot_ShoulderKeys(0,KEY_SELECT));
+        CHECK(Slot_ShoulderKeys(0,0)==3 && slot_platform==SLOT_FAVOURITES && slot_favourite_count==before);
+        /* Already there: nothing is removed. */
+        slot_select_up=1;Slot_ShoulderKeys(KEY_SELECT,KEY_SELECT);slot_vblanks+=300;
+        CHECK(!Slot_ShoulderKeys(0,KEY_SELECT));CHECK(!Slot_ShoulderKeys(0,0) && slot_favourite_count==before);
+        /* Another button while held cancels it. */
+        slot_platform=0;Slot_Scan();slot_select_up=1;Slot_ShoulderKeys(KEY_SELECT,KEY_SELECT);slot_vblanks+=300;
+        Slot_ShoulderKeys(KEY_A,KEY_SELECT|KEY_A);CHECK(!Slot_ShoulderKeys(0,0) && slot_platform==0);
     }
 
     printf("Shelf tests: %u checks, %u failed\n",checks,failed);

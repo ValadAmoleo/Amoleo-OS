@@ -652,6 +652,13 @@ static unsigned Slot_ChangeShelf(int direction)
     if(original!=SLOT_FAVOURITES)Slot_ListShelves();
     return 0;
 }
+static unsigned Slot_ShowFavourites(void)
+{
+    unsigned original=slot_platform;
+    slot_platform=SLOT_FAVOURITES;
+    if(!Slot_ScanFavourites()){slot_platform=original;return 0;}
+    slot_config_dirty=1;Slot_Scan();return 1;
+}
 static unsigned Slot_FavouriteKey(void)
 {
     unsigned removed,index=slot_index[slot_platform];
@@ -883,19 +890,8 @@ static void Slot_ShowAbout(void)
 static const char *const slot_setting_labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel","UI sounds","Boot mode","Hold to return","Save states","Sleep patch","Remember shelf","Start shelf","Show clock","Font","Show titles","Set date and time","Cartridge settings","In-game hotkeys","Help","About"};
 static void Slot_ShowHelp(void)
 {
-    unsigned armed=0,page=0,dirty=1,total=sizeof(slot_setting_labels)/sizeof(*slot_setting_labels);
-    unsigned pages=2+Slot_HelpSettings(slot_setting_labels,total,0,0);
-    while(1) {
-        unsigned down;
-        if(dirty){
-            if(page<2)Slot_Help(page,slot_return_key,slot_menu_keys);
-            else Slot_HelpSettings(slot_setting_labels,total,page-2,1);
-            Slot_Present();dirty=0;
-        }
-        VBlankIntrWait();UIAudio_Update();scanKeys();down=keysDown();
-        if(Slot_DialogCanClose(&armed,keysHeld(),down))return;
-        if(armed && (down&(KEY_LEFT|KEY_RIGHT))){page=(page+(down&KEY_LEFT?pages-1:1))%pages;dirty=1;}
-    }
+    Slot_RunHelp(slot_setting_labels,sizeof(slot_setting_labels)/sizeof(*slot_setting_labels),
+                 gl_reset_on?slot_return_key:0,slot_menu_keys);
 }
 static void Slot_HotkeysMenu(void)
 {
@@ -909,8 +905,8 @@ static void Slot_HotkeysMenu(void)
             const char *values[]={Slot_KeyName(keys[0]),Slot_KeyName(keys[1]),Slot_KeyName(keys[2])};
             Slot_SettingsPage("In-game hotkeys",labels,values,3,selected);
             Slot_Centred("Left/Right: edit B: back",117,Slot_PanelInk());
-            Slot_Present();dirty=0;
-        }
+            Slot_PresentHelp(labels[selected]);dirty=0;
+        }else Slot_TickHelp(labels[selected]);
         VBlankIntrWait();UIAudio_Update();scanKeys();
         if(!armed){armed=!keysHeld();continue;}
         down=keysDown();repeat=keysDownRepeat()|down;
@@ -1107,7 +1103,6 @@ static void Slot_Run(void)
 #endif
         } else if(down&KEY_A) {Slot_Play();modal=1;}
 #ifndef SLOT_EVERDRIVE_PRO
-        if(modal) slot_select_alone=0;
         if(down&(KEY_UP|KEY_DOWN|KEY_START|KEY_B|KEY_A))slot_toast=0;
 #endif
         if(modal){slot_title_start=slot_vblanks;Slot_ResumeNav(slot_count,slot_index[slot_platform],slot_wrap,slot_animations);nav_index=slot_index[slot_platform];pose=0;redraw=1;}

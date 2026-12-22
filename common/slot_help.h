@@ -22,7 +22,25 @@ static const char *Slot_SettingText(const char *label)
         {"In-game hotkeys","The buttons that return to the shelf or open the in-game menu."},
         {"EverDrive menu","Opens the EverDrive's own file browser."},
         {"Help","The controls, and what each setting does."},
-        {"About","Version and credits."}};
+        {"About","Version and credits."},
+        {"Year","A or Right adds one, Left takes one away."},
+        {"Month","A or Right adds one, Left takes one away."},
+        {"Day","A or Right adds one, Left takes one away."},
+        {"Hour","A or Right adds one, Left takes one away."},
+        {"Minute","A or Right adds one, Left takes one away."},
+        {"Second","A or Right adds one, Left takes one away."},
+        {"In-game RTC","Lets games use the cartridge's clock while they play."},
+        {"Back up saves","Keeps a copy of a game's save each time you start it."},
+        {"GBA boot intro","Shows the GBA's start-up logo before a game."},
+        {"Patch engine","How games are patched for the in-game features. Fast is usual."},
+        {"Mode B","What the cartridge provides in Mode B: Rumble, RAM or Link."},
+        {"LED settings","The cartridge's light: on or off, and its colours."},
+        {"LED","Turns the cartridge's light on or off."},
+        {"Breathing","The colour of the light's slow pulse."},
+        {"SD activity","The colour shown while the SD card is in use."},
+        {"Return button","Hold this button in a game to return to the shelf."},
+        {"Menu button 1","Press with Menu button 2 to open the in-game menu."},
+        {"Menu button 2","Press with Menu button 1 to open the in-game menu."}};
     unsigned i;
     for(i=0;i<sizeof(text)/sizeof(*text);i++)if(!strcmp(label,text[i][0]))return text[i][1];
     return 0;
@@ -73,39 +91,130 @@ static unsigned Slot_HelpMoved(const char *label)
     const char *text=Slot_SettingText(label);
     return text && Slot_HelpScroll(text)!=slot_help_offset;
 }
-/* Draw one page of setting descriptions (none if page is out of range) and
-   return how many pages there are. */
-static unsigned Slot_HelpSettings(const char *const *labels,unsigned total,unsigned page,unsigned draw)
+static void Slot_PresentHelp(const char *label)
 {
-    unsigned i,pages=0,line=0,font=slot_chunky_font,count;
+    Slot_HelpRow(label);slot_redraw_top=0;slot_redraw_bottom=160;Slot_Present();
+}
+static void Slot_TickHelp(const char *label)
+{
+    if(!Slot_HelpMoved(label))return;
+    Slot_HelpRow(label);slot_redraw_top=SLOT_HELP_Y;slot_redraw_bottom=SLOT_HELP_Y+12;
+    Slot_Present();slot_redraw_top=0;slot_redraw_bottom=160;
+}
+
+typedef struct {const char *head,*text;} SlotHelpItem;
+/* Lay out one section as headings with their text. Draws the section's page
+   `page` (none if out of range), numbered `number` of `pages` in the whole of
+   Help, and returns how many pages the section has. */
+static unsigned Slot_HelpSection(const char *section,const SlotHelpItem *items,unsigned count,
+                                 unsigned page,unsigned number,unsigned pages)
+{
+    unsigned i,used=0,line=0,font=slot_chunky_font,draw=pages!=0,row;
     slot_chunky_font=0;
     if(draw){Slot_Background();Slot_Rect(2,8,236,134,Slot_PanelGround());}
-    for(i=0;i<total;i++){
-        const char *text=Slot_SettingText(labels[i]),*p;unsigned n=0;
-        if(!text || !strcmp(labels[i],"Help") || !strcmp(labels[i],"About"))continue;
-        char lines[4][37];
-        for(p=text;*p && n<4;n++){
+    for(i=0;i<count;i++){
+        const char *p=items[i].text;unsigned n=0;char lines[4][37];
+        while(*p && n<4){
             unsigned length=strlen(p),cut=length;
             if(length>36){cut=36;while(cut && p[cut]!=' ')cut--;if(!cut)cut=36;}
-            snprintf(lines[n],sizeof(lines[n]),"%.*s",(int)cut,p);
+            snprintf(lines[n++],sizeof(lines[0]),"%.*s",(int)cut,p);
             p+=cut;while(*p==' ')p++;
         }
-        if(line && line+1+n>9){pages++;line=0;}
-        if(draw && pages==page){
+        if(line && line+1+n>9){used++;line=0;}
+        if(draw && used==page){
             int y=25+(int)line*11;
             Slot_Rect(4,y,232,12,Slot_SelectionGround());
-            Slot_Text(labels[i],7,y,Slot_SelectionInk());
-            for(count=0;count<n;count++)Slot_Text(lines[count],12,y+11*((int)count+1),Slot_PanelInk());
+            Slot_Text(items[i].head,7,y,Slot_SelectionInk());
+            for(row=0;row<n;row++)Slot_Text(lines[row],12,y+11*((int)row+1),Slot_PanelInk());
         }
         line+=1+n;
     }
-    pages+=line!=0;
+    used+=line!=0;
     if(draw){
-        char heading[32];snprintf(heading,sizeof(heading),"Help - Settings %u/%u",page+1,pages);
+        char heading[36];snprintf(heading,sizeof(heading),"Help - %s %u/%u",section,number,pages);
         Slot_Centred(heading,11,Slot_PanelInk());
         Slot_Centred("Left/Right: pages   B: back",128,Slot_PanelInk());
         Slot_Clock();
     }
     slot_chunky_font=font;
+    return used;
+}
+/* The two sections about buttons. hold is 0 when holding to return is off. */
+static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,unsigned hold,unsigned chord)
+{
+    static const SlotHelpItem menu[]={
+        {"Left / Right","Choose a game. Hold to scroll."},
+        {"L / R","Jump to the previous or next letter."},
+        {"Up / Down","Change folder shelf."},
+        {"Select + L / R","Change system."},
+        {"Select","Tap: add or remove a favourite. Hold 2 seconds: go to Favourites."},
+        {"A","Play the game."},
+        {"B","Game options and versions."},
+        {"Start","Open Settings."},
+        {"In menus","Up/Down chooses. A or Left/Right changes. B goes back."}};
+    char hold_head[24],menu_head[24];unsigned first=chord&-chord,menu_pages;
+    SlotHelpItem game[3];
+    if(hold)snprintf(hold_head,sizeof(hold_head),"Hold %s 3 seconds",Slot_KeyName(hold));
+    else snprintf(hold_head,sizeof(hold_head),"Hold to return");
+    snprintf(menu_head,sizeof(menu_head),"%s + %s",Slot_KeyName(chord^first),Slot_KeyName(first));
+    game[0].head=hold_head;game[0].text=hold?"In a game: return to the shelf.":"Off.";
+    game[1].head=menu_head;game[1].text="In a game: open the in-game menu.";
+    game[2].head="Where these work";game[2].text="GBA games with in-game features, and GB/GBC games, where B resumes.";
+    menu_pages=Slot_HelpSection("Menu",menu,sizeof(menu)/sizeof(*menu),0,0,0);
+    if(pages && page<menu_pages)Slot_HelpSection("Menu",menu,sizeof(menu)/sizeof(*menu),page,number,pages);
+    return menu_pages+Slot_HelpSection("In-game",game,3,pages && page>=menu_pages?page-menu_pages:0,
+                                       number,page>=menu_pages?pages:0);
+}
+static void Slot_Help(unsigned page,unsigned hold,unsigned chord)
+{
+    unsigned pages=Slot_HelpControls(0,0,0,hold,chord);
+    Slot_HelpControls(page%pages,page%pages+1,pages,hold,chord);
+}
+/* Every setting, each menu's own settings following it. */
+static unsigned Slot_HelpSettingItems(const char *const *labels,unsigned total,SlotHelpItem *items,unsigned capacity)
+{
+    static const char *const cartridge[]={"In-game RTC","Back up saves","GBA boot intro","Patch engine",
+        "Mode B","LED settings","LED","Breathing","SD activity",0};
+    static const char *const hotkeys[]={
+#ifdef SLOT_EVERDRIVE_PRO
+        "Hold to return",
+#endif
+        "Return button","Menu button 1","Menu button 2",0};
+    unsigned i,count=0;
+    for(i=0;i<total;i++){
+        const char *text=Slot_SettingText(labels[i]),*const *child=0;
+        if(!text || !strcmp(labels[i],"Help") || !strcmp(labels[i],"About"))continue;
+        if(count<capacity){items[count].head=labels[i];items[count++].text=text;}
+        if(!strcmp(labels[i],"Cartridge settings"))child=cartridge;
+        if(!strcmp(labels[i],"In-game hotkeys"))child=hotkeys;
+        for(;child && *child && count<capacity;child++){
+            items[count].head=*child;items[count++].text=Slot_SettingText(*child);
+        }
+    }
+    return count;
+}
+/* The whole of Help: how many pages there are, drawing `page` if draw is set. */
+static unsigned Slot_HelpScreen(const char *const *labels,unsigned total,unsigned page,unsigned draw,
+                                unsigned hold,unsigned chord)
+{
+    SlotHelpItem items[48];
+    unsigned count=Slot_HelpSettingItems(labels,total,items,48);
+    unsigned controls=Slot_HelpControls(0,0,0,hold,chord);
+    unsigned pages=controls+Slot_HelpSection("Settings",items,count,0,0,0);
+    if(draw){
+        if(page<controls)Slot_HelpControls(page,page+1,pages,hold,chord);
+        else Slot_HelpSection("Settings",items,count,page-controls,page+1,pages);
+    }
     return pages;
+}
+static void Slot_RunHelp(const char *const *labels,unsigned total,unsigned hold,unsigned chord)
+{
+    unsigned armed=0,page=0,dirty=1,pages=Slot_HelpScreen(labels,total,0,0,hold,chord);
+    while(1){
+        unsigned down;
+        if(dirty){Slot_HelpScreen(labels,total,page,1,hold,chord);Slot_Present();dirty=0;}
+        VBlankIntrWait();UIAudio_Update();scanKeys();down=keysDown();
+        if(Slot_DialogCanClose(&armed,keysHeld(),down))return;
+        if(armed && (down&(KEY_LEFT|KEY_RIGHT))){page=(page+(down&KEY_LEFT?pages-1:1))%pages;dirty=1;}
+    }
 }
