@@ -16,6 +16,10 @@ static unsigned slot_chunky_font=1;
 static unsigned slot_chunky_font;
 #endif
 static unsigned slot_show_titles;
+static char slot_label[72]; /* "system - folder" at the top of the shelf */
+/* Chunky glyphs are 8 px: strings too long for the screen stay thin. */
+static unsigned slot_scrolling_text; /* set while drawing a marquee: it may run off screen */
+static unsigned Slot_Chunky(const char *text){return slot_chunky_font && (slot_scrolling_text || strlen(text)<=29);}
 #ifdef __arm__
 #include <gba_base.h>
 #include <gba_dma.h>
@@ -44,9 +48,7 @@ static uint16_t *slot_frame;
 static unsigned slot_theme; /* 0 wood, 1 dark, 2 light, 3 custom */
 #include "slot_custom_theme.h"
 static unsigned slot_platform;
-#ifdef SLOT_EVERDRIVE_PRO
 enum { SLOT_FAVOURITES=3, SLOT_SHELF_COUNT=4 };
-#endif
 static unsigned slot_skeuo=1;
 static unsigned slot_clock_visible=1;
 static char slot_time[6]="--:--";
@@ -108,30 +110,32 @@ static void SLOT_FAST Slot_Text(const char *text,int x,int y,uint16_t colour)
 {
     int row,col;
     unsigned char c;
+    unsigned chunky;
 #ifdef SLOT_CHECK_TEXT
-    SLOT_CHECK_TEXT(text,x,y,slot_chunky_font?8:6);
+    SLOT_CHECK_TEXT(text,x,y,Slot_Chunky(text)?8:6);
 #endif
+    chunky=Slot_Chunky(text);
     while((c=(unsigned char)*text++)) {
         if(c<32 || c>126) c='?';
         for(row=0;row<12;row++) for(col=0;col<8;col++){
-            unsigned bits=slot_chunky_font?(row>=2 && row<10?slot_unscii[c-32][row-2]:0):slot_font[c][row];
+            unsigned bits=chunky?(row>=2 && row<10?slot_unscii[c-32][row-2]:0):slot_font[c][row];
             if((bits&(128>>col)) && (unsigned)(x+col)<240 && (unsigned)(y+row)<160) slot_frame[(y+row)*240+x+col]=colour;
         }
-        x+=slot_chunky_font?8:6;
+        x+=chunky?8:6;
         if(x>=240) break;
     }
 }
 static unsigned Slot_TextWidth(const char *text)
 {
-    return strlen(text)*(slot_chunky_font?8:6);
+    return strlen(text)*(Slot_Chunky(text)?8:6);
 }
 /* Unscii cells include blank edge columns. Align visible ink rather than
    those columns when centring headings or placing a value at the right. */
 static void Slot_TextEdges(const char *text,int *left,int *right)
 {
     unsigned length=strlen(text),i,row,col,mask,c;
-    *left=0;*right=length*(slot_chunky_font?8:6);
-    if(!slot_chunky_font || !length)return;
+    *left=0;*right=length*(Slot_Chunky(text)?8:6);
+    if(!Slot_Chunky(text) || !length)return;
     for(i=0;i<length;i++){
         c=(unsigned char)text[i];if(c<32 || c>126)c='?';mask=0;
         for(row=0;row<8;row++)mask|=slot_unscii[c-32][row];
@@ -297,6 +301,7 @@ static void Slot_BlankShelf(void)
 static void Slot_Chrome(unsigned count,unsigned index,const char *title,unsigned scroll,const char *notice)
 {
     (void)count; (void)index; (void)title; (void)scroll;
+    if(slot_label[0])Slot_Centred(slot_label,3,Slot_Ink());
     if(notice && *notice) {
         Slot_Rect(0,126,240,14,SLOT_RGB(40,29,28));
         Slot_Centred(notice,127,SLOT_RGB(255,211,143));
@@ -310,7 +315,7 @@ static void Slot_Empty(const char *directory,const char *error)
     Slot_Centred(error&&*error?error:"Your shelf is empty",55,Slot_Ink());
     Slot_Centred("Put unzipped ROMs in",73,Slot_Ink());
     Slot_Centred(directory,85,Slot_Ink());
-    Slot_Chrome(0,0,"L/R: change system",0,0);
+    Slot_Chrome(0,0,"Select + L/R: change system",0,0);
 }
 static int Slot_CarouselScale(int relative)
 {int dist=relative<0?-relative:relative;return 25600-(dist>256?256:dist)*22;}
@@ -353,6 +358,8 @@ static void Slot_Cart(const uint16_t *pixels,unsigned platform,int centre,int sc
 static void Slot_SettingsPage(const char *title,const char *const *labels,const char *const *values,unsigned total,unsigned selected)
 {
     unsigned top=selected>4?selected-4:0,i; char row[48];
+    unsigned font=slot_chunky_font;
+    for(i=0;i<total;i++)if(strlen(labels[i])+strlen(values[i])>21)slot_chunky_font=0;
     Slot_Background();
     Slot_Rect(18,17,204,124,Slot_PanelGround());
     Slot_Centred(title,24,Slot_PanelInk());
@@ -365,18 +372,28 @@ static void Slot_SettingsPage(const char *title,const char *const *labels,const 
         snprintf(row,sizeof(row),"%s",values[n]);
         Slot_TextRight(row,slot_chunky_font?208:207,text_y,ink);
     }
+    slot_chunky_font=font;
     Slot_Clock();
 }
-static void Slot_GameOptionsPanel(unsigned selected,const char *features,const char *save)
+/* The Version row, when there is one, is first and takes a second line for the name. */
+static void Slot_GameOptionsPanel(unsigned selected,const char *const *labels,const char *const *values,
+                                  unsigned count,const char *version)
 {
-    const char *labels[]={"In-game features","Save type"};const char *values[]={features,save};
-    unsigned i;Slot_Rect(10,42,220,76,Slot_PanelGround());
-    Slot_Centred("Game options",49,Slot_PanelInk());
-    for(i=0;i<2;i++){
-        int y=72+i*19;uint16_t ink=Slot_PanelInk();
-        if(i==selected){Slot_Rect(17,y-2,206,14,Slot_SelectionGround());ink=Slot_SelectionInk();}
+    unsigned i;int height=30+(int)count*17+(version?15:0),top=(150-height)/2,y=top+24;
+    Slot_Rect(10,top,220,height,Slot_PanelGround());
+    Slot_Centred("Game options",top+7,Slot_PanelInk());
+    for(i=0;i<count;i++){
+        unsigned two=!i && version;uint16_t ink=Slot_PanelInk();
+        if(i==selected){Slot_Rect(17,y-2,206,two?29:14,Slot_SelectionGround());ink=Slot_SelectionInk();}
         Slot_Text(labels[i],slot_chunky_font?25:22,y-1,ink);
         Slot_TextRight(values[i],slot_chunky_font?214:218,y-1,ink);
+        if(two){
+            char line[40];
+            snprintf(line,sizeof(line),"< %.30s >",version);
+            Slot_Centred(line,y+13,ink);
+            y+=15;
+        }
+        y+=17;
     }
 }
 static void Slot_Settings(const char *const *labels,const char *const *values,unsigned total,unsigned selected)
@@ -402,10 +419,10 @@ static const char *Slot_KeyName(unsigned key)
 static void Slot_Help(unsigned page,unsigned hold,unsigned chord)
 {
     static const char *const menu[]={
-        "Left/Right: choose game",
-        "L/R or Up/Down: shelf",
+        "Left/Right: game  L/R: letter",
+        "Select+L/R: system  Up/Down: folder",
         "A: play   Start: settings",
-        "B: GBA game options / back",
+        "Select: favourite  B: game options",
         "Settings: Up/Down to select",
         "A/Left/Right: change option"};
     char hold_line[36],menu_line[36];

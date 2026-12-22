@@ -38,7 +38,7 @@ __declspec(dllexport) unsigned run_tests(void)
     CHECK(ink_bounds(Slot_SelectionInk(),43,60,&left,&top,&right,&bottom));
     CHECK(left-25>=7 && 214-right>=7 && abs((left-25)-(214-right))<=1);
     CHECK(abs((top-45)-(56-bottom))<=1);
-    Slot_BlankShelf();Slot_GameOptionsPanel(0,"Default","Flash 128K");
+    Slot_BlankShelf();{const char *labels[]={"In-game features","Save type"},*values[]={"Default","Flash 128K"};Slot_GameOptionsPanel(0,labels,values,2,0);}
     CHECK(ink_bounds(Slot_PanelInk(),46,63,&left,&top,&right,&bottom));
     CHECK(abs(left-(239-right))<=1);
     CHECK(ink_bounds(Slot_SelectionInk(),68,85,&left,&top,&right,&bottom));

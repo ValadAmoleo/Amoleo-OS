@@ -37,21 +37,21 @@ static void custom_theme_tests(void)
 #ifdef SLOT_EVERDRIVE_PRO
         {unsigned kinds[5]={platform,platform,platform,platform,platform};Slot_DrawShelfCarts(sources,kinds,0,0);}
 #else
-        Slot_DrawShelfCarts(sources,0,0);
+        Slot_DrawShelfCarts(sources,0,0,0);
 #endif
         Slot_Chrome(3,1,0,0,0);
         slot_partial_motion=1;
 #ifdef SLOT_EVERDRIVE_PRO
         {unsigned kinds[5]={platform,platform,platform,platform,platform};Slot_DrawShelfCarts(sources,kinds,64,0);}
 #else
-        Slot_DrawShelfCarts(sources,64,0);
+        Slot_DrawShelfCarts(sources,0,64,0);
 #endif
         Slot_Chrome(3,1,0,0,0);memcpy(reference,slot_frame,240*160*2);
         slot_partial_motion=0;
 #ifdef SLOT_EVERDRIVE_PRO
         {unsigned kinds[5]={platform,platform,platform,platform,platform};Slot_DrawShelfCarts(sources,kinds,64,0);}
 #else
-        Slot_DrawShelfCarts(sources,64,0);
+        Slot_DrawShelfCarts(sources,0,64,0);
 #endif
         Slot_Chrome(3,1,0,0,0);CHECK(!memcmp(reference,slot_frame,240*160*2));
     }

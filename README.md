@@ -1,5 +1,14 @@
 # slot. advance
 
+> **This is a fork** of [FrankieT19/slot-advance](https://github.com/FrankieT19/slot-advance), based on v1.4, for the original Omega Definitive Edition and the EverDrive GBA Pro. The download links below are the upstream releases and do **not** include these changes: [build from source](docs/BUILD.md).
+>
+> - A shelf for each folder of games inside `Games/<system>`, changed with Up/Down.
+> - A game in its own folder can hold other versions (`<Game>/<Version>/<rom>`), chosen in the B menu. A on the shelf plays the original.
+> - L/R jumps to the next letter, Select + L/R changes system and a Select tap adds or removes a favourite.
+> - Favourites on the Omega DE, as on the GBA Pro.
+> - "Put in NOR (Mode B)" in the B menu (Omega DE).
+> - Scrolling titles, and the title and version on the loading screen.
+
 slot. advance is a port of [slot.](https://github.com/slot-cfw/slot) for the Game Boy Advance, using [DS Style](https://github.com/FrankieT19/omega-de-ds-style-kernel) as its underlying framework.
 
 Cartridge carousels for GBA, GB and GBC, with label artwork, cartridge colours, and Wood, Dark, Light and custom themes. Supports EZ-FLASH Omega, the original Omega Definitive Edition, and EverDrive GBA Pro.

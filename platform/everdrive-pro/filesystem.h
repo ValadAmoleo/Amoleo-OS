@@ -18,10 +18,12 @@ typedef struct {
     unsigned line_start,line_size;
     char line_buffer[256];
 } FIL;
-typedef struct { unsigned count,index; } DIR;
+typedef struct { unsigned count,index; char name[256]; } DIR;
 typedef struct { char fname[256]; unsigned fsize,fattrib; } FILINFO;
 static FIL *slot_ed_open_file;
 static char slot_ed_directory[256]="/";
+/* The MCU holds one directory listing; this is whose it is. */
+static const DIR *slot_ed_loaded_dir;
 
 static unsigned SlotEd_Path(const char *name,char *path,unsigned capacity)
 {
@@ -157,11 +159,19 @@ static FRESULT f_chdir(const char *path)
     strcpy(slot_ed_directory,path);
     return FR_OK;
 }
+static FRESULT SlotEd_LoadDir(DIR *dir)
+{
+    unsigned result=ed_fs_dir_load((u8*)(dir->name[0]?dir->name:"/"),0);
+    slot_ed_loaded_dir=result?0:dir;
+    return result;
+}
 static FRESULT f_opendir(DIR *dir,const char *path)
 {
     char name[300];
     if(!SlotEd_Path(path,name,sizeof(name)))return FR_INVALID_NAME;
-    unsigned result=ed_fs_dir_load((u8*)(name[0]?name:"/"),0);
+    if(strlen(name)>=sizeof(dir->name))return FR_INVALID_NAME;
+    strcpy(dir->name,name);
+    unsigned result=SlotEd_LoadDir(dir);
     if(result)return result;
     u16 count;
     ed_fs_dir_get_size(&count);
@@ -171,11 +181,15 @@ static FRESULT f_opendir(DIR *dir,const char *path)
 static FRESULT f_readdir(DIR *dir,FILINFO *out)
 {
     if(dir->index>=dir->count){out->fname[0]=0;return FR_OK;}
+    if(slot_ed_loaded_dir!=dir){
+        unsigned reload=SlotEd_LoadDir(dir);
+        if(reload)return reload;
+    }
     FileInfo info={.file_name=(u8*)out->fname};
     ed_fs_dir_get_recs(dir->index++,1,sizeof(out->fname)-1);
     unsigned result=ed_fs_rx_next_rec(&info);
     if(!result){out->fsize=info.size;out->fattrib=info.is_dir?AM_DIR:0;}
     return result;
 }
-static FRESULT f_closedir(DIR *dir){(void)dir;return FR_OK;}
+static FRESULT f_closedir(DIR *dir){if(slot_ed_loaded_dir==dir)slot_ed_loaded_dir=0;return FR_OK;}
 #endif

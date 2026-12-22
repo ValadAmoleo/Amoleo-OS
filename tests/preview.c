@@ -126,7 +126,7 @@ static void shelf(int index,int progress,int drop)
     const uint16_t *sources[5];
     int i;
     for(i=0;i<5;i++)sources[i]=(slot_skeuo?demo_real:demo_flat)[slot_platform][Slot_IndexForCount(index+i-2,3,1)];
-    Slot_DrawShelfCarts(sources,progress,drop);
+    Slot_DrawShelfCarts(sources,0,progress,drop);
     if(!slot_partial_motion || drop)Slot_Chrome(3,index,drop?0:demo_titles[slot_platform][Slot_IndexForCount(index,3,1)],0,0);
 }
 static void profile_start(void) {

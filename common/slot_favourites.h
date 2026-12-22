@@ -6,7 +6,9 @@
 #define SLOT_FAVOURITE_FILE SLOT_DIR "/FAVOURITES.TXT"
 #define SLOT_FAVOURITE_TEMP SLOT_DIR "/FAVOURITES.TMP"
 #define SLOT_FAVOURITE_BACKUP SLOT_DIR "/FAVOURITES.BAK"
+#ifndef SLOT_FAVOURITE_BASE
 #define SLOT_FAVOURITE_BASE 0x08600000
+#endif
 #define SLOT_FAVOURITE_CAPACITY (MAX_files*SLOT_FAVOURITES)
 typedef struct {
     unsigned size;
@@ -148,6 +150,8 @@ static unsigned Slot_WriteFavouriteLine(FIL *file,const char *line)
     return f_write(file,line,length,&written)==FR_OK && written==length;
 }
 
+/* The file a cart stands for, in the form stored in the list. */
+static unsigned Slot_FavouritePath(unsigned index,char *path);
 /* Return the message to show after the card transaction has completed. */
 static const char *Slot_ToggleFavourite(unsigned index,unsigned *removed)
 {
@@ -156,9 +160,8 @@ static const char *Slot_ToggleFavourite(unsigned index,unsigned *removed)
     FRESULT result;
     *removed=0;
     if(slot_platform==SLOT_FAVOURITES)strcpy(path,Slot_FavouriteAt(index)->path);
-    else if(snprintf(path,sizeof(path),"%s/%s",slot_library[slot_platform],
-                     Slot_GameFilename(index))>=(int)sizeof(path))
-        return "Path too long for favourites";
+    else if(!Slot_FavouritePath(index,path))
+        return "Could not save favourites";
     Slot_CancelArt();
     f_mkdir("/SYSTEM");
     f_mkdir(SLOT_DIR);

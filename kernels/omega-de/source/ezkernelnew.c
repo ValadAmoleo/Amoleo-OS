@@ -13792,6 +13792,47 @@ static u32 Get_path_depth(const TCHAR *path)
 #include "system_browser.h"
 
 #define SLOT_OMEGA_DE 1
+/* Puts one game in NOR for Mode B "Link" and loads its save, so the next
+   start with the switch on A copies the save back to the card.
+   0 ready, 1 an earlier save is still waiting to be written back,
+   2 the game was not written, 3 the game is in NOR but its save is not loaded. */
+static unsigned Slot_PrepareNor(const char *folder,char *name)
+{
+    u32 size,count,res;
+    u16 keep_backup;
+    BYTE savemode;
+
+    /* Loading another save now would lose the one still on the cartridge. */
+    if(Read_sav_info(0)==0x11) return 1;
+    if(f_chdir(folder)!=FR_OK || f_open(&gfile,name,FA_READ)!=FR_OK) return 2;
+    size=f_size(&gfile);
+    f_close(&gfile);
+    savemode=Get_saveMODE(Check_mde_file(name),size);
+    f_chdir(folder);
+
+    Read_NOR_info(); gl_norOffset=0;
+    count=GetFileListFromNor(); gl_norOffset=0; REG_IME=1;
+    if(!(count && !strcmp(pNorFS[0].filename,name) && pNorFS[0].savemode==savemode)) {
+        /* Start the NOR list again: Mode B starts whatever is first. */
+        memset(pNorFS,0,sizeof(FM_NOR_FS)*MAX_NOR);
+        game_total_NOR=0;
+        res=Loadfile2NOR(name,0,0,savemode);
+        if(res!=0) return 2;
+        /* The writer also returns 0 if it never opened the file: check NOR. */
+        count=GetFileListFromNor(); gl_norOffset=0; REG_IME=1;
+        if(!count || strcmp(pNorFS[0].filename,name)) return 2;
+    }
+    game_total_NOR=count;
+    Set_saveMODE(savemode);
+
+    res=f_mkdir(SAVER_FOLDER);
+    if(res!=FR_OK && res!=FR_EXIST) return 3;
+    /* Always keep the save being replaced, whatever the backup setting says. */
+    keep_backup=gl_toggle_backup; gl_toggle_backup=1;
+    res=Process_savefile(0,name,pNorFS[0].filesize,savemode);
+    gl_toggle_backup=keep_backup;
+    return res?3:0;
+}
 #include "slot_frontend.h"
 
 int main(void) {

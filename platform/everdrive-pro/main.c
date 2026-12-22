@@ -142,12 +142,8 @@ static unsigned SD_list_MENU(unsigned index,unsigned select,unsigned recent)
 {
     SlotEdMailbox mailbox={0};
     (void)select;(void)recent;
-    int length=slot_platform==SLOT_FAVOURITES?
-        snprintf(mailbox.path,sizeof(mailbox.path),"%s",Slot_FavouriteAt(index)->path):
-        snprintf(mailbox.path,sizeof(mailbox.path),"%s/%s",currentpath,Slot_GameFilename(index));
-    if(length<0 || (unsigned)length>=sizeof(mailbox.path)){
-        Slot_Message("Game path is too long","B: return");wait_btn();return 0;
-    }
+    /* Slot_Target has already checked that it fits. */
+    snprintf(mailbox.path,sizeof(mailbox.path),"%s",slot_boot_path);
     mailbox.action=SLOT_ED_LAUNCH;mailbox.platform=Slot_GamePlatform(index);
     SlotGameOptions game={0};
     if(!mailbox.platform && !Slot_GameLoad(mailbox.path,&game)){
@@ -181,6 +177,7 @@ int main(void)
         const char *current=actual[0]=='/'?actual+1:actual;
         const char *name=strrchr(mailbox.path,'/');
         if(!result && !strcasecmp(expected,current) && name && strlen(name+1)<sizeof(slot_return_filename)){
+            strcpy(slot_return_path,mailbox.path);
             strcpy(slot_return_filename,name+1);slot_return_platform=mailbox.platform;slot_return_pending=1;
         }
     }

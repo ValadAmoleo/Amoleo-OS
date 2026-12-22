@@ -74,6 +74,7 @@ static unsigned io_write_calls,loop_active,loop_calls;
 static jmp_buf loop_exit;
 static void mock_carousel_key(void);
 static unsigned mock_keys[128],mock_event,mock_key,mock_boots,mock_boot_index,mock_waits;
+static char mock_launched[600];
 static void map_path(const char *name,char *out)
 {
     if(name[0]=='/')snprintf(out,1400,"%s%s",card_root,name);
@@ -147,8 +148,13 @@ static unsigned centre_hash(void)
     for(y=0;y<143;y++)for(x=80;x<160;x++)h=(h^pixels[y*240+x])*16777619u;
     return h;
 }
+/* Mode B: the NOR write is hardware; record what was asked for. */
+static unsigned nor_calls,nor_result,nor_halting,nor_frames;static char nor_asked[1400];static jmp_buf nor_off;
+static unsigned Slot_PrepareNor(const char *folder,char *name)
+{nor_calls++;snprintf(nor_asked,sizeof(nor_asked),"%s/%s",folder,name);nor_halting=!nor_result;nor_frames=0;return nor_result;}
 static void VBlankIntrWait(void) {
     slot_vblanks++;
+    if(nor_halting && ++nor_frames>3){nor_halting=0;longjmp(nor_off,1);}
     if(capture_motion && capture_count<128){
         capture_reads[capture_count]=io_read_calls;
         capture_writes[capture_count]=io_write_calls;
@@ -159,6 +165,7 @@ static void SetPSRampage(unsigned page) { (void)page; }
 static void SetMode(unsigned mode) { (void)mode; }
 static void setRepeat(unsigned a,unsigned b) { (void)a;(void)b; }
 static void UIAudio_Update(void) {}
+static void UIAudio_StopForSharedBufferUse(void) {}
 static void UIAudio_PlaySfx(unsigned id) { if(id==UI_SFX_EJECT)eject_sounds++; }
 static void UIAudio_PlayBack(void) {}
 static void scanKeys(void) {
@@ -170,8 +177,10 @@ static unsigned keysDown(void) { return mock_key; }
 static unsigned keysDownRepeat(void) { return 0; } /* Assert first-press handling works. */
 static void wait_btn(void) { mock_waits++; }
 static unsigned mock_indicator_active,mock_indicator_frame,mock_indicator_writes;
+static uint16_t loading_frame[240*160]; /* what the spinner sits on */
 static void Launcher_BeginLaunchScreen(void)
 {
+    memcpy(loading_frame,pReadCache,sizeof(loading_frame));
     mock_indicator_active=1;
     mock_indicator_frame=capture_count;
     mock_indicator_writes=io_write_calls;
@@ -180,6 +189,7 @@ static void Launcher_EndLaunchIndicator(void) { mock_indicator_active=0; }
 static unsigned SD_list_MENU(unsigned index,unsigned select,unsigned recent)
 {
     if(select || recent!=0xbb || !mock_indicator_active)abort();mock_boots++;mock_boot_index=index;
+    snprintf(mock_launched,sizeof(mock_launched),"%s/%s",currentpath,pFilename_buffer[index].filename);
     /* Launch destroys shared scratch exactly as the actual backend does. */
     memset(pReadCache,0xdd,sizeof(pReadCache));return 0;
 }
@@ -344,16 +354,16 @@ static void image_tests(void)
 {
     uint16_t *dst=(uint16_t*)SLOT_CACHE_BASE;unsigned char bad[54];char path[200];unsigned i;
     slot_platform=0;io_read_calls=0;
-    CHECK(Slot_LoadBMP("/SYSTEM/SLOT/CARTS/GBA/ORBIT RUNNER.bmp",dst));
+    CHECK(Slot_LoadBMP("/SYSTEM/SLOT/CARTS/GBA/ORBIT RUNNER.bmp",dst,slot_platform));
     CHECK(dst[0]==SLOT_KEY);CHECK(dst[35*120+60]!=SLOT_KEY);
     for(i=0;i<SLOT_CACHE_PIXELS;i++)dst[i]=0x5555;
     io_fail_read=2;io_read_calls=0;
-    CHECK(!Slot_LoadBMP("/SYSTEM/SLOT/CARTS/GBA/ORBIT RUNNER.bmp",dst));io_fail_read=0;
+    CHECK(!Slot_LoadBMP("/SYSTEM/SLOT/CARTS/GBA/ORBIT RUNNER.bmp",dst,slot_platform));io_fail_read=0;
     CHECK(dst[0]==0x5555 && dst[SLOT_CACHE_PIXELS-1]==0x5555);
     memset(bad,0,sizeof(bad));bad[0]='B';bad[1]='M';put_file("/SYSTEM/SLOT/bad.bmp",bad,54);
-    CHECK(!Slot_LoadBMP("/SYSTEM/SLOT/bad.bmp",dst));CHECK(dst[0]==0x5555);
-    CHECK(!Slot_LoadBMP("/SYSTEM/SLOT/missing.bmp",dst));
-    slot_platform=1;CHECK(!Slot_LoadBMP("/SYSTEM/SLOT/CARTS/GBA/ORBIT RUNNER.bmp",dst));
+    CHECK(!Slot_LoadBMP("/SYSTEM/SLOT/bad.bmp",dst,slot_platform));CHECK(dst[0]==0x5555);
+    CHECK(!Slot_LoadBMP("/SYSTEM/SLOT/missing.bmp",dst,slot_platform));
+    slot_platform=1;CHECK(!Slot_LoadBMP("/SYSTEM/SLOT/CARTS/GBA/ORBIT RUNNER.bmp",dst,slot_platform));
 }
 static void scan_tests(void)
 {
@@ -491,11 +501,11 @@ static void draw_cache_tests(void)
     }
     memcpy((void*)SLOT_CACHE_BASE,Slot_Fallback(1),104*112*2);
     left[1]=(const uint16_t*)SLOT_CACHE_BASE;
-    Slot_DrawShelfCarts(right,128,0);
+    Slot_DrawShelfCarts(right,0,128,0);
     memcpy(saved,slot_fast_source,sizeof(saved));
-    Slot_DrawShelfCarts(left,128,0);
+    Slot_DrawShelfCarts(left,0,128,0);
     for(i=0;i<4;i++)CHECK(slot_fast_source[i]==(saved[i]==right[4]?left[1]:saved[i]));
-    Slot_DrawShelfCarts(right,128,0);
+    Slot_DrawShelfCarts(right,0,128,0);
     for(i=0;i<4;i++)CHECK(slot_fast_source[i]==saved[i]);
     Slot_ResetCache();
 }
@@ -509,7 +519,7 @@ static void streaming_tests(void)
         snprintf(name,sizeof(name),"%s.%s",names[platform],platform==0?"gba":platform==1?"gb":"gbc");
         Launcher_StoreFileRecord(0,name,1);
         snprintf(path,sizeof(path),"/SYSTEM/SLOT/%s/%s/%s.bmp",style?"CARTS":"CARTS_FLAT",slot_platform_names[platform],names[platform]);
-        CHECK(Slot_LoadBMP(path,reference));
+        CHECK(Slot_LoadBMP(path,reference,slot_platform));
         io_max_read=0;Slot_RequestArtAround(0);
         CHECK(slot_art_active && !Slot_GetCache(0));CHECK(io_max_read==54);
         Slot_DrawShelf(0,0,0,0);memcpy(frame,slot_frame,240*160*2);
@@ -592,6 +602,7 @@ static void eject_tests(void)
     for(platform=0;platform<3;platform++){
     slot_platform=platform;slot_index[platform]=0;slot_animations=1;slot_partial_motion=0;Slot_Scan();Slot_DrawShelf(0,0,0,0);rest=centre_hash();
     reads=io_read_calls;writes=io_write_calls;
+    slot_title[0]=0; /* the loading names would sit over the frame compared below */
     capture_count=0;capture_motion=1;Slot_Play();capture_motion=0;
     CHECK(capture_count==SLOT_INSERT_FRAMES+1); /* Mock launch returns, then scans once. */
     CHECK(capture_reads[SLOT_INSERT_FRAMES-1]==reads && capture_writes[SLOT_INSERT_FRAMES-1]==writes);
@@ -637,8 +648,8 @@ __declspec(dllexport) unsigned Slot_HostCheckCount(void){return checks;}
 __declspec(dllexport) int main(int argc,char **argv)
 {
     void *memory;if(argc!=2)return 2;snprintf(card_root,sizeof(card_root),"%s",argv[1]);
-    memory=VirtualAlloc((void*)SLOT_CUSTOM_BASE,0x09000000-SLOT_CUSTOM_BASE,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);
-    if(memory!=(void*)SLOT_CUSTOM_BASE){printf("Cannot map mock PSRAM\n");return 2;}
+    memory=VirtualAlloc((void*)SLOT_FAVOURITE_BASE,0x09000000-SLOT_FAVOURITE_BASE,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE);
+    if(memory!=(void*)SLOT_FAVOURITE_BASE){printf("Cannot map mock PSRAM\n");return 2;}
     slot_frame=(uint16_t*)pReadCache;f_mkdir("/SYSTEM");f_mkdir(SLOT_DIR);
     config_tests();cartridge_settings_tests();image_tests();scan_tests();username_tests();menu_tests();refinement_tests();draw_cache_tests();streaming_tests();eject_tests();carousel_loop_tests();
     omega_font_title_tests();custom_theme_tests();game_options_tests();

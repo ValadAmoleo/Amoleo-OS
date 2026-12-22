@@ -3,8 +3,11 @@
 static void Slot_ShowAbout(void);
 static void SlotEd_Help(void)
 {
-    static const char *const lines[]={"Left/Right: choose game","L/R or Up/Down: shelf",
-        "A: play   Start: settings","Select: toggle favourite","B: game options / back",
+    static const char *const lines[]={
+        "Left/Right: game  L/R: letter",
+        "Select+L/R: system  Up/Down: folder",
+        "A: play   Start: settings",
+        "Select: favourite  B: game options",
         0,0};
     char hold[40],menu[40];unsigned first=slot_menu_keys&-slot_menu_keys;
     snprintf(hold,sizeof(hold),"Hold %s 3s: return",Slot_KeyName(slot_return_key));

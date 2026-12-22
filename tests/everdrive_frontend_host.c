@@ -82,7 +82,8 @@ static unsigned io_shelf_opens;
 static jmp_buf loop_exit;
 static void mock_carousel_key(void);
 static unsigned mock_keys[128],mock_event,mock_key,mock_boots,mock_boot_index,mock_waits;
-static char mock_boot_path[MAX_path_len],mock_boot_name[100];
+static char mock_boot_path[MAX_path_len],mock_boot_name[100],mock_launched[MAX_path_len];
+static uint16_t loading_frame[240*160];
 static void map_path(const char *name,char *out)
 {
     if(name[0]=='/')snprintf(out,1400,"%s%s",card_root,name);
@@ -215,9 +216,9 @@ static unsigned SD_list_MENU(unsigned index,unsigned select,unsigned recent)
     if(select || recent!=0xbb || !mock_indicator_active)abort();mock_boots++;
     mock_boot_index=slot_platform==SLOT_FAVOURITES?0:index;
     strcpy(mock_boot_name,Slot_GameFilename(index));
-    if(slot_platform==SLOT_FAVOURITES){
-        strcpy(mock_boot_path,Slot_FavouriteAt(index)->path);*strrchr(mock_boot_path,'/')=0;
-    }else strcpy(mock_boot_path,currentpath);
+    strcpy(mock_launched,slot_boot_path);
+    strcpy(mock_boot_path,slot_boot_path);*strrchr(mock_boot_path,'/')=0;
+    memcpy(loading_frame,pReadCache,sizeof(loading_frame));
     memset(pReadCache,0xdd,sizeof(pReadCache));return 0;
 }
 static void mock_carousel_key(void)
@@ -412,7 +413,7 @@ static void refinement_tests(void)
     f_mkdir("/Games/GBC");put_file("/Games/GBC/Test.gbc","G",1);
     io_shelf_opens=0;
     CHECK(Slot_ChangeShelf(1));CHECK(slot_platform==2 && slot_count==1);
-    CHECK(io_shelf_opens==1);
+    CHECK(io_shelf_opens==2); /* once to find its folders, once to list the games */
     CHECK(Slot_ChangeShelf(-1));CHECK(slot_platform==0);
     slot_skeuo=0;slot_config_dirty=1;CHECK(Slot_SaveConfig());slot_skeuo=1;Slot_ReadConfig();CHECK(slot_skeuo==0);
     Slot_About();CHECK(slot_redraw_top==0 && slot_redraw_bottom==160);
@@ -649,6 +650,7 @@ static void eject_tests(void)
     for(platform=0;platform<3;platform++){
     slot_platform=platform;slot_index[platform]=0;slot_animations=1;slot_partial_motion=0;Slot_Scan();Slot_DrawShelf(0,0,0,0);rest=centre_hash();
     reads=io_read_calls;writes=io_write_calls;
+    slot_title[0]=0; /* the loading names would sit over the frame compared below */
     capture_count=0;capture_motion=1;Slot_Play();capture_motion=0;
     CHECK(capture_count==SLOT_INSERT_FRAMES+1); /* Mock launch returns, then scans once. */
     CHECK(capture_reads[SLOT_INSERT_FRAMES-1]==reads && capture_writes[SLOT_INSERT_FRAMES-1]==writes);

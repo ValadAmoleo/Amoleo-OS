@@ -20,7 +20,7 @@ static void Slot_PreviewScene(uint16_t *frame,const uint16_t *carts,unsigned sty
 #endif
         Slot_Settings(labels,values,6,0);
     }else{
-        Slot_DrawShelfCarts(sources,0,0);Slot_Chrome(3,1,"Pokemon Emerald",0,0);
+        Slot_DrawShelfCarts(sources,0,0,0);Slot_Chrome(3,1,"Pokemon Emerald",0,0);
         if(titles){Slot_BackgroundRange(128,141);Slot_Centred("Pokemon Emerald",128,Slot_Ink());}
     }
 }

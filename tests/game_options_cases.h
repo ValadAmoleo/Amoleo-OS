@@ -51,6 +51,7 @@ static void game_options_tests(void)
     CHECK(!memcmp(sentinel,"SAVE DATA",9));
     slot_platform=0;slot_count=1;slot_index[0]=0;slot_addon=0;
     strcpy(currentpath,"/Games/GBA");strcpy(pFilename_buffer[0].filename,"Options test.gba");
+    strcpy(slot_folder,"/Games/GBA");pFilename_buffer[0].filesize=1; /* the menu resolves the copy as a launch does */
     game.features=0;
 #ifdef SLOT_EVERDRIVE_PRO
     game.save_choice=5;game.save_stamp=SLOT_GAME_PENDING;
@@ -78,6 +79,7 @@ static void game_options_tests(void)
     for(i=0;i<3;i++){
         slot_platform=0;slot_count=1;slot_index[0]=0;slot_addon=1;slot_animations=0;
         strcpy(currentpath,"/Games/GBA");strcpy(pFilename_buffer[0].filename,"Options test.gba");
+    strcpy(slot_folder,"/Games/GBA");pFilename_buffer[0].filesize=1; /* the menu resolves the copy as a launch does */
         game.features=i;CHECK(Slot_GameSave(&game));Slot_Play();
         CHECK(gl_boot_mode_pref==(i==2?1:2) && slot_addon==1);
     }

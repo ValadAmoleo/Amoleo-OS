@@ -27,10 +27,12 @@ u8 ed_fs_file_test(u8 *name){return find((char*)name)<0?FR_NO_FILE:FR_OK;}
 u8 ed_fs_file_del(u8 *name){int i=find((char*)name);if(i<0)return FR_NO_FILE;files[i].exists=0;return 0;}
 u8 ed_fs_file_copy(u8 *from,u8 *to,u8 mode){int src=find((char*)from),i;assert(active==-1);if(!(mode&FA_WRITE))return 7;if(copy_fault)return FR_DISK_ERR;if(src<0)return FR_NO_FILE;if(find((char*)to)>=0)return FR_EXIST;for(i=0;i<8&&files[i].exists;i++);assert(i<8);files[i]=files[src];strcpy(files[i].name,(char*)to);if(copy_partial){files[i].size=1;return FR_DISK_ERR;}return 0;}
 u8 ed_fs_dir_make(u8 *path){(void)path;return 0;}
-u8 ed_fs_dir_load(u8 *path,u8 options){(void)path;(void)options;return 0;}
-void ed_fs_dir_get_size(u16 *size){*size=0;}
-void ed_fs_dir_get_recs(u16 start,u16 count,u16 limit){(void)start;(void)count;(void)limit;}
-u8 ed_fs_rx_next_rec(FileInfo *info){(void)info;return FR_NO_FILE;}
+static const char *const parent_list[]={"Backups","Demos",0},*const child_list[]={"Game.gba",0};
+static const char *const *listing;static unsigned record;static unsigned dir_loads;
+u8 ed_fs_dir_load(u8 *path,u8 options){(void)options;dir_loads++;listing=strchr((char*)path,'/')?child_list:parent_list;return 0;}
+void ed_fs_dir_get_size(u16 *size){u16 n=0;while(listing[n])n++;*size=n;}
+void ed_fs_dir_get_recs(u16 start,u16 count,u16 limit){(void)count;(void)limit;record=start;}
+u8 ed_fs_rx_next_rec(FileInfo *info){strcpy((char*)info->file_name,listing[record]);info->size=0;info->is_dir=AT_DIR;return 0;}
 
 __declspec(dllexport) int run_tests(void){
     FIL a,b,c;FILINFO info;UINT got;char data[64];
@@ -55,6 +57,14 @@ __declspec(dllexport) int run_tests(void){
     assert(f_chdir("/Games")==0);assert(f_open(&c,"Test",FA_CREATE_NEW|FA_WRITE)==0&&!strcmp(c.path,"Games/Test"));assert(f_close(&c)==0);
     assert(f_read(&c,data,1,&got)==FR_INVALID_NAME && got==0);
     assert(f_rename("/missing","/none")==FR_NO_FILE);
+    {
+        DIR parent,child;
+        assert(f_opendir(&parent,"/Games")==0);assert(f_readdir(&parent,&info)==0 && !strcmp(info.fname,"Backups"));
+        assert(f_opendir(&child,"/Games/Backups")==0);assert(f_readdir(&child,&info)==0 && !strcmp(info.fname,"Game.gba"));
+        assert(f_closedir(&child)==0);dir_loads=0;
+        assert(f_readdir(&parent,&info)==0 && !strcmp(info.fname,"Demos") && dir_loads==1);
+        assert(f_readdir(&parent,&info)==0 && !info.fname[0]);assert(f_closedir(&parent)==0);
+    }
     /* Settings commits must survive repeated replacement, with the previous
        file intact when a copy fails. The MCU requires explicit FA_WRITE. */
     memset(files,0,sizeof(files));
