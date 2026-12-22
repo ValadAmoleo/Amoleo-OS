@@ -11,6 +11,7 @@ enum { SLOT_CT_FOOTER, SLOT_CT_INK, SLOT_CT_PANEL, SLOT_CT_PANEL_INK,
 static const uint16_t *slot_custom_pixels;
 static uint16_t slot_custom_colours[8];
 static unsigned slot_custom_ready;
+static unsigned slot_time_theme;
 static unsigned Slot_Custom16(const unsigned char *p){return p[0]|((unsigned)p[1]<<8);}
 static uint32_t Slot_Custom32(const unsigned char *p)
 {return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
@@ -34,9 +35,25 @@ static void Slot_CustomInstall(const unsigned char *h,const uint16_t *pixels)
     slot_custom_pixels=pixels;slot_custom_ready=1;
 }
 static unsigned Slot_CustomActive(void){return slot_theme==3 && slot_custom_ready;}
+/* Time of day is Light by day and Dark by night, read from the cartridge's
+   clock; slot_theme always holds the one in use. */
 static const char *Slot_ThemeName(void)
-{return slot_theme==0?"Wood":slot_theme==1?"Dark":slot_theme==2?"Light":"Custom";}
-static unsigned Slot_ThemeCount(void){return slot_custom_ready?4:3;}
+{return slot_time_theme?"Time of day":slot_theme==0?"Wood":slot_theme==1?"Dark":slot_theme==2?"Light":"Custom";}
+static void Slot_ApplyTimeTheme(const char *time)
+{
+    unsigned hour;
+    if(!slot_time_theme)return;
+    hour=(time[0]-'0')*10u+(time[1]-'0');
+    slot_theme=time[0]>='0' && time[0]<='2' && hour>=7 && hour<19?2:1;
+}
+static unsigned Slot_ThemeCount(void){return slot_custom_ready?5:4;}
 static void Slot_CycleTheme(int direction)
-{unsigned count=Slot_ThemeCount();slot_theme=(slot_theme+count+direction)%count;}
+{
+    static const unsigned char order[]={1,2,4,0,3}; /* 4 is Time of day */
+    unsigned count=Slot_ThemeCount(),current=slot_time_theme?4:slot_theme,i;
+    for(i=0;i<count && order[i]!=current;i++);
+    current=order[(i%count+count+direction)%count];
+    slot_time_theme=current==4;
+    if(!slot_time_theme)slot_theme=current;
+}
 #endif

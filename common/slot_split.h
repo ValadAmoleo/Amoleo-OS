@@ -127,7 +127,7 @@ static void Slot_ShowVersion(unsigned index,unsigned version)
    each version's picture, by version number modulo SLOT_SPLIT_BANKS. */
 static void Slot_SplitDraw(const uint16_t *const *art,unsigned platform,unsigned chosen,unsigned open)
 {
-    const int full_w=(int)slot_widths[platform],full_h=(int)slot_heights[platform];
+    const int full_w=(int)slot_shown_widths[platform],full_h=(int)slot_shown_heights[platform];
     const int rest_y=platform==0?116-full_h:126-full_h;
     const SlotSplitLayout at=Slot_SplitLayout(platform);
     unsigned first=Slot_SplitFirst(chosen),pass,i;

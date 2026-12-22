@@ -24,7 +24,7 @@ The original EZ-FLASH Omega is untested with these changes: use the [upstream re
 
 slot. advance is a port of [slot.](https://github.com/slot-cfw/slot) for the Game Boy Advance, using [DS Style](https://github.com/FrankieT19/omega-de-ds-style-kernel) as its underlying framework.
 
-Cartridge carousels for GBA, GB and GBC, with label artwork, cartridge colours, and Wood, Dark, Light and custom themes.
+Cartridge carousels for GBA, GB and GBC, with label artwork, cartridge colours, and Dark, Light, Time of day, Wood and custom themes.
 
 ## Install
 
@@ -125,6 +125,17 @@ If Cart Studio offers **Download for slot. advance** instead, download and extra
 
 Both cartridge families use the same converted artwork. To reuse it on another card, copy the whole `SYSTEM/SLOT` folder and keep the ROM filenames unchanged.
 
+## Appearance
+
+**Settings → Appearance** sets the theme and the console drawn at the foot of the shelf.
+
+- **Theme:** Dark, Light, Time of day (Light from 07:00 to 19:00 by the cartridge's clock, Dark otherwise), Wood or Custom. A custom theme keeps its own slot artwork.
+- **GBA model and colour:** GBA, GBA SP, GBA Micro or Analogue Pocket. Software can't tell these apart, so you pick.
+- **DS model and colour:** DS or DS Lite, used when the cartridge finds it is in a DS.
+- **Game Boy Player:** turn it on yourself when you use one, and pick its colour.
+
+The drawings are made by `tools/console_strips.py`.
+
 ## Custom backgrounds
 
 The Windows **Theme Studio** is included in every download. Install slot. advance v1.4 first, then:
@@ -133,7 +144,7 @@ The Windows **Theme Studio** is included in every download. Install slot. advanc
 2. Click **Choose image** and select your background. Leave **Keep image proportions** on for a centred crop, or turn it off to stretch the whole image across the screen.
 3. Choose a black, white or custom slot colour. Use the preview to check both cartridge styles and the Home and Settings screens.
 4. Select your cartridge, click **Select SD card...** and choose the card's top-level folder. Click **Save to SD card** and wait for confirmation.
-5. Safely eject the card and restart the GBA. Open Settings and change **Appearance** to **Custom**.
+5. Safely eject the card and restart the GBA. Open Settings, then **Appearance**, and change **Theme** to **Custom**.
 
 Theme Studio resizes the image and saves `SYSTEM/SLOT/THEME.BIN`. It does not install firmware. To change your background later, save a new theme and restart the GBA. The same theme file works on all three cartridges.
 

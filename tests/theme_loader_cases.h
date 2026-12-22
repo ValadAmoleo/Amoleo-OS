@@ -12,10 +12,10 @@ static void custom_theme_tests(void)
     crc=Slot_CustomCRC(Slot_CustomCRC(0xffffffffu,file,32),file+40,SLOT_CUSTOM_BYTES)^0xffffffffu;
     for(i=0;i<4;i++)file[32+i]=(crc>>(i*8))&255;
     f_unlink("/SYSTEM/SLOT/THEME.BIN");slot_theme=3;Slot_ReadCustomTheme();
-    CHECK(!slot_custom_ready && slot_theme==0 && Slot_ThemeCount()==3);
+    CHECK(!slot_custom_ready && slot_theme==0 && Slot_ThemeCount()==4);
     put_file("/SYSTEM/SLOT/THEME.BIN",file,SLOT_CUSTOM_HEADER+SLOT_CUSTOM_BYTES);
     slot_theme=3;io_max_read=0;Slot_ReadCustomTheme();
-    CHECK(slot_custom_ready && Slot_CustomActive() && Slot_ThemeCount()==4);
+    CHECK(slot_custom_ready && Slot_CustomActive() && Slot_ThemeCount()==5);
     CHECK(io_max_read==4096);
     CHECK(!memcmp((void*)SLOT_CUSTOM_BASE,file+40,SLOT_CUSTOM_BYTES));
     /* Custom body ink supplies the same contrast decision to the spinner. */
@@ -24,7 +24,21 @@ static void custom_theme_tests(void)
     slot_theme=0;CHECK(Slot_LoadingDark());slot_theme=1;CHECK(Slot_LoadingDark());
     slot_theme=2;CHECK(!Slot_LoadingDark());slot_theme=3;
     slot_custom_colours[SLOT_CT_INK]=0x2142;
-    Slot_CycleTheme(1);CHECK(slot_theme==0);Slot_CycleTheme(-1);CHECK(slot_theme==3);
+    Slot_CycleTheme(1);CHECK(slot_theme==1);Slot_CycleTheme(-1);CHECK(slot_theme==3);
+    /* Dark, Light, Time of day, Wood, Custom. */
+    slot_theme=2;Slot_CycleTheme(1);CHECK(slot_time_theme);
+    Slot_ApplyTimeTheme("07:00");CHECK(slot_theme==2);Slot_ApplyTimeTheme("18:59");CHECK(slot_theme==2);
+    Slot_ApplyTimeTheme("19:00");CHECK(slot_theme==1);Slot_ApplyTimeTheme("06:59");CHECK(slot_theme==1);
+    Slot_ApplyTimeTheme("--:--");CHECK(slot_theme==1);Slot_CycleTheme(1);CHECK(!slot_time_theme && slot_theme==0);
+    Slot_ApplyTimeTheme("12:00");CHECK(slot_theme==0);
+    /* The DS is found from its BIOS; other consoles are chosen. */
+    slot_ds_known=0;slot_bios_sum=0xbaae1880;slot_ds_model=1;CHECK(Slot_Console()==5);
+    slot_ds_known=0;slot_bios_sum=0xbaae187f;slot_gba_model=2;CHECK(Slot_Console()==2);
+    slot_gb_player=1;CHECK(Slot_Console()==SLOT_CONSOLE_PLAYER);slot_gb_player=0;slot_gba_model=0;
+    Slot_CycleTint(3,1);Slot_CycleTint(3,1);CHECK(Slot_Tint(3)==0);
+    Slot_CycleTint(1,-1);CHECK(Slot_Tint(1)==3 && Slot_Tint(0)==0);
+    slot_theme=2;slot_config_dirty=1;CHECK(Slot_SaveConfig());slot_tints=0;Slot_ReadConfig();CHECK(Slot_Tint(1)==3);
+    slot_tints=0;slot_theme=3;
     slot_chunky_font=1;slot_show_titles=1;slot_config_dirty=1;CHECK(Slot_SaveConfig());
     slot_chunky_font=slot_show_titles=0;slot_theme=0;Slot_ReadConfig();
     CHECK(slot_theme==3 && slot_chunky_font==1 && slot_show_titles==1);

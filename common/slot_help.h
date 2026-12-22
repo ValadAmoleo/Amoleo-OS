@@ -3,7 +3,14 @@
 static const char *Slot_SettingText(const char *label)
 {
     static const char *const text[][2]={
-        {"Appearance","The look of the shelf: Wood, Dark, Light or your own theme."},
+        {"Appearance","The theme and the console at the foot of the shelf. A opens it."},
+        {"Theme","Dark, Light, Time of day (by the clock), Wood or your own theme."},
+        {"GBA model","Which console you are using. The card can't tell these apart."},
+        {"GBA colour","The colour of that console."},
+        {"DS model","The console shown when the card finds it is in a DS."},
+        {"DS colour","The colour of that DS."},
+        {"Game Boy Player","Turn on when the card is in a Game Boy Player."},
+        {"Player colour","The colour of the Game Boy Player."},
         {"Skeuomorphic","On: realistic cartridge art. Off: flat art."},
         {"Animation","The cartridge sliding in and out as games start and end."},
         {"Wrap carousel","Carry on from the last game round to the first."},

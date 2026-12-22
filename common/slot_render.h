@@ -83,6 +83,10 @@ static const uint16_t *const slot_flat_fallbacks[3] = {slot_flat_gba,slot_flat_g
 static const uint16_t *Slot_Fallback(unsigned platform) {return slot_skeuo?slot_fallbacks[platform]:slot_flat_fallbacks[platform];}
 static const unsigned slot_widths[3] = {120,104,104};
 static const unsigned slot_heights[3] = {71,112,112};
+/* Those are the sizes of the artwork. Real cartridges are all one width, so on
+   the shelf GBA art is drawn down to the Game Boy's. */
+static const unsigned slot_shown_widths[3] = {104,104,104};
+static const unsigned slot_shown_heights[3] = {62,112,112};
 static uint16_t Slot_Ink(void) { return Slot_CustomActive()?slot_custom_colours[SLOT_CT_INK]:slot_theme == 2 ? SLOT_RGB(40,40,48) : SLOT_RGB(244,239,226); }
 /* Theme Studio chooses body ink against the background. Reuse that
    contrast choice for the loading ring, including Custom appearances. */
@@ -221,15 +225,60 @@ static void SLOT_FAST Slot_Band(const uint16_t *src,int y)
         if(c!=SLOT_KEY && (unsigned)(y+yy)<160) slot_frame[(y+yy)*240+xx]=c;
     }
 }
+#include "slot_console.h"
+static void SLOT_FAST Slot_Strip(const unsigned char *src,const uint16_t *palette,int y)
+{
+    int xx,yy;
+    for(yy=0;yy<19;yy++) for(xx=0;xx<240;xx++) {
+        unsigned c=src[yy*240+xx];
+        if(c && (unsigned)(y+yy)<160) slot_frame[(y+yy)*240+xx]=palette[c];
+    }
+}
+static void Slot_ConsoleStrip(unsigned behind)
+{
+    uint16_t palette[SLOT_SHADES];
+    Slot_ConsolePalette(palette);
+    {
+        unsigned console=Slot_Console();
+        Slot_Strip(behind && console==SLOT_POCKET?slot_pocket_back:slot_strips[console],palette,141);
+    }
+}
+/* The back of the Pocket stands well above its slot, behind the cartridge.
+   Only the shelf draws it; menus and messages keep a clear background. */
+#define SLOT_PLATE_TOP 96
+static unsigned slot_plate;
+static unsigned Slot_PlateShown(void)
+{return slot_plate && !Slot_CustomActive() && Slot_Console()==SLOT_POCKET;}
+static void Slot_PlateRow(int y,int left,int right)
+{
+    int x,inset;uint16_t tint,fill,edge,light;
+    if(y<SLOT_PLATE_TOP || y>=141 || !Slot_PlateShown())return;
+    tint=slot_tints_rgb[SLOT_POCKET][Slot_Tint(SLOT_POCKET)];
+    fill=Slot_Mix(tint,-22);light=slot_skeuo?Slot_Mix(tint,20):fill;
+    edge=Slot_Mix(tint,slot_theme<2 && Slot_Luma(tint)<90?28:-60);
+    inset=y==SLOT_PLATE_TOP?3:y==SLOT_PLATE_TOP+1?1:0; /* rounded corners */
+    if(left<36+inset)left=36+inset;
+    if(right>204-inset)right=204-inset;
+    for(x=left;x<right;x++)
+        slot_frame[y*240+x]=y==SLOT_PLATE_TOP || x==36 || x==203?edge:y==SLOT_PLATE_TOP+1?light:fill;
+}
 static void Slot_BackgroundRange(int top,int bottom)
 {
     slot_redraw_top=top;slot_redraw_bottom=bottom;
     if(Slot_CustomActive())SLOT_COPY(slot_frame+top*240,slot_custom_pixels+top*240,(bottom-top)*240*2);
     else if(slot_theme==0) SLOT_COPY(slot_frame+top*240,slot_background+top*240,(bottom-top)*240*2);
     else Slot_Rect(0,top,240,bottom-top,Slot_Ground());
-    if(bottom>141) Slot_Band(Slot_CustomActive()?slot_custom_pixels+38400+(slot_skeuo?0:9120):slot_skeuo?(slot_theme==2?slot_back_light:slot_back_dark):(slot_theme==2?slot_back_flat_light:slot_back_flat_dark),141);
+    if(Slot_PlateShown()){int y;for(y=top;y<bottom;y++)Slot_PlateRow(y,0,240);}
+    if(bottom>141) {
+        if(Slot_CustomActive())Slot_Band(slot_custom_pixels+38400+(slot_skeuo?0:9120),141);
+        else Slot_ConsoleStrip(1);
+    }
 }
-static void Slot_Front(void) {Slot_Band(Slot_CustomActive()?slot_custom_pixels+38400+(slot_skeuo?4560:13680):slot_skeuo?(slot_theme==2?slot_front_light:slot_front_dark):(slot_theme==2?slot_front_flat_light:slot_front_flat_dark),141);}
+static void Slot_Front(void)
+{
+    if(Slot_CustomActive())Slot_Band(slot_custom_pixels+38400+(slot_skeuo?4560:13680),141);
+    else Slot_ConsoleStrip(0);
+}
 static void Slot_Background(void) { Slot_BackgroundRange(0,160); }
 static inline void Slot_RecordSpan(int y,int left,int right)
 {
@@ -281,6 +330,7 @@ static void SLOT_FAST Slot_BeginShelfPaint(void)
                     if(Slot_CustomActive())SLOT_COPY(slot_frame+y*240+cursor,slot_custom_pixels+y*240+cursor,(gap-cursor)*2);
                     else if(slot_theme==0)SLOT_COPY(slot_frame+y*240+cursor,slot_background+y*240+cursor,(gap-cursor)*2);
                     else Slot_Rect(cursor,y,gap-cursor,1,Slot_Ground());
+                    Slot_PlateRow(y,cursor,gap);
                     cursor=gap;
                 }
             }
@@ -288,12 +338,32 @@ static void SLOT_FAST Slot_BeginShelfPaint(void)
     }
 }
 static void SLOT_FAST Slot_EndShelf(void){SlotCoverage *previous=slot_covered;slot_covered=slot_next_covered;slot_next_covered=previous;slot_old_coverage_safe=slot_coverage_safe;}
+/* Text that stays readable on the console, whatever its colour. */
+static void Slot_EdgedText(const char *text,int x,int y)
+{
+    uint16_t edge=SLOT_RGB(16,16,18);
+    /* The edge is meant to overlap, so the text-bounds tests skip it. */
+    unsigned scrolling=slot_scrolling_text;slot_scrolling_text=1;
+    Slot_Text(text,x-1,y,edge);Slot_Text(text,x+1,y,edge);Slot_Text(text,x,y-1,edge);Slot_Text(text,x,y+1,edge);
+    slot_scrolling_text=scrolling;
+    Slot_Text(text,x,y,SLOT_RGB(244,239,226));
+}
+static void Slot_FooterText(const char *text,int x,int y)
+{
+    /* Plain ink on the bare background; an edge only where it sits on the console. */
+    if(!Slot_CustomActive() && slot_theme &&
+       slot_frame[150*240+x]==Slot_Ground() && slot_frame[150*240+x+(int)Slot_TextWidth(text)-1]==Slot_Ground()){
+        Slot_Text(text,x,y,Slot_Ink());return;
+    }
+    if(Slot_CustomActive())Slot_Text(text,x,y,Slot_FooterInk());
+    else Slot_EdgedText(text,x,y);
+}
 static void Slot_Clock(void)
 {
     /* DS Style glyphs are 6 pixels wide and 12 high, with no resampling. */
     char username[SLOT_USERNAME_MAX+1];snprintf(username,sizeof(username),"%.*s",slot_chunky_font?7:SLOT_USERNAME_MAX,slot_username);
-    Slot_Text(username,6,145,Slot_FooterInk());
-    if(slot_clock_visible)Slot_Text(slot_time,234-(int)Slot_TextWidth(slot_time),145,Slot_FooterInk());
+    Slot_FooterText(username,6,145);
+    if(slot_clock_visible)Slot_FooterText(slot_time,234-(int)Slot_TextWidth(slot_time),145);
 }
 static void Slot_BlankShelf(void)
 {
@@ -322,7 +392,7 @@ static int Slot_CarouselScale(int relative)
 {int dist=relative<0?-relative:relative;return 25600-(dist>256?256:dist)*22;}
 static int Slot_CarouselCentre(unsigned platform,int relative)
 {
-    int position=relative*(int)slot_widths[platform];
+    int position=relative*(int)slot_shown_widths[platform];
     return 120+((position+128-(position<0))>>8);
 }
 static int Slot_ScaledExtent(unsigned extent,int scale)
@@ -331,10 +401,13 @@ static void SLOT_FAST Slot_CartQ8(const uint16_t *pixels,unsigned platform,int c
 {
     /* Round once, in output pixels. Whole-percent scale and truncation used to
        leave a final one-percent size jump when the spring reached rest. */
-    int w=Slot_ScaledExtent(slot_widths[platform],scale),h=Slot_ScaledExtent(slot_heights[platform],scale);
+    int w=Slot_ScaledExtent(slot_shown_widths[platform],scale),h=Slot_ScaledExtent(slot_shown_heights[platform],scale);
     int y=platform==0 ? 116-h : 126-h;
     if(drop>0) {
-        int target_w=80,target_h=platform==0?47:86;
+        /* The console slots are cut to the cartridge, so it goes in at its own
+           size. A custom theme keeps its narrow slot and the cart draws back. */
+        int target_w=Slot_CustomActive()?80:(int)slot_shown_widths[platform];
+        int target_h=Slot_CustomActive()?(platform==0?47:86):(int)slot_shown_heights[platform];
         int foot=y+h,seated=143+target_h,catch=(141-foot)*256/(seated-foot),travel,k;
         if(drop>256)drop=256;
         /* Slot's travel/catch/creep/push path: recede to slot width first. */

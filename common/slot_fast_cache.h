@@ -41,7 +41,7 @@ static void Slot_DrawShelfCarts(const uint16_t *const sources[5],const unsigned 
         unsigned platform=platforms?platforms[i]:slot_platform;
         int centre=Slot_CarouselCentre(slot_platform==SLOT_FAVOURITES?0:slot_platform,relative);
         int scale=Slot_CarouselScale(relative);
-        int width=Slot_ScaledExtent(slot_widths[platform],scale);
+        int width=Slot_ScaledExtent(slot_shown_widths[platform],scale);
         int left=centre-width/2;
         if(left+width>0 && left<240) {
             centres[i]=centre;scales[i]=scale;pixels[i]=sources[i];
