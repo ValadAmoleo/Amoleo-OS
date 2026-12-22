@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Makes SYSTEM/SLOT/BOXES/<system>/<game>.box files for "View box art".
+
+Art is the LaunchBox Games Database's Box - Front, Back and Spine scans, found
+through the index at https://github.com/Denarmo/launchbox-covers. A game is
+matched by its exact title only; a face with no scan is left out (the viewer
+draws it plain). Nothing is stretched from one face onto another, and the art is
+not part of this repository: it is downloaded to --cache for your own card.
+
+    python tools/make_box_art.py --card E:/ --cache D:/boxcache --only "Super Mario Advance"
+    python tools/make_box_art.py --card E:/ --cache D:/boxcache            # every game
+"""
+import argparse
+import json
+import re
+import struct
+import subprocess
+import sys
+import unicodedata
+from pathlib import Path
+
+from PIL import Image
+
+INDEX = "https://raw.githubusercontent.com/Denarmo/launchbox-covers/main/data/"
+IMAGES = "https://images.launchbox-app.com/"
+PLATFORMS = {
+    "GBA": "nintendo-game-boy-advance",
+    "GB": "nintendo-game-boy",
+    "GBC": "nintendo-game-boy-color",
+}
+EXTENSIONS = {"GBA": (".gba", ".agb"), "GB": (".gb",), "GBC": (".gbc",)}
+MAX_WIDTH, MAX_HEIGHT, MAX_DEPTH, COLOURS = 192, 192, 64, 112
+MAX_FILE = 0x18000  # what the viewer can hold in memory
+# Game code's last letter (GBA) to LaunchBox's region name.
+REGIONS = {"E": "North America", "P": "Europe", "J": "Japan"}
+
+
+def fetch(url: str, target: Path) -> bool:
+    """curl, because the image host refuses Python's default user agent."""
+    if target.is_file() and target.stat().st_size:
+        return True
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix(target.suffix + ".part")
+    done = subprocess.run(["curl", "-sfL", "-m", "120", "-o", str(part), url]).returncode == 0
+    if done:
+        part.replace(target)
+    else:
+        part.unlink(missing_ok=True)
+    return done
+
+
+def key_of(title: str) -> str:
+    """The index's title key."""
+    text = unicodedata.normalize("NFKD", title.lower())
+    text = "".join(c for c in text if not unicodedata.combining(c)).replace("&", " and ")
+    text = re.sub(r"^the ", "", text.strip())
+    text = re.sub(r", the\b", "", text)
+    return re.sub(r"[^a-z0-9]", "", text)
+
+
+def region_order(rom: Path, system: str) -> list[str]:
+    own = None
+    if system == "GBA":
+        with rom.open("rb") as handle:
+            own = REGIONS.get(handle.read(0xB0)[0xAF:0xB0].decode("ascii", "replace"))
+    order = [own, "Europe", "World", "North America", "Japan", ""]
+    return [r for i, r in enumerate(order) if r is not None and r not in order[:i]]
+
+
+def pick(entries: list, regions: list[str]):
+    for region in regions:
+        for found, name in entries:
+            if found == region:
+                return region, name
+    return (entries[0][0], entries[0][1]) if entries else (None, None)
+
+
+def carts(card: Path):
+    """The cart ROMs on a card: flat, or Games/<system>/<shelf>/<game>/<game>.<ext>."""
+    for system, extensions in EXTENSIONS.items():
+        base = card / "Games" / system
+        if not base.is_dir():
+            continue
+        for rom in sorted(base.rglob("*")):
+            if rom.suffix.lower() not in extensions or not rom.is_file() or rom.name.startswith("."):
+                continue
+            depth = len(rom.relative_to(base).parts)
+            # deeper files are other versions of a cart, which share its box
+            if depth == 1 or (depth == 3 and rom.stem.casefold() == rom.parent.name.casefold()):
+                yield system, rom
+
+
+class Index:
+    def __init__(self, cache: Path):
+        self.cache = cache / "index"
+        self.buckets: dict = {}
+
+    def bucket(self, kind: str, system: str, letter: str) -> dict:
+        name = f"{kind}/{PLATFORMS[system]}/{letter}.json"
+        if name not in self.buckets:
+            target = self.cache / name
+            ok = fetch(INDEX + name, target)
+            self.buckets[name] = json.loads(target.read_text(encoding="utf-8")) if ok else {}
+        return self.buckets[name]
+
+    def faces(self, system: str, title: str, regions: list[str]):
+        """Returns ({face: (region, file)}, id, name) or None."""
+        key = key_of(title)
+        if not key:
+            return None
+        letter = "0" if key[0].isdigit() else key[0]
+        games = self.bucket("covers", system, letter).get(key)
+        if not games:
+            return None
+        ident, name, fronts = games[0]
+        others = self.bucket("faces", system, letter).get(str(ident), {})
+        chosen = {}
+        for face, entries in (("front", fronts), ("back", others.get("back", [])),
+                              ("spine", others.get("spine", []))):
+            region, image = pick(entries, regions)
+            if image:
+                chosen[face] = (region, image)
+        return chosen, ident, name
+
+
+def texels(image: Image.Image, width: int, first_index: int) -> tuple[bytes, bytes]:
+    """(palette, column-major indices) for one face."""
+    small = image.convert("RGB").resize((width, image.info["box_height"]), Image.LANCZOS)
+    paletted = small.quantize(COLOURS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    raw = (paletted.getpalette() or [])[: COLOURS * 3]
+    raw += [0] * (COLOURS * 3 - len(raw))
+    palette = b"".join(struct.pack("<H", raw[i] >> 3 | (raw[i + 1] >> 3) << 5 | (raw[i + 2] >> 3) << 10)
+                       for i in range(0, COLOURS * 3, 3))
+    pixels = paletted.load()
+    data = bytes(first_index + pixels[x, y] for x in range(width) for y in range(small.height))
+    return palette, data + (b"\0" if len(data) & 1 else b"")
+
+
+def build(images: dict, tallest: int = MAX_HEIGHT) -> bytes:
+    """images: {"front": Image, "back": Image?, "spine": Image?}. The front is required."""
+    front = images["front"]
+    ratio = front.width / front.height
+    width, height = round(tallest * ratio), tallest
+    if width > MAX_WIDTH:
+        width, height = MAX_WIDTH, round(MAX_WIDTH / ratio)
+    spine = images.get("spine")
+    depth = round(height * spine.width / spine.height) if spine else round(height * 23 / 125)  # a GBA box is 125 x 125 x 23 mm
+    depth = max(4, min(MAX_DEPTH, depth))
+    # face order in the file: front, right side, back, left side. The database
+    # holds one spine; it goes on the left, and the viewer repeats it, greyed.
+    faces = [(front, width, 16), (None, depth, 128), (images.get("back"), width, 16), (spine, depth, 128)]
+    mask = sum(1 << i for i, (image, _, _) in enumerate(faces) if image)
+    out = bytearray(b"SBX1" + bytes((width, height, depth, mask)) + bytes(8))
+    for image, across, first in faces:
+        if image:
+            image.info["box_height"] = height
+            palette, data = texels(image, across, first)
+            out += palette + data
+    return bytes(out) if len(out) <= MAX_FILE else build(images, tallest - 8)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--card", type=Path, required=True, help="card root holding Games/")
+    parser.add_argument("--cache", type=Path, required=True, help="where downloads are kept")
+    parser.add_argument("--output", type=Path, help="write under this root instead of the card")
+    parser.add_argument("--only", action="append", default=[], help="cart file name without extension")
+    parser.add_argument("--dry", action="store_true", help="report matches; download no images, write nothing")
+    args = parser.parse_args()
+    index = Index(args.cache)
+    wanted = {name.casefold() for name in args.only}
+    counts = {"written": 0, "no match": 0, "no front": 0, "failed": 0}
+    for system, rom in carts(args.card):
+        stem = rom.stem
+        if wanted and stem.casefold() not in wanted:
+            continue
+        title = re.sub(r"\s*\[[^\]]*\]", "", stem)
+        found = index.faces(system, title, region_order(rom, system))
+        if not found:
+            counts["no match"] += 1
+            print(f"no match   {system} {stem}")
+            continue
+        chosen, ident, name = found
+        if "front" not in chosen:
+            counts["no front"] += 1
+            print(f"no front   {system} {stem}")
+            continue
+        summary = ", ".join(f"{face} {region or 'unknown region'}" for face, (region, _) in chosen.items())
+        print(f"{'would make' if args.dry else 'make'}  {system} {stem}  <- {name} (#{ident}): {summary}")
+        if args.dry:
+            continue
+        images = {}
+        for face, (_, image) in chosen.items():
+            target = args.cache / "images" / image
+            if fetch(IMAGES + image, target):
+                images[face] = Image.open(target)
+        if "front" not in images:
+            counts["failed"] += 1
+            print(f"download failed  {system} {stem}")
+            continue
+        out = (args.output or args.card) / "SYSTEM" / "SLOT" / "BOXES" / system / (stem + ".box")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(build(images))
+        counts["written"] += 1
+    print(counts)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

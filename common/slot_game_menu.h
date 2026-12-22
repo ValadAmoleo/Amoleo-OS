@@ -3,7 +3,7 @@
    Slot_MenuPlatform. B opens: Version (when there is another copy), then for
    GBA games the features and save type of that copy, and on the Omega DE
    "Put in NOR". */
-enum { SLOT_ROW_VERSION, SLOT_ROW_FEATURES, SLOT_ROW_SAVE, SLOT_ROW_NOR };
+enum { SLOT_ROW_VERSION, SLOT_ROW_FEATURES, SLOT_ROW_SAVE, SLOT_ROW_NOR, SLOT_ROW_BOX };
 static void Slot_CartBack(void)
 {
     static const char *const features[]={"Default","On","Off"};
@@ -13,14 +13,17 @@ static void Slot_CartBack(void)
     static const char *const saves[]={"Auto","SRAM","EEPROM 8K","EEPROM 512","Flash 64K","Flash 128K"};
 #endif
     SlotGameOptions game,next;char path[256],position[16];unsigned selected=0,dirty=1,armed=0,save_type=0;
-    unsigned char rows[4];unsigned count=0,gba,versions;
+    unsigned char rows[5];unsigned count=0,gba,versions,boxed=0;
     if(!slot_count)return;
     gba=Slot_MenuPlatform()==0;
     slot_menu_version=0;
     Slot_CancelArt();
     Slot_ListVersions(slot_index[slot_platform]);
     versions=slot_version_count>1;
-    if(!gba && !versions)return;
+#ifndef SLOT_EVERDRIVE_PRO
+    boxed=Slot_HasBox(); /* no scans, no row */
+#endif
+    if(!gba && !versions && !boxed)return;
     if(versions)rows[count++]=SLOT_ROW_VERSION;
     if(gba){
         rows[count++]=SLOT_ROW_FEATURES;rows[count++]=SLOT_ROW_SAVE;
@@ -28,6 +31,7 @@ static void Slot_CartBack(void)
         rows[count++]=SLOT_ROW_NOR;
 #endif
     }
+    if(boxed)rows[count++]=SLOT_ROW_BOX;
     memset(&game,0,sizeof(game));
     if(gba){
         if(!Slot_OptionsPath(path) || !Slot_GameLoad(path,&game)){
@@ -38,13 +42,14 @@ static void Slot_CartBack(void)
     while(1){
         unsigned down,row=rows[selected],i;
         if(dirty){
-            const char *labels[4],*values[4];
+            const char *labels[5],*values[5];
             for(i=0;i<count;i++){
                 if(rows[i]==SLOT_ROW_VERSION){
                     snprintf(position,sizeof(position),"%u of %u",slot_menu_version+1,slot_version_count);
                     labels[i]="Version  A: play";values[i]=position;
                 }else if(rows[i]==SLOT_ROW_FEATURES){labels[i]="In-game features";values[i]=features[game.features];}
                 else if(rows[i]==SLOT_ROW_SAVE){labels[i]="Save type";values[i]=saves[save_type];}
+                else if(rows[i]==SLOT_ROW_BOX){labels[i]="View box art";values[i]="A";}
                 else {labels[i]="Put in NOR (Mode B)";values[i]="A";}
             }
             Slot_DrawShelf(slot_index[slot_platform],0,0,0);
@@ -68,6 +73,16 @@ static void Slot_CartBack(void)
                     save_type=Slot_GameSaveType(&game);
                 }
                 dirty=1;UIAudio_PlaySfx(UI_SFX_MOVE);
+            }else if(row==SLOT_ROW_BOX){
+#ifndef SLOT_EVERDRIVE_PRO
+                if(down&KEY_A){
+                    Slot_ViewBox();
+                    /* draw the menu before leaving the viewer's screen mode */
+                    Slot_DrawShelf(slot_index[slot_platform],0,0,0);
+                    slot_redraw_top=0;slot_redraw_bottom=160;
+                    Slot_Present();Box_Leave();armed=0;dirty=1;
+                }
+#endif
             }else if(row==SLOT_ROW_NOR){
 #ifndef SLOT_EVERDRIVE_PRO
                 if(down&KEY_A){

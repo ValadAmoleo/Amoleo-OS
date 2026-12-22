@@ -1,0 +1,101 @@
+
+/* The full-screen viewer. Mode 4 gives two pages, so a frame is never seen
+   half drawn; the palette changes in the same blank as the page. */
+/* Working memory sits at the top of the frame buffer's block, which the box
+   file (at its start) never reaches and the menu redraws afterwards. */
+#define BOX_FILE_LIMIT 0x18000
+#define box_columns ((BoxColumn*)(pReadCache+BOX_FILE_LIMIT))
+#define box_palette ((uint16_t*)(pReadCache+BOX_FILE_LIMIT+240*sizeof(BoxColumn)))
+#define BOX_NAME_LINE (pReadCache+BOX_FILE_LIMIT+240*sizeof(BoxColumn)+512)
+#ifdef __arm__
+#define BOX_PAGE(n) ((uint16_t*)(0x06000000+(n)*0xA000))
+static void Box_Show(unsigned page)
+{
+    dmaCopy(box_palette,(void*)0x05000000,512);
+    REG_DISPCNT=MODE_4|BG2_ENABLE|(page?0x10:0);
+}
+static void Box_Blank(void){unsigned i;for(i=0;i<256;i++)((vu16*)0x05000000)[i]=0;}
+#else
+static uint16_t box_pages[2][120*160];
+static unsigned box_shown,box_frames;
+#define BOX_PAGE(n) (box_pages[n])
+static void Box_Show(unsigned page){box_shown=page;box_frames++;}
+static void Box_Blank(void){}
+#endif
+/* The name under the box, in the thin font, into both pages. */
+static void Box_Name(const char *text)
+{
+    unsigned char *line=BOX_NAME_LINE;
+    unsigned page,length=strlen(text),i;
+    int x,row,col;
+    memset(line,BOX_BACKGROUND,240*16);
+    if(length>39) length=39;
+    x=(240-(int)length*6)/2;
+    for(i=0;i<length;i++,x+=6) {
+        unsigned char c=(unsigned char)text[i];
+        if(c<32 || c>126) c='?';
+        for(row=0;row<12;row++) for(col=0;col<8;col++)
+            if((slot_font[c][row]&(128>>col)) && x+col<240) line[(row+1)*240+x+col]=BOX_INK;
+    }
+    for(page=0;page<2;page++) {
+        uint16_t *out=BOX_PAGE(page)+BOX_ROWS*120;
+        for(i=0;i<240*16;i+=2) *out++=line[i]|line[i+1]<<8;
+    }
+}
+/* Left/Right turn, R/L zoom in and out, B leaves. Zoomed in, the D-pad moves
+   around the picture, and holding A lets Left/Right turn it again. The caller redraws its screen and then calls
+   Box_Leave, so the old display never shows the viewer's memory. */
+static void Box_View(const SlotBox *box,const char *name)
+{
+    int angle=0,speed=0,drawn=-1,armed=0,visible[4];
+    int zoom=BOX_ZOOM_MIN,pan_x=0,pan_y=0,moved=1;
+    unsigned page=0,down,held;
+    Box_Blank();
+    Box_Name(name);
+    /* Start a little turned, so it reads as a box. */
+    angle=24;
+    while(1) {
+        if(angle!=drawn || moved) {
+            page^=1;
+            Box_Project(box,angle,zoom,pan_x,pan_y,box_columns,visible);
+            Box_Draw(BOX_PAGE(page),box_columns);
+            Box_Palette(box,angle,visible,box_palette);
+            VBlankIntrWait();
+            Box_Show(page);
+            drawn=angle;moved=0;
+        } else VBlankIntrWait();
+        UIAudio_Update(); scanKeys(); down=keysDown(); held=keysHeld();
+        if(!armed){armed=!held;continue;}
+        if(down&KEY_B){UIAudio_PlayBack();break;}
+        {
+            int old_zoom=zoom,old_x=pan_x,old_y=pan_y,moving,target,limit_x,limit_y;
+            if(held&KEY_R) zoom+=8;
+            if(held&KEY_L) zoom-=8;
+            if(zoom>BOX_ZOOM_MAX) zoom=BOX_ZOOM_MAX;
+            if(zoom<BOX_ZOOM_MIN) zoom=BOX_ZOOM_MIN;
+            moving=zoom>BOX_ZOOM_MIN && !(held&KEY_A);
+            /* the point in the middle stays there while zooming */
+            pan_x=pan_x*zoom/old_zoom;pan_y=pan_y*zoom/old_zoom;
+            if(moving) { /* the picture slides opposite to the D-pad, like a camera */
+                if(held&KEY_LEFT) pan_x+=4;
+                if(held&KEY_RIGHT) pan_x-=4;
+                if(held&KEY_UP) pan_y+=4;
+                if(held&KEY_DOWN) pan_y-=4;
+            }
+            /* no further than the edges of the front face */
+            limit_x=(116*box->width/box->height*(zoom-BOX_ZOOM_MIN))>>9;
+            limit_y=(116*(zoom-BOX_ZOOM_MIN))>>9;
+            if(pan_x>limit_x) pan_x=limit_x;
+            if(pan_x<-limit_x) pan_x=-limit_x;
+            if(pan_y>limit_y) pan_y=limit_y;
+            if(pan_y<-limit_y) pan_y=-limit_y;
+            moved=zoom!=old_zoom || pan_x!=old_x || pan_y!=old_y;
+            /* ease in and out */
+            target=moving?0:held&KEY_RIGHT?6:held&KEY_LEFT?-6:0;
+            speed+=(target>speed)-(target<speed);
+        }
+        angle=(angle+speed)&(BOX_TURN-1);
+    }
+    Box_Blank();
+}
+static void Box_Leave(void){SetMode(MODE_3|BG2_ENABLE);}
