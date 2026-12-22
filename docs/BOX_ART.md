@@ -40,7 +40,8 @@ front toward you.
 
 ## Limits
 
-- A game is matched by its exact title, without `[tags]`. No guessing.
+- A game is matched by its exact title, without `[tags]`. No guessing: where the
+  database names a game differently, list it in a JSON file for `--aliases`.
 - The database holds **one spine** per region, shown on the left. The other
   side, the top and the bottom are plain panels unless you supply scans.
 - The region follows the ROM's game code where possible; a face missing in that

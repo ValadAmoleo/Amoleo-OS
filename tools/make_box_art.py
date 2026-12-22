@@ -172,6 +172,15 @@ def build_big(images: dict, box: bytes) -> bytes:
     return bytes(head + body)
 
 
+def place_spine(images: dict) -> None:
+    """A landscape box has its spine along the top, so the database's scan of
+    one lies flat; a portrait one belongs on the left side."""
+    spine = images.get("spine")
+    if spine and spine.width > spine.height:
+        del images["spine"]
+        images.setdefault("top", spine)
+
+
 def build(images: dict, tallest: int = MAX_HEIGHT) -> bytes:
     """images: {"front", and optionally "back", "spine" (left side), "right", "top", "bottom"}."""
     front = images["front"]
@@ -179,8 +188,15 @@ def build(images: dict, tallest: int = MAX_HEIGHT) -> bytes:
     width, height = round(tallest * ratio), tallest
     if width > MAX_WIDTH:
         width, height = MAX_WIDTH, round(MAX_WIDTH / ratio)
+    place_spine(images)
     spine = images.get("spine")
-    depth = round(height * spine.width / spine.height) if spine else round(height * 23 / 125)  # a GBA box is 125 x 125 x 23 mm
+    top = images.get("top")
+    if spine:
+        depth = round(height * spine.width / spine.height)
+    elif top:
+        depth = round(width * top.height / top.width)
+    else:  # a GBA box is 125 x 125 x 23 mm, whichever way round it sits
+        depth = round(max(width, height) * 23 / 125)
     depth = max(4, min(MAX_DEPTH, depth))
     # An end needs a third run of the palette, so every face gets fewer colours.
     colours = TOP_COLOURS if images.get("top") or images.get("bottom") else COLOURS
@@ -207,18 +223,30 @@ def main() -> int:
     parser.add_argument("--only", action="append", default=[], help="cart file name without extension")
     parser.add_argument("--faces", type=Path, help="your own scans for the --only games: a folder with "
                         "any of front, back, left, right, top, bottom (.png or .jpg)")
+    parser.add_argument("--system", action="append", choices=sorted(PLATFORMS), help="only this system")
+    parser.add_argument("--aliases", type=Path, help="JSON of {your title: the database's title}, for games "
+                        "the database names differently")
+    parser.add_argument("--skip-existing", action="store_true", help="leave games that already have a box")
     parser.add_argument("--dry", action="store_true", help="report matches; download no images, write nothing")
     args = parser.parse_args()
     if args.faces and not args.only:
         parser.error("--faces needs --only, so one box's scans never go to another game")
     index = Index(args.cache)
     wanted = {name.casefold() for name in args.only}
+    aliases = json.loads(args.aliases.read_text(encoding="utf-8")) if args.aliases else {}
+    aliases = {key_of(mine): theirs for mine, theirs in aliases.items()}
     counts = {"written": 0, "no match": 0, "no front": 0, "failed": 0}
     for system, rom in carts(args.card):
         stem = rom.stem
         if wanted and stem.casefold() not in wanted:
             continue
+        if args.system and system not in args.system:
+            continue
+        out = (args.output or args.card) / "SYSTEM" / "SLOT" / "BOXES" / system / (stem + ".box")
+        if args.skip_existing and out.is_file() and out.with_suffix(".big").is_file():
+            continue
         title = re.sub(r"\s*\[[^\]]*\]", "", stem)
+        title = aliases.get(key_of(title), title)
         own = {}
         if args.faces:  # your scans win over the database, face by face
             own = {key: path for name, key in FACE_FILES.items()
@@ -252,11 +280,16 @@ def main() -> int:
             counts["failed"] += 1
             print(f"download failed  {system} {stem}")
             continue
-        out = (args.output or args.card) / "SYSTEM" / "SLOT" / "BOXES" / system / (stem + ".box")
+        try:
+            box = build(images)
+            big = build_big(images, box)
+        except OSError as error:  # a truncated or odd image must not end the run
+            counts["failed"] += 1
+            print(f"bad image  {system} {stem}: {error}")
+            continue
         out.parent.mkdir(parents=True, exist_ok=True)
-        box = build(images)
+        out.with_suffix(".big").write_bytes(big)
         out.write_bytes(box)
-        out.with_suffix(".big").write_bytes(build_big(images, box))
         counts["written"] += 1
     print(counts)
     return 0
