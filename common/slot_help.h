@@ -102,7 +102,7 @@ static void Slot_TickHelp(const char *label)
     Slot_Present();slot_redraw_top=0;slot_redraw_bottom=160;
 }
 
-typedef struct {const char *head,*text;} SlotHelpItem;
+typedef struct {const char *head,*text;unsigned symbol;} SlotHelpItem; /* symbol: a feature + 1 */
 /* Lay out one section as headings with their text. Draws the section's page
    `page` (none if out of range), numbered `number` of `pages` in the whole of
    Help, and returns how many pages the section has. */
@@ -125,6 +125,7 @@ static unsigned Slot_HelpSection(const char *section,const SlotHelpItem *items,u
             int y=25+(int)line*11;
             Slot_Rect(4,y,232,12,Slot_SelectionGround());
             Slot_Text(items[i].head,7,y,Slot_SelectionInk());
+            if(items[i].symbol)Slot_Symbol(slot_frame+(y+1)*240+220,240,items[i].symbol-1);
             for(row=0;row<n;row++)Slot_Text(lines[row],12,y+11*((int)row+1),Slot_PanelInk());
         }
         line+=1+n;
@@ -139,7 +140,7 @@ static unsigned Slot_HelpSection(const char *section,const SlotHelpItem *items,u
     slot_chunky_font=font;
     return used;
 }
-/* The two sections about buttons. hold is 0 when holding to return is off. */
+/* The sections about buttons and cartridge symbols. hold is 0 when holding to return is off. */
 static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,unsigned hold,unsigned chord)
 {
     static const SlotHelpItem menu[]={
@@ -152,8 +153,17 @@ static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,u
         {"B","Game options and versions."},
         {"Start","Open Settings."},
         {"In menus","Up/Down chooses. A or Left/Right changes. B goes back."}};
-    char hold_head[24],menu_head[24];unsigned first=chord&-chord,menu_pages;
-    SlotHelpItem game[3];
+    static const SlotHelpItem symbols[]={
+        {"Link cable","Can be played with others over a link cable.",SLOT_LINK+1},
+        {"Clock","The game keeps real time.",SLOT_CLOCK+1},
+        {"Rumble","The game can rumble.",SLOT_RUMBLE+1},
+        {"Motion","Played by tilting or turning.",SLOT_MOTION+1},
+        {"Solar","The cartridge senses sunlight.",SLOT_SOLAR+1},
+        {"Game Boy Color","A Game Boy game with extra colour.",SLOT_COLOUR+1},
+        {"Advance","Has extra features on a Game Boy Advance.",SLOT_ADVANCE+1},
+        {"Game Boy Player","Has extra features on a Game Boy Player.",SLOT_PLAYER+1}};
+    char hold_head[24],menu_head[24];unsigned first=chord&-chord,menu_pages,game_pages;
+    SlotHelpItem game[3]={{0,0,0}};
     if(hold)snprintf(hold_head,sizeof(hold_head),"Hold %s 3 seconds",Slot_KeyName(hold));
     else snprintf(hold_head,sizeof(hold_head),"Hold to return");
     snprintf(menu_head,sizeof(menu_head),"%s + %s",Slot_KeyName(chord^first),Slot_KeyName(first));
@@ -162,8 +172,11 @@ static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,u
     game[2].head="Where these work";game[2].text="GBA games with in-game features, and GB/GBC games, where B resumes.";
     menu_pages=Slot_HelpSection("Menu",menu,sizeof(menu)/sizeof(*menu),0,0,0);
     if(pages && page<menu_pages)Slot_HelpSection("Menu",menu,sizeof(menu)/sizeof(*menu),page,number,pages);
-    return menu_pages+Slot_HelpSection("In-game",game,3,pages && page>=menu_pages?page-menu_pages:0,
-                                       number,page>=menu_pages?pages:0);
+    game_pages=Slot_HelpSection("In-game",game,3,0,0,0);
+    if(pages && page>=menu_pages && page<menu_pages+game_pages)
+        Slot_HelpSection("In-game",game,3,page-menu_pages,number,pages);
+    return menu_pages+game_pages+Slot_HelpSection("Symbols",symbols,sizeof(symbols)/sizeof(*symbols),
+        page>=menu_pages+game_pages?page-menu_pages-game_pages:0,number,page>=menu_pages+game_pages?pages:0);
 }
 static void Slot_Help(unsigned page,unsigned hold,unsigned chord)
 {
@@ -184,11 +197,11 @@ static unsigned Slot_HelpSettingItems(const char *const *labels,unsigned total,S
     for(i=0;i<total;i++){
         const char *text=Slot_SettingText(labels[i]),*const *child=0;
         if(!text || !strcmp(labels[i],"Help") || !strcmp(labels[i],"About"))continue;
-        if(count<capacity){items[count].head=labels[i];items[count++].text=text;}
+        if(count<capacity){items[count].head=labels[i];items[count].symbol=0;items[count++].text=text;}
         if(!strcmp(labels[i],"Cartridge settings"))child=cartridge;
         if(!strcmp(labels[i],"In-game hotkeys"))child=hotkeys;
         for(;child && *child && count<capacity;child++){
-            items[count].head=*child;items[count++].text=Slot_SettingText(*child);
+            items[count].head=*child;items[count].symbol=0;items[count++].text=Slot_SettingText(*child);
         }
     }
     return count;

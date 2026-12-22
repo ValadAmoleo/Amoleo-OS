@@ -223,7 +223,7 @@ int main(int argc,char **argv)
     {
         unsigned total=sizeof(slot_setting_labels)/sizeof(*slot_setting_labels),pages,n;
         for(n=0;n<total;n++)CHECK(Slot_SettingText(slot_setting_labels[n])!=0);
-        pages=Slot_HelpScreen(slot_setting_labels,total,0,0,KEY_SELECT,KEY_START|KEY_SELECT);CHECK(pages>5 && pages<20);
+        pages=Slot_HelpScreen(slot_setting_labels,total,0,0,KEY_SELECT,KEY_START|KEY_SELECT);CHECK(pages>5 && pages<24);
         for(n=0;n<pages;n++){
             char name[24];Slot_HelpScreen(slot_setting_labels,total,n,1,KEY_SELECT,KEY_START|KEY_SELECT);
             snprintf(name,sizeof(name),"help-%u",n);shot(name);
@@ -294,6 +294,33 @@ int main(int argc,char **argv)
         /* A loose game has no folder of its own, so no flag. */
         while(strcmp(slot_shelf_names[slot_shelf[0]],"Letters"))CHECK(Slot_ChangeFolder(1));
         CHECK(!Slot_Region(0));
+    }
+
+    /* Symbols along the bottom of the label, one for each feature tag. */
+    {
+        unsigned w=slot_widths[0],i,n;char path[MAX_path_len];SlotCache *cache;
+        static const char *const tags[]={"[Link Cable Supported - Split Screen].txt","[Real-Time Clock].txt",
+            "[Rumble Support].txt","[Motion Sensor].txt","[Solar Sensor].txt","[GBC Enhanced].txt","[GBA Enhanced].txt",
+            "[Game Boy Player Enhanced].txt"};
+        CHECK(!Slot_TagFeature("[SGB Enhanced].txt") && !Slot_TagFeature("[GB Compatible].txt") &&
+              !Slot_TagFeature("[Not My Rip].txt"));
+        slot_platform=0;slot_shelf[0]=0;Slot_Scan();
+        while(strcmp(slot_shelf_names[slot_shelf[0]],"Backups"))CHECK(Slot_ChangeFolder(1));
+        for(n=0;n<slot_count && strcmp(pFilename_buffer[n].filename,"Drill Dozer.gba");n++){}
+        CHECK(n<slot_count);
+        for(i=0;i<sizeof(tags)/sizeof(*tags);i++){
+            FIL out;snprintf(path,sizeof(path),"/Games/GBA/Backups/Drill Dozer/%s",tags[i]);
+            CHECK(f_open(&out,path,FA_WRITE|FA_CREATE_ALWAYS)==FR_OK);f_close(&out);
+        }
+        CHECK(Slot_Tags(n)==((1u<<SLOT_FEATURES)-1)<<16);
+        slot_index[0]=n;Slot_ResetCache();Slot_FillCache();cache=Slot_GetCache(n);
+        /* Six fit; the clock is the second symbol, its top edge dark. */
+        CHECK(cache && Slot_CachedPixels(cache)[(17+45-11)*w+17+12+5]==SLOT_RGB(48,32,8));
+        CHECK(Slot_CachedPixels(cache)[(17+45-11+1)*w+17+12+4]==SLOT_RGB(40,40,47));
+        Slot_ReadTitle();Slot_DrawShelf(n,0,0,0);shot("symbols");
+        for(i=0;i<sizeof(tags)/sizeof(*tags);i++){
+            snprintf(path,sizeof(path),"/Games/GBA/Backups/Drill Dozer/%s",tags[i]);CHECK(f_unlink(path)==FR_OK);
+        }
     }
 
     /* While a shelf is read: its name and a spinner. */

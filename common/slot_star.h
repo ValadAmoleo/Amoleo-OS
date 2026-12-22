@@ -80,21 +80,79 @@ static unsigned Slot_TagRegion(const char *name)
     }
     return first|second<<8;
 }
-static unsigned Slot_Region(unsigned index)
+/* Features worth knowing before playing on a GBA, Analogue Pocket or Game Boy
+   Player, each shown as a symbol along the bottom of the label. */
+enum {SLOT_LINK,SLOT_CLOCK,SLOT_RUMBLE,SLOT_MOTION,SLOT_SOLAR,SLOT_COLOUR,SLOT_ADVANCE,SLOT_PLAYER,SLOT_FEATURES};
+static unsigned Slot_TagFeature(const char *name) /* a bit, or 0 */
 {
-    char path[MAX_path_len],*name,*folder;unsigned region=SLOT_NO_FLAG,length;
-    if(!Slot_CartPath(index,path,sizeof(path)))return SLOT_NO_FLAG;
+    static const struct {const char *name;unsigned feature;} tags[]={
+        {"[Link Cable Supported].txt",SLOT_LINK},
+        {"[Link Cable Supported - Split Screen].txt",SLOT_LINK},
+        {"[Link Cable Supported - Single Screen].txt",SLOT_LINK},
+        {"[Real-Time Clock].txt",SLOT_CLOCK},
+        {"[Rumble Support].txt",SLOT_RUMBLE},
+        {"[Rumble Support on Pocket].txt",SLOT_RUMBLE},
+        {"[Motion Sensor].txt",SLOT_MOTION},
+        {"[Solar Sensor].txt",SLOT_SOLAR},
+        {"[GBC Enhanced].txt",SLOT_COLOUR},
+        {"[GBC Compatible].txt",SLOT_COLOUR},
+        {"[GBA Enhanced].txt",SLOT_ADVANCE},
+        {"[Game Boy Player Enhanced].txt",SLOT_PLAYER}};
+    unsigned i;
+    for(i=0;i<sizeof(tags)/sizeof(*tags);i++)if(!strcasecmp(name,tags[i].name))return 1u<<tags[i].feature;
+    return 0;
+}
+/* The region in the low half, the feature bits above it. */
+static unsigned Slot_Tags(unsigned index)
+{
+    char path[MAX_path_len],*name,*folder;unsigned region=SLOT_NO_FLAG,features=0,length;
+    if(!Slot_CartPath(index,path,sizeof(path)))return 0;
     /* Only a game with a folder of its own, named after it, has tags. */
-    name=strrchr(path,'/');if(!name)return SLOT_NO_FLAG;
+    name=strrchr(path,'/');if(!name)return 0;
     *name++=0;
-    folder=strrchr(path,'/');if(!folder)return SLOT_NO_FLAG;
+    folder=strrchr(path,'/');if(!folder)return 0;
     folder++;length=strlen(folder);
-    if(strncasecmp(folder,name,length) || name[length]!='.' || strchr(name+length+1,'.'))return SLOT_NO_FLAG;
-    if(f_opendir(&slot_flag_dir,path)!=FR_OK)return SLOT_NO_FLAG;
-    while(!region && f_readdir(&slot_flag_dir,&slot_flag_info)==FR_OK && slot_flag_info.fname[0])
-        if(!(slot_flag_info.fattrib&AM_DIR))region=Slot_TagRegion(slot_flag_info.fname);
+    if(strncasecmp(folder,name,length) || name[length]!='.' || strchr(name+length+1,'.'))return 0;
+    if(f_opendir(&slot_flag_dir,path)!=FR_OK)return 0;
+    while(f_readdir(&slot_flag_dir,&slot_flag_info)==FR_OK && slot_flag_info.fname[0]){
+        if(slot_flag_info.fattrib&AM_DIR)continue;
+        if(!region)region=Slot_TagRegion(slot_flag_info.fname);
+        features|=Slot_TagFeature(slot_flag_info.fname);
+    }
     f_closedir(&slot_flag_dir);
-    return region;
+    return region|features<<16;
+}
+static unsigned Slot_Region(unsigned index){return Slot_Tags(index)&0xffffu;}
+/* A symbol, 11 by 10 with its border, at the given place in a picture. */
+static void Slot_Symbol(uint16_t *pixels,unsigned stride,unsigned feature)
+{
+    static const char *const shapes[SLOT_FEATURES][8]={
+        {"         ","kk     kk","kk     kk","kkkkkkkkk","kkkkkkkkk","kk     kk","kk     kk","         "},
+        {"  kkkkk  "," k  k  k ","k   k   k","k   kkk k","k       k","k       k"," k     k ","  kkkkk  "},
+        {"         "," k kkk k ","k  kkk  k"," k kkk k ","k  kkk  k"," k kkk k ","k  kkk  k","         "},
+        {"  kkkk k "," k    kk ","k    kkk ","k        ","        k"," kkk    k"," kk    k "," k kkkk  "},
+        {"    y    "," y  y  y ","   yyy   ","yyyyyyyyy","yyyyyyyyy","   yyy   "," y  y  y ","    y    "},
+        {"rrrrrrrrr","rrrrrrrrr","yyyyyyyyy","yyyyyyyyy","ggggggggg","ggggggggg","bbbbbbbbb","bbbbbbbbb"},
+        {"         "," ppppppp ","ppsssssp ","pksssssrp","pksssssrp"," psssssp "," ppppppp ","         "},
+        {"  ppppp  "," p   pp  ","ppppp p  ","pwwwp p  ","pwwwp p  ","pwwwp p  ","pwwwpp   ","ppppp    "}};
+    unsigned x,y;
+    for(y=0;y<10;y++)for(x=0;x<11;x++){
+        uint16_t colour=SLOT_RGB(48,32,8);
+        if(x && x<10 && y && y<9){
+            switch(shapes[feature][y-1][x-1]){
+                case 'k':colour=SLOT_RGB(40,40,47);break;
+                case 'y':colour=SLOT_RGB(232,160,0);break;
+                case 'r':colour=SLOT_RGB(206,30,48);break;
+                case 'g':colour=SLOT_RGB(20,140,70);break;
+                case 'b':colour=SLOT_RGB(24,52,140);break;
+                case 'p':colour=SLOT_RGB(94,66,160);break;
+                case 's':colour=SLOT_RGB(150,190,120);break;
+                case 'w':colour=SLOT_RGB(190,170,230);break;
+                default:colour=SLOT_RGB(250,250,250);
+            }
+        }
+        pixels[y*stride+x]=colour;
+    }
 }
 static uint16_t Slot_FlagPixel(unsigned region,unsigned x,unsigned y) /* 11 by 8 */
 {
@@ -122,15 +180,17 @@ static uint16_t Slot_FlagPixel(unsigned region,unsigned x,unsigned y) /* 11 by 8
         default:return x>=1 && x<=3 && y>=1 && y<=3?gold:red;
     }
 }
-static void Slot_Flag(uint16_t *pixels,unsigned index)
+static void Slot_TagBadges(uint16_t *pixels,unsigned index)
 {
-    unsigned platform=Slot_GamePlatform(index),width=slot_widths[platform],x,y;
+    unsigned platform=Slot_GamePlatform(index),width=slot_widths[platform],x,y,feature,shown=0;
     unsigned left=(platform==0?16:15)+1,top=platform==0?18:platform==1?33:38;
-    unsigned region=Slot_Region(index),first=region&255,second=region>>8;
-    if(!first)return;
-    for(y=0;y<10;y++)for(x=0;x<13;x++)
+    unsigned bottom=platform==0?17+45:platform==1?32+66:37+66;
+    unsigned tags=Slot_Tags(index),first=tags&255,second=(tags>>8)&255;
+    if(first)for(y=0;y<10;y++)for(x=0;x<13;x++)
         pixels[(top+y)*width+left+x]=x && x<12 && y && y<9?
             Slot_FlagPixel(second && x>6?second:first,x-1,y-1):SLOT_RGB(48,32,8);
+    for(feature=0;feature<SLOT_FEATURES && shown<6;feature++)
+        if(tags&(1u<<(16+feature)))Slot_Symbol(pixels+(bottom-11)*width+left+12*shown++,width,feature);
 }
 /* Everything drawn onto a cartridge's label. */
-static void Slot_Badges(uint16_t *pixels,unsigned index){Slot_Star(pixels,index);Slot_Flag(pixels,index);}
+static void Slot_Badges(uint16_t *pixels,unsigned index){Slot_Star(pixels,index);Slot_TagBadges(pixels,index);}
