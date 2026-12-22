@@ -3,7 +3,7 @@
 static void Slot_ShowAbout(void);
 /* No in-game hooks or clock on the X5, so no hotkey or clock rows. */
 static const char *const slot_setting_labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel",
-    "UI sounds","Remember shelf","Start shelf","Font","Show titles","EverDrive menu","Help","About"};
+    "UI sounds","Remember shelf","Start shelf","Font","Show titles","Exit to EverDrive menu","Help","About"};
 static void SlotEd_SettingsMenu(void)
 {
     const char *const *labels=slot_setting_labels;
@@ -15,7 +15,7 @@ static void SlotEd_SettingsMenu(void)
             const char *values[]={Slot_ThemeName(),
                 slot_skeuo?"On":"Off",slot_animations?"On":"Off",slot_wrap?"On":"Off",
                 launcher_sounds_enabled?"On":"Off",slot_remember?"On":"Off",Slot_StartName(),
-                slot_chunky_font?"Chunky":"Thin",slot_show_titles?"On":"Off",">","",""};
+                slot_chunky_font?"Chunky":"Thin",slot_show_titles?"On":"Off","","",""};
             Slot_Settings(labels,values,total,selected);Slot_HelpRow(labels[selected]);
             slot_redraw_top=0;slot_redraw_bottom=160;Slot_Present();dirty=0;
         }else if(Slot_HelpMoved(labels[selected])){

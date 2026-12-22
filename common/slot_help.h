@@ -21,6 +21,7 @@ static const char *Slot_SettingText(const char *label)
         {"Cartridge settings","LED and kernel options from the original firmware."},
         {"In-game hotkeys","The buttons that return to the shelf or open the in-game menu."},
         {"EverDrive menu","Opens the EverDrive's own file browser."},
+        {"Exit to EverDrive menu","Leaves slot. for the EverDrive's own menu until you power off."},
         {"Help","The controls, and what each setting does."},
         {"About","Version and credits."},
         {"Year","A or Right adds one, Left takes one away."},
