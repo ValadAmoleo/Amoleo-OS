@@ -2,7 +2,7 @@
 
 > **This is a fork** of [FrankieT19/slot-advance](https://github.com/FrankieT19/slot-advance), based on v1.4, for the original Omega Definitive Edition and the EverDrive GBA Pro.
 >
-> **You can't install this fork directly yet.** It has no releases, so there is nothing to download. You install the official v1.4 release and then replace one file with one you build yourself: see [Install](#install).
+> **This fork is not a complete installation.** Install the official v1.4 release first, then copy this fork's file over it: see [Install](#install).
 >
 > The changes are covered by computer-based tests and both builds compile, but they **have not been tested on a real cartridge**. Back up your SD card and saves first.
 
@@ -36,34 +36,38 @@ The newer DE B / EZODE-B and EverDrive GBA Mini / X5 are not supported.
 2. Copy everything inside the **`SD_CARD`** folder (not the folder itself) to the **top level of your SD card**. Keep your saves, `USERNAME.TXT` and, on the Pro, your existing `edgba` folder: add to it rather than replacing it.
 3. Follow the steps for your cartridge in the ZIP's README. On the Omega DE, turn on the GBA while holding **R**. On the Pro, select **`slot-advance-pro.efu`** in the original EverDrive file browser and choose **Install Firmware**.
 
-### 2. Build this fork
+### 2. Copy this fork's file over it
 
-Get the source, then install devkitPro's `gba-dev` toolchain and Python 3.10 or newer. More detail is in the [build instructions](docs/BUILD.md).
+Download the file for your cartridge from [this fork's release](https://github.com/ValadAmoleo/slot-advance/releases/tag/v1.4-fork.1).
+
+| Cartridge | Download | Put it here on the card |
+| --- | --- | --- |
+| Original Omega DE | `ezkernelnew.bin` | Top level, replacing the official one |
+| EverDrive GBA Pro | `FRONTEND.BIN` | `SLOTADV/FRONTEND.BIN`, replacing the official one |
+
+**Omega DE:** put the card back, turn on the GBA while holding **R** and follow the on-screen instructions.
+
+**EverDrive GBA Pro:** this fork only changes the menu file, so install the official `slot-advance-pro.efu` from step 1 and leave it installed. There is nothing else to flash.
+
+If you later copy the official release onto the card again, it overwrites this fork's file: repeat this step.
+
+### Building it yourself (optional)
+
+Install devkitPro's `gba-dev` toolchain and Python 3.10 or newer, then see the [build instructions](docs/BUILD.md).
 
 ```sh
 git clone https://github.com/ValadAmoleo/slot-advance.git
 cd slot-advance
-```
-
-**Omega DE**
-
-```sh
 python tools/build.py --target omega-de --devkitpro C:/devkitPro
 ```
 
-Copy `release/omega-de/ezkernelnew.bin` to the top level of the card, replacing the official one. Put the card back, turn on the GBA while holding **R** and follow the on-screen instructions.
-
-**EverDrive GBA Pro**
-
-The Pro build also needs the official EverDrive firmware `edgba-pro-fw-v26.1026.efu`, which is in the upstream ZIP's `RESTORE` folder.
+That writes `release/omega-de/ezkernelnew.bin`. The Pro build also needs the official EverDrive firmware `edgba-pro-fw-v26.1026.efu`, which is in the upstream ZIP's `RESTORE` folder:
 
 ```powershell
 python tools/build_everdrive.py --firmware path/to/edgba-pro-fw-v26.1026.efu --output-dir work/pro-release
 ```
 
-Copy `work/pro-release/SD_CARD/SLOTADV/FRONTEND.BIN` to `SLOTADV/FRONTEND.BIN` on the card. This fork only changes that menu file, so the official `slot-advance-pro.efu` from step 1 stays installed.
-
-If you later copy the official release onto the card again, it overwrites your build: repeat step 2's copy.
+The menu file is then `work/pro-release/SD_CARD/SLOTADV/FRONTEND.BIN`.
 
 ## Where to put games
 
