@@ -3,7 +3,7 @@
 
 /* A on a game with other versions: the cartridge lifts and splits into one per
    version, each named. Left/Right chooses, A or Down drops that one in, Up or B
-   closes it, and Start opens that copy's own menu where it has one. */
+   closes it, and Select opens that copy's own menu where it has one. */
 #define SLOT_SPLIT_FRAMES 12
 #define SLOT_SPLIT_BANKS 5
 static unsigned Slot_VersionMenu(unsigned version); /* slot_game_menu.h */
@@ -202,10 +202,15 @@ static unsigned Slot_PickVersion(void)
         }
         VBlankIntrWait();UIAudio_Update();scanKeys();down=keysDown();
         if(!armed){if(!keysHeld())armed=1;continue;}
-        if(down&KEY_START) {
+        if(down&KEY_SELECT) {
             /* This copy's own menu, over the shelf showing its cartridge. */
             Slot_ShowVersion(index,chosen);
-            if(Slot_VersionMenu(chosen)) {
+            unsigned shown=Slot_VersionMenu(chosen);
+            if(shown==2) { /* taken off the Favourites shelf */
+                Slot_DropArt();Slot_FillCache();slot_old_coverage_safe=0;
+                return 0;
+            }
+            if(shown) {
                 Slot_DropArt();
                 for(i=0;i<SLOT_SPLIT_BANKS;i++)held[i]=SLOT_VERSIONS;
                 armed=0;dirty=1;

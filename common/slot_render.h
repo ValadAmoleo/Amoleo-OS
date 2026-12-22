@@ -450,12 +450,13 @@ static void Slot_SettingsPage(const char *title,const char *const *labels,const 
     Slot_Clock();
 }
 /* The Version row, when there is one, is first and takes a second line for the name. */
+static const char *slot_panel_title="Game options";
 static void Slot_GameOptionsPanel(unsigned selected,const char *const *labels,const char *const *values,
                                   unsigned count,const char *version)
 {
     unsigned i;int height=30+(int)count*17+(version?15:0),top=(150-height)/2,y=top+24;
     Slot_Rect(10,top,220,height,Slot_PanelGround());
-    Slot_Centred("Game options",top+7,Slot_PanelInk());
+    Slot_Centred(slot_panel_title,top+7,Slot_PanelInk());
     for(i=0;i<count;i++){
         unsigned two=!i && version;uint16_t ink=Slot_PanelInk();
         if(i==selected){Slot_Rect(17,y-2,206,two?29:14,Slot_SelectionGround());ink=Slot_SelectionInk();}

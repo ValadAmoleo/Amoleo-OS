@@ -1161,7 +1161,7 @@ static void Slot_Run(void)
 #ifdef SLOT_EVERDRIVE_PRO
             SlotEd_NativeMenu();
 #else
-            Slot_CancelArt();Slot_ClearNav();Slot_CartBack();Slot_SaveConfig();modal=1;
+            if(slot_platform==SLOT_FAVOURITES){Slot_LeaveFavourites();modal=1;}
 #endif
 #ifdef SLOT_EVERDRIVE_PRO
         } else if(down&KEY_SELECT) {

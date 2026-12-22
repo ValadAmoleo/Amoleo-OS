@@ -427,8 +427,8 @@ static void menu_tests(void)
     events(KEY_B,0,KEY_RIGHT,KEY_B,0);Slot_CartBack();CHECK(slot_addon==0);
     {SlotGameOptions game;char path[256];CHECK(Slot_OptionsPath(path));CHECK(Slot_GameLoad(path,&game));CHECK(game.features==1);}
     slot_platform=1;slot_addon=0;
-    events(KEY_RIGHT,KEY_B,0,0,0);Slot_CartBack();CHECK(slot_addon==0 && mock_event==0);
-    slot_platform=2;Slot_CartBack();CHECK(mock_event==0);
+    events(0,KEY_B,0,0,0);Slot_CartBack();CHECK(slot_addon==0 && mock_event==2); /* GB: only the favourite row */
+    slot_platform=2;events(0,KEY_B,0,0,0);Slot_CartBack();CHECK(mock_event==2);
     events(KEY_A,KEY_A,0,KEY_B,0);Slot_ShowAbout();CHECK(mock_event==4);
     events(KEY_UP,KEY_A,KEY_A,0,KEY_B);mock_keys[5]=0;mock_keys[6]=KEY_B;
     Slot_SettingsMenu();CHECK(mock_event==7); /* About remains the last item after adding Help. */

@@ -10,7 +10,7 @@
 
 - A shelf for each folder of games, changed with Up/Down.
 - Other versions of a game (translations, hacks, other releases) kept with it: A splits the cartridge into one per version.
-- L/R jumps to the next letter, Select + L/R changes system, a Select tap adds or removes a favourite, and holding Select goes to Favourites.
+- L/R jumps to the next letter, Select + L/R changes system, a Select tap opens the game's options, and holding Select opens a favourites menu.
 - Favourites on the Omega DE, as on the GBA Pro.
 - "Put in NOR (Mode B)" in the B menu (Omega DE).
 - Scrolling titles, and the title and version on the loading screen.
@@ -156,11 +156,11 @@ Theme Studio resizes the image and saves `SYSTEM/SLOT/THEME.BIN`. It does not in
 | L / R | Jump to the previous or next letter, when you let go |
 | Hold L / R for 1 second | Change system, when you let go |
 | Select + L / R | Change system, including Favourites |
-| Select | Add or remove a favourite, when you let go |
-| Hold Select for 2 seconds | Go to Favourites, when you let go |
+| Select | Game options, when you let go |
+| Hold Select for 1 second | Favourites menu: add or remove a favourite, or go to Favourites |
 | Up / Down | Change folder shelf |
-| A | Play. A game with other versions splits into one cartridge per version: Left / Right to choose, A or Down to play, Up or B to go back, Start for that version's menu |
-| B | Game options and versions; back in menus |
+| A | Play. A game with other versions splits into one cartridge per version: Left / Right to choose, A or Down to play, Up or B to go back, Select for that version's options |
+| B | Back. On the Favourites shelf, back to the system you came from |
 | Start | Settings |
 
 In Settings, press **Up / Down** to choose an item, **A** to open or change it, and **B** to return to the previous menu. The bottom row describes the highlighted item, in Settings and its sub-menus, and **Help** lists all the descriptions.
@@ -173,9 +173,9 @@ By default, **Start + Select** opens the in-game menu. Hold **Select for three s
 
 A `[tag]` in a game's name that says where the copy came from (3DS eShop, Wii U eShop, Switch, Steam, Evercade, itch.io or a compilation) is shown as an icon on the cartridge instead. In the version split, a version that differs only by region is called Original and flies its flag. Files and folders are never renamed.
 
-### The B menu
+### Game options
 
-B on the shelf opens the menu for the original. For another version, press A to split the cartridge, choose it, then press Start.
+Select on the shelf opens the options for the original. For another version, press A to split the cartridge, choose it, then press Select. **Add to favourites** or **Remove favourite** is the last row, on every game.
 
 - **In-game features** and **Save type** (GBA games): press **A** or **Left / Right** to change. Choices are saved separately for each version. **Default** follows your usual boot mode. **Off** uses Clean boot on the Omega DE or Safe boot on the Pro. Leave **Save type** on **Auto** unless a game needs a specific type.
 - **Put in NOR (Mode B)** (Omega DE, GBA games): press **A** and confirm. This replaces whatever is in NOR. When the screen says it is ready, switch off and move the switch to B. Afterwards, move the switch back to A and start slot. advance once so the save is written back to the SD card.

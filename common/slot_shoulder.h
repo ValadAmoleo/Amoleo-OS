@@ -1,8 +1,10 @@
-/* L/R jump by first letter, or change system if held, both when let go. Select on its own toggles a favourite when let go,
-   or opens Favourites if it was held, so that Select held with L/R can switch
-   system either way. A Select already
-   held on arrival (the in-game return shortcut) does nothing. The frontend
-   provides Slot_ChangeShelf, Slot_ShowFavourites and Slot_FavouriteKey. */
+/* L/R jump by first letter, or change system if held, both when let go. Select
+   tapped opens the game's options; held, a menu for favourites, and Select held
+   with L/R still changes system. A Select already held on arrival (the in-game
+   return shortcut) does nothing. The frontend provides Slot_ChangeShelf,
+   Slot_ShowFavourites and Slot_FavouriteKey. */
+static void Slot_SelectTap(void);          /* slot_game_menu.h */
+static unsigned Slot_HoldMenu(void);
 static unsigned Slot_Initial(unsigned index)
 {
     unsigned char c=(unsigned char)Slot_GameFilename(index)[0]; /* anything but a letter is one group */
@@ -30,7 +32,7 @@ static void Slot_JumpLetter(int direction)
     slot_index[slot_platform]=next; slot_config_dirty=1; Slot_ReadTitle();
     UIAudio_PlaySfx(UI_SFX_MOVE); Slot_ResetCache(); Slot_FillCache();
 }
-#define SLOT_SELECT_HOLD 120 /* two seconds */
+#define SLOT_SELECT_HOLD 60 /* one second */
 #define SLOT_SHOULDER_HOLD 60 /* one second */
 static unsigned slot_select_up,slot_select_alone,slot_select_since,slot_select_long;
 static unsigned slot_hold_key,slot_hold_since,slot_hold_long;
@@ -70,17 +72,19 @@ static unsigned Slot_ShoulderKeys(unsigned down,unsigned held)
     }
     if(!slot_select_alone) return 0;
     if(select) {
-        if(slot_platform==SLOT_FAVOURITES || slot_vblanks-slot_select_since<SLOT_SELECT_HOLD) return 0;
-        if(slot_select_long){slot_toast_start=slot_vblanks;return 0;}
-        slot_select_long=1; Slot_Toast("Release for Favourites"); return 1;
+        if(slot_vblanks-slot_select_since<SLOT_SELECT_HOLD) return 0;
+        slot_select_alone=0; slot_toast=0;
+        return Slot_HoldMenu();
     }
     slot_select_alone=0;
-    if(slot_vblanks-slot_select_since>=SLOT_SELECT_HOLD) {
-        if(slot_platform==SLOT_FAVOURITES) return 0; /* already there */
-        slot_toast=0; Slot_CancelArt(); Slot_ClearNav();
-        if(Slot_ShowFavourites()) return 3;
-        Slot_Toast("No favourites yet"); return 1;
-    }
     if(!slot_count) return 0;
-    Slot_FavouriteKey(); return 1;
+    slot_toast=0; Slot_SelectTap(); return 1;
+}
+/* B on the Favourites shelf: back to the system it was opened from, by
+   stepping on from the shelf before it. */
+static void Slot_LeaveFavourites(void)
+{
+    Slot_CancelArt(); Slot_ClearNav();
+    slot_platform=(slot_last_platform+SLOT_SHELF_COUNT-1)%SLOT_SHELF_COUNT;
+    Slot_ChangeShelf(1);
 }

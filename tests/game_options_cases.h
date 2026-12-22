@@ -62,8 +62,8 @@ static void game_options_tests(void)
     CHECK(Slot_GameLoad(game.path,&loaded) && loaded.features==1);
     CHECK(Slot_GameSaveType(&loaded)==4); /* 5 -> 4, or Pro 5 -> 4. */
     events(0,KEY_LEFT,KEY_B,0,0);Slot_CartBack();CHECK(Slot_GameLoad(game.path,&loaded) && !loaded.features);
-    slot_platform=1;events(KEY_B,0,0,0,0);Slot_CartBack();CHECK(mock_event==0);
-    slot_platform=2;Slot_CartBack();CHECK(mock_event==0);
+    slot_platform=1;events(0,KEY_B,0,0,0);Slot_CartBack();CHECK(mock_event==2); /* GB: only the favourite row */
+    slot_platform=2;events(0,KEY_B,0,0,0);Slot_CartBack();CHECK(mock_event==2);
 #ifdef SLOT_EVERDRIVE_PRO
     {
         SlotFavourite *fav=&SLOT_FAVOURITE_ROWS[0];
@@ -73,7 +73,7 @@ static void game_options_tests(void)
         {char actual[256];CHECK(Slot_OptionsPath(actual) && !strcmp(actual,fav->path));}
         events(0,KEY_A,KEY_B,0,0);Slot_CartBack();
         CHECK(Slot_GameLoad(game.path,&loaded) && loaded.features==1);
-        fav->platform=2;events(KEY_B,0,0,0,0);Slot_CartBack();CHECK(mock_event==0);
+        fav->platform=2;events(0,KEY_B,0,0,0);Slot_CartBack();CHECK(mock_event==2);
     }
 #else
     for(i=0;i<3;i++){
@@ -84,6 +84,6 @@ static void game_options_tests(void)
         CHECK(gl_boot_mode_pref==(i==2?1:2) && slot_addon==1);
     }
 #endif
-    slot_platform=0;slot_count=0;Slot_CartBack();CHECK(mock_event==0);
+    slot_platform=0;slot_count=0;events(0,0,0,0,0);Slot_CartBack();CHECK(mock_event==0);
     f_unlink(file);f_unlink(backup);slot_index[0]=0;
 }
