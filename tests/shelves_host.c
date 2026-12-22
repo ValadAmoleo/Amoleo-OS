@@ -75,6 +75,22 @@ int main(int argc,char **argv)
     boots=mock_boots;Slot_Play();CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/Drill Dozer.gba"));
     back(KEY_RIGHT,KEY_B,0);CHECK(mock_boots==boots+1); /* B leaves without launching */
     slot_chunky_font=1;Slot_Scan();Slot_DrawShelf(1,0,0,0);shot("shelf-chunky");slot_chunky_font=0;
+    /* A on a game with versions splits it: the original first, B backs out. */
+    events(0,KEY_B,0,0,0);CHECK(!Slot_PickVersion() && !slot_launch_version);
+    events(0,KEY_A,0,0,0);CHECK(Slot_PickVersion() && slot_launch_version==0);
+    events(0,KEY_RIGHT,KEY_A,0,0);CHECK(Slot_PickVersion() && slot_launch_version==1);
+    events(0,KEY_LEFT,KEY_A,0,0);CHECK(Slot_PickVersion() && slot_launch_version==2);
+    boots=mock_boots;Slot_Play();CHECK(mock_boots==boots+1 && !slot_launch_version);
+    CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/Wii U eShop/Drill Dozer [Wii U eShop].gba"));
+    Slot_DrawShelf(1,0,0,0);Slot_ListVersions(1);
+    {
+        SlotCache *cache=Slot_GetCache(1);
+        const uint16_t *art=cache?Slot_CachedPixels(cache):Slot_Fallback(0);
+        Slot_SplitDraw(art,0,1,256);shot("split");
+        Slot_SplitDraw(art,0,0,128);shot("split-opening");
+    }
+    /* One version: straight in, no screen. */
+    slot_index[0]=0;events(0,0,0,0,0);CHECK(Slot_PickVersion() && !slot_launch_version);slot_index[0]=1;
     /* The menu on the second version. */
     events(0,KEY_RIGHT,0,0,0);mock_keys[100]=KEY_B;Slot_CartBack();shot("back");
     slot_index[0]=0;events(0,KEY_B,0,0,0);Slot_CartBack();shot("back-single");slot_index[0]=1;

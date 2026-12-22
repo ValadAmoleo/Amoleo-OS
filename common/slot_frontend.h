@@ -1034,6 +1034,9 @@ static unsigned Slot_RefreshClock(void)
     if(!strcmp(next,slot_time))return 0;
     memcpy(slot_time,next,6);return 1;
 }
+#ifndef SLOT_EVERDRIVE_PRO
+#include "slot_split.h"
+#endif
 static void Slot_EjectReplay(void)
 {
     unsigned start,elapsed,frame;
@@ -1144,7 +1147,7 @@ static void Slot_Run(void)
         } else if(down&KEY_SELECT) {
             SlotEd_NativeMenu();
 #endif
-        } else if(down&KEY_A) {Slot_Play();modal=1;}
+        } else if(down&KEY_A) {if(Slot_PickVersion())Slot_Play();modal=1;}
 #ifndef SLOT_EVERDRIVE_PRO
         if(down&(KEY_UP|KEY_DOWN|KEY_START|KEY_B|KEY_A))slot_toast=0;
 #endif

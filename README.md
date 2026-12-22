@@ -9,7 +9,7 @@
 ## What this fork adds
 
 - A shelf for each folder of games, changed with Up/Down.
-- Other versions of a game (translations, hacks, other releases) kept with it and chosen in the B menu.
+- Other versions of a game (translations, hacks, other releases) kept with it: A splits the cartridge into one per version.
 - L/R jumps to the next letter, Select + L/R changes system, a Select tap adds or removes a favourite, and holding Select goes to Favourites.
 - Favourites on the Omega DE, as on the GBA Pro.
 - "Put in NOR (Mode B)" in the B menu (Omega DE).
@@ -84,7 +84,7 @@ Games/
         Advance Wars.gba
       Drill Dozer/
         Drill Dozer.gba               <- A on the shelf plays this
-        English Translation/          <- a version, offered in the B menu
+        English Translation/          <- a version, offered when you press A
           Drill Dozer [English Translation].gba
   GB/
   GBC/
@@ -148,7 +148,7 @@ Theme Studio resizes the image and saves `SYSTEM/SLOT/THEME.BIN`. It does not in
 | Select | Add or remove a favourite, when you let go |
 | Hold Select for 2 seconds | Go to Favourites, when you let go |
 | Up / Down | Change folder shelf |
-| A | Play |
+| A | Play. A game with other versions splits into one cartridge per version: Left / Right to choose, A to play, B to go back |
 | B | Game options and versions; back in menus |
 | Start | Settings |
 
@@ -160,7 +160,7 @@ By default, **Start + Select** opens the in-game menu. Hold **Select for three s
 
 ### The B menu
 
-- **Version** (shown when a game has more than one): **Left / Right** to choose, **A** to play it. A on the shelf still plays the original.
+- **Version** (shown when a game has more than one): **Left / Right** to choose, **A** to play it. A on the shelf splits the cartridge so you can pick, with the original first.
 - **In-game features** and **Save type** (GBA games): press **A** or **Left / Right** to change. Choices are saved separately for each version. **Default** follows your usual boot mode. **Off** uses Clean boot on the Omega DE or Safe boot on the Pro. Leave **Save type** on **Auto** unless a game needs a specific type.
 - **Put in NOR (Mode B)** (Omega DE, GBA games): press **A** and confirm. This replaces whatever is in NOR. When the screen says it is ready, switch off and move the switch to B. Afterwards, move the switch back to A and start slot. advance once so the save is written back to the SD card.
 

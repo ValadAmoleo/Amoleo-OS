@@ -726,6 +726,7 @@ static unsigned Slot_RefreshClock(void)
     memcpy(slot_time,next,6);return 1;
 }
 
+#include "slot_split.h"
 static void Slot_EjectReplay(void)
 {
     unsigned start,elapsed,frame;
@@ -827,7 +828,7 @@ static void Slot_Run(void)
             Slot_CancelArt();Slot_ClearNav();Slot_SettingsMenu();modal=1;
         } else if((down&KEY_B) && slot_count){
             slot_toast=0;Slot_CancelArt();Slot_ClearNav();Slot_CartBack();modal=1;
-        } else if(down&KEY_A) {slot_toast=0;Slot_Play();modal=1;}
+        } else if(down&KEY_A) {slot_toast=0;if(Slot_PickVersion())Slot_Play();modal=1;}
         if(modal){Slot_ReadTitle();slot_title_start=slot_vblanks;Slot_ResumeNav(slot_count,slot_index[slot_platform],slot_wrap,slot_animations);nav_index=slot_index[slot_platform];pose=0;redraw=1;}
         base=(int)nav_index+(pose>>8);fraction=pose-(pose>>8)*256;
         if(redraw || art_changed || pose!=last_pose || base!=last_base) {

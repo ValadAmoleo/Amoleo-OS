@@ -149,7 +149,7 @@ static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,u
         {"Up / Down","Change folder shelf."},
         {"Select + L / R","Change system."},
         {"Select","Tap: add or remove a favourite. Hold 2 seconds: go to Favourites."},
-        {"A","Play the game."},
+        {"A","Play the game. With other versions, pick one: Left/Right, A plays, B goes back."},
         {"B","Game options and versions."},
         {"Start","Open Settings."},
         {"In menus","Up/Down chooses. A or Left/Right changes. B goes back."}};
