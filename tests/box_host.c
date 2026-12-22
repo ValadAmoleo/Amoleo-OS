@@ -21,7 +21,7 @@ static void save_view(const char *name)
 }
 static void render(const SlotBox *box,int angle,unsigned *visible_mask,unsigned *columns_used)
 {
-    int visible[4],x;unsigned i;
+    int visible[6]={0},x;unsigned i;
     Box_Project(box,angle,view_zoom,view_x,view_y,0,box_columns,visible);
     Box_Draw(box_pages[box_shown],box_columns);
     Box_Palette(box,angle,0,visible,view_palette);
@@ -211,6 +211,7 @@ int main(int argc,char **argv)
     f_mkdir("/Games/GBA");put_file("/Games/GBA/Super Mario Advance.gba","ROM",3);
     f_mkdir(SLOT_DIR "/BOXES/GBA");size=fake(data,128,128,23,13);
     put_file(SLOT_DIR "/BOXES/GBA/Super Mario Advance.box",data,size);
+    f_mkdir(SLOT_DIR "/MANUALS");f_mkdir(SLOT_DIR "/MANUALS/GBA");put_file(SLOT_DIR "/MANUALS/GBA/Super Mario Advance.man","SBM2",4);
     slot_platform=0;Slot_Scan();events(0,KEY_B,0,0,0);Slot_CartBack();
     {
         char path[1400];FILE *f;snprintf(path,sizeof(path),"%s/../box-menu.ppm",card_root);f=fopen(path,"wb");
@@ -248,24 +249,99 @@ int main(int argc,char **argv)
         f_close(&file);
         size=fake(data,128,128,23,15);CHECK(Box_Parse(&box,data,size));
         memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
-        mock_keys[2]=KEY_A;                       /* tap */
+        for(i=2;i<120;i++)mock_keys[i]=KEY_A;     /* A zooms on past the limit, as R does */
         CHECK(Box_View(&box,"a",&state,1)==0);
         memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
         for(i=2;i<120;i++)mock_keys[i]=KEY_R;     /* on past the limit */
         CHECK(Box_View(&box,"r",&state,1)==0 && state.zoom==BOX_ZOOM_MAX);
         memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
-        mock_keys[2]=KEY_A;mock_keys[3]=KEY_A|KEY_LEFT;mock_keys[6]=KEY_B;
-        CHECK(Box_View(&box,"turn",&state,1)==-1);/* A with the D-pad is not a tap */
+        mock_keys[2]=KEY_R;mock_keys[3]=KEY_SELECT|KEY_LEFT;mock_keys[6]=KEY_B;mock_keys[10]=KEY_B;
+        CHECK(Box_View(&box,"turn",&state,1)==-1);/* B unzooms, then leaves */
+        CHECK(state.zoom==BOX_ZOOM_MIN);
         memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
-        mock_keys[2]=KEY_A;mock_keys[6]=KEY_B;
+        mock_keys[2]=KEY_A;mock_keys[6]=KEY_B;mock_keys[10]=KEY_B;
         CHECK(Box_View(&box,"none",&state,0)==-1);/* no close-ups: A does nothing */
         CHECK(f_open(&file,"/SYSTEM/big.big",FA_READ)==FR_OK);
         for(n_back=0;n_back<2;n_back++){
             memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
             mock_keys[2]=KEY_DOWN;mock_keys[3]=KEY_RIGHT;mock_keys[6]=n_back?KEY_L:KEY_B;
-            CHECK(Box_CloseUp(&file,0));CHECK(mock_event==7);
+            {int side=0;CHECK(Box_CloseUp(&file,&side,1));CHECK(mock_event==7 && side==0);}
         }
+        /* Select folds round the box: up to the top, up again to the back. */
+        CHECK(box_next[0][2]==4 && box_next[5][2]==0 && box_next[4][2]==2);
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_SELECT|KEY_UP;mock_keys[8]=KEY_B;
+        {int side=0;CHECK(Box_CloseUp(&file,&side,1) && mock_event==9 && side==4);}
+        CHECK((box_pages[box_shown][(20*240+60)/2]&255)==1);   /* the grey square */
+        CHECK((box_pages[box_shown][(20*240+10)/2]&255)==0);
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_SELECT|KEY_UP;mock_keys[4]=KEY_SELECT|KEY_UP;mock_keys[6]=KEY_SELECT|KEY_DOWN;
+        mock_keys[8]=KEY_SELECT|KEY_UP;mock_keys[10]=KEY_B;
+        {int side=0;CHECK(Box_CloseUp(&file,&side,1) && mock_event==11 && side==0);}
+        /* and the box comes back turned to whichever side that was */
+        for(i=0;i<6;i++){BoxViewState back={0};Box_TurnTo(&back,i);CHECK(Box_Facing(back.angle,back.pitch)==(int)i);}
         f_close(&file);
+    }
+
+    /* Manuals: a page opens whole, turns with Left and Right and zooms with R or A. */
+    {
+        static unsigned char book[1024+2*(512+216*160)+2*(512+360*272)];
+        unsigned at=1024,n,z;FIL file;BoxBig big;
+        memset(book,0,sizeof(book));memcpy(book,"SBM2",4);book[4]=2;
+        for(n=0;n<2;n++) for(z=0;z<2;z++){
+            unsigned char *e=book+8+n*16+z*8;
+            unsigned w=z?360:216,h=z?270:160;
+            e[0]=w&255;e[1]=w>>8;e[2]=h&255;e[3]=h>>8;e[4]=at&255;e[5]=at>>8;e[6]=at>>16;
+            /* page one is colour 1 whole and 2 zoomed; page two 3 and 4 */
+            memset(book+at+512,n*2+z+1,w*h);at+=(512+w*h+511)/512*512;
+        }
+        f_mkdir(SLOT_DIR "/MANUALS");f_mkdir(SLOT_DIR "/MANUALS/GBC");
+        slot_platform=2;Slot_Scan();CHECK(!Slot_HasManual());
+        put_file(SLOT_DIR "/MANUALS/GBC/Boxed.man",book,at);
+        CHECK(Slot_HasManual());
+        CHECK(f_open(&file,SLOT_DIR "/MANUALS/GBC/Boxed.man",FA_READ)==FR_OK);
+        CHECK(Manual_Pages(&file)==2 && Manual_Open(&big,&file,1,0) && big.width==216 && Manual_Open(&big,&file,1,1) && big.width==360);
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_RIGHT;mock_keys[4]=KEY_DOWN;mock_keys[5]=KEY_RIGHT;mock_keys[10]=KEY_B;
+        CHECK(Manual_Read(&file) && mock_event==11);
+        CHECK((box_pages[box_shown][(80*240+120)/2]&255)==3); /* page two whole, and no further */
+        CHECK((box_pages[box_shown][(80*240)/2]&255)==0);     /* with a margin beside it */
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_A;mock_keys[4]=KEY_RIGHT;mock_keys[6]=KEY_B;mock_keys[8]=KEY_A;mock_keys[10]=KEY_B;
+        mock_keys[12]=KEY_B;
+        CHECK(Manual_Read(&file) && mock_event==13); /* B zoomed in does not close */
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_A;mock_keys[4]=KEY_B;mock_keys[6]=KEY_B;
+        CHECK(Manual_Read(&file) && mock_event==7 && (box_pages[box_shown][(80*240+120)/2]&255)==1);
+        /* Select turns the page zoomed; L shows it whole again */
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_R;mock_keys[4]=KEY_SELECT|KEY_RIGHT;mock_keys[6]=KEY_L;mock_keys[8]=KEY_B;
+        CHECK(Manual_Read(&file) && mock_event==9 && (box_pages[box_shown][(80*240+120)/2]&255)==3);
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_RIGHT;mock_keys[4]=KEY_A;mock_keys[6]=KEY_SELECT|KEY_LEFT;
+        mock_keys[8]=KEY_B;mock_keys[10]=KEY_B;
+        CHECK(Manual_Read(&file) && mock_event==11 && (box_pages[box_shown][(80*240+120)/2]&255)==1);
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_RIGHT;mock_keys[4]=KEY_LEFT;mock_keys[6]=KEY_L;mock_keys[10]=KEY_B;
+        CHECK(Manual_Read(&file) && (box_pages[box_shown][(80*240+120)/2]&255)==1);
+        f_close(&file);
+        /* the menu offers it beside the box */
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_B;Slot_CartBack();CHECK(mock_event==3);
+    }
+
+    /* The version split reads each cart's art at its stored size. */
+    {
+        static uint16_t cart[120*71];const uint16_t *art[SLOT_SPLIT_BANKS];
+        SlotSplitLayout at;int x,y,y0,bad=0;
+        for(y=0;y<71;y++)for(x=0;x<120;x++)cart[y*120+x]=(uint16_t)(y+1);
+        for(i=0;i<SLOT_SPLIT_BANKS;i++)art[i]=cart;
+        slot_platform=0;slot_version_count=2;slot_frame=(uint16_t*)pReadCache;
+        strcpy(slot_version_names[0],"Original");strcpy(slot_version_names[1],"Other");
+        Slot_SplitDraw(art,0,0,256);at=Slot_SplitLayout(0);y0=at.centre-at.h/2-7;
+        for(y=0;y<at.h;y++)
+            bad+=slot_frame[(y0+y)*240+at.left+50]!=(uint16_t)((((unsigned)y*((71u<<16)/at.h))>>16)+1);
+        CHECK(!bad);
     }
 
     if(argc>2){

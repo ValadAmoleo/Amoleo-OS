@@ -8,7 +8,7 @@
 #if !defined(SLOT_EVERDRIVE_PRO) || defined(SLOT_X5)
 #define SLOT_BOX_ART 1
 #endif
-enum { SLOT_ROW_FEATURES, SLOT_ROW_SAVE, SLOT_ROW_NOR, SLOT_ROW_BOX, SLOT_ROW_FAVOURITE };
+enum { SLOT_ROW_FEATURES, SLOT_ROW_SAVE, SLOT_ROW_NOR, SLOT_ROW_BOX, SLOT_ROW_FAVOURITE, SLOT_ROW_MANUAL };
 static const char *Slot_FavouriteLabel(void)
 {return Slot_IsFavourite(slot_index[slot_platform])?"Remove favourite":"Add to favourites";}
 /* 0 if there was nothing to show; 2 if the game has left the shelf. */
@@ -21,7 +21,7 @@ static unsigned Slot_VersionMenu(unsigned version)
     static const char *const saves[]={"Auto","SRAM","EEPROM 8K","EEPROM 512","Flash 64K","Flash 128K"};
 #endif
     SlotGameOptions game,next;char path[256];unsigned selected=0,dirty=1,armed=0,save_type=0;
-    unsigned char rows[5];unsigned count=0,gba,versions,boxed=0;
+    unsigned char rows[6];unsigned count=0,gba,versions,boxed=0,manual=0;
     if(!slot_count)return 0;
     gba=Slot_MenuPlatform()==0;
 #ifdef SLOT_X5
@@ -33,6 +33,7 @@ static unsigned Slot_VersionMenu(unsigned version)
     versions=slot_version_count>1;
 #ifdef SLOT_BOX_ART
     boxed=Slot_HasBox(); /* no scans, no row */
+    manual=Slot_HasManual();
 #endif
     if(gba){
         rows[count++]=SLOT_ROW_FEATURES;rows[count++]=SLOT_ROW_SAVE;
@@ -41,6 +42,7 @@ static unsigned Slot_VersionMenu(unsigned version)
 #endif
     }
     if(boxed)rows[count++]=SLOT_ROW_BOX;
+    if(manual)rows[count++]=SLOT_ROW_MANUAL;
     rows[count++]=SLOT_ROW_FAVOURITE;
     memset(&game,0,sizeof(game));
     if(gba){
@@ -52,12 +54,13 @@ static unsigned Slot_VersionMenu(unsigned version)
     while(1){
         unsigned down,row=rows[selected],i;
         if(dirty){
-            const char *labels[5],*values[5];
+            const char *labels[6],*values[6];
             for(i=0;i<count;i++){
                 if(rows[i]==SLOT_ROW_FEATURES){labels[i]="In-game features";values[i]=features[game.features];}
                 else if(rows[i]==SLOT_ROW_SAVE){labels[i]="Save type";values[i]=saves[save_type];}
                 else if(rows[i]==SLOT_ROW_FAVOURITE){labels[i]=Slot_FavouriteLabel();values[i]="A";}
                 else if(rows[i]==SLOT_ROW_BOX){labels[i]="View box art";values[i]="A";}
+                else if(rows[i]==SLOT_ROW_MANUAL){labels[i]="Read manual";values[i]="A";}
                 else {labels[i]="Put in NOR (Mode B)";values[i]="A";}
             }
             Slot_DrawShelf(slot_index[slot_platform],0,0,0);
@@ -80,10 +83,10 @@ static unsigned Slot_VersionMenu(unsigned version)
                     if(Slot_FavouriteKey())return 2;
                     dirty=1;
                 }
-            }else if(row==SLOT_ROW_BOX){
+            }else if(row==SLOT_ROW_BOX || row==SLOT_ROW_MANUAL){
 #ifdef SLOT_BOX_ART
                 if(down&KEY_A){
-                    Slot_ViewBox();
+                    if(row==SLOT_ROW_BOX) Slot_ViewBox(); else Slot_ReadManual();
                     /* draw the menu before leaving the viewer's screen mode */
                     Slot_DrawShelf(slot_index[slot_platform],0,0,0);
                     slot_redraw_top=0;slot_redraw_bottom=160;

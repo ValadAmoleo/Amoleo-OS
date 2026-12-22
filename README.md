@@ -1,10 +1,10 @@
 # slot. advance (fork)
 
-> **This is a fork** of [FrankieT19/slot-advance](https://github.com/FrankieT19/slot-advance), based on v1.4, for the original Omega Definitive Edition and the EverDrive GBA Pro.
+> **This is a fork** of [FrankieT19/slot-advance](https://github.com/FrankieT19/slot-advance), based on v1.4, for the original Omega Definitive Edition, the EverDrive GBA Pro and the EverDrive GBA Mini / X5.
 >
 > **This fork is not a complete installation.** Install the official v1.4 release first, then copy this fork's file over it: see [Install](#install).
 >
-> The changes are covered by computer-based tests and both builds compile, but they **have not been tested on a real cartridge**. Back up your SD card and saves first.
+> The changes are covered by computer-based tests. The Omega DE and X5 builds have been run on real cartridges, though not every feature on each; the GBA Pro build **has not been tested on a real cartridge**. Back up your SD card and saves first.
 
 ## What this fork adds
 
@@ -19,6 +19,15 @@
 - The shelf's name and a spinner while a shelf is read.
 - A start shelf: choose which shelf opens at power on.
 - A scrolling description of the highlighted setting, also listed in Help.
+- The version split: A cuts the cartridge into one per version, each with its own label art, name and region flag.
+- Icons for where a copy came from (3DS, Wii U, Switch, Steam, Evercade and more) in place of the name tag.
+- **View box art** (Omega DE, X5): the retail box in 3D, turned, tilted and zoomed, with flat close-ups of each side. See [box art](docs/BOX_ART.md).
+- **Read manual** (Omega DE, X5): the instruction booklet, whole page or zoomed. See [manuals](docs/MANUALS.md).
+- An Appearance menu: a Time of day theme, and the console drawn at the foot of the shelf.
+- A spinner on the start screen while the card is read.
+- **EverDrive GBA Mini / X5** support: the same shelf in front of the stock menu.
+
+No box scans or manuals are included: you make them for your own card with the tools in `tools/`.
 
 The original EZ-FLASH Omega is untested with these changes: use the [upstream release](https://github.com/FrankieT19/slot-advance/releases) for it.
 
@@ -28,7 +37,7 @@ Cartridge carousels for GBA, GB and GBC, with label artwork, cartridge colours, 
 
 ## Install
 
-The newer DE B / EZODE-B and EverDrive GBA Mini / X5 are not supported.
+The newer DE B / EZODE-B is not supported. For the EverDrive GBA Mini / X5, see [its own steps](#everdrive-gba-mini--x5); the two steps below are for the Omega DE and GBA Pro.
 
 ### 1. Install the official v1.4 release
 
@@ -42,6 +51,8 @@ The newer DE B / EZODE-B and EverDrive GBA Mini / X5 are not supported.
 3. Follow the steps for your cartridge in the ZIP's README. On the Omega DE, turn on the GBA while holding **R**. On the Pro, select **`slot-advance-pro.efu`** in the original EverDrive file browser and choose **Install Firmware**.
 
 ### 2. Copy this fork's file over it
+
+The released files are older than box art, manuals and the other recent changes: for those, [build it yourself](#building-it-yourself-optional).
 
 Download the file for your cartridge from [this fork's release](https://github.com/ValadAmoleo/slot-advance/releases/tag/v1.4-fork.1).
 
@@ -73,6 +84,20 @@ python tools/build_everdrive.py --firmware path/to/edgba-pro-fw-v26.1026.efu --o
 ```
 
 The menu file is then `work/pro-release/SD_CARD/SLOTADV/FRONTEND.BIN`.
+
+### EverDrive GBA Mini / X5
+
+There is no download: you patch your own copy of the stock menu. Only the stock menu with SHA-256 `c6a8494d7c13e9fef4f96a09958d27eec1a63ccdef836e6e09b9399af30b8b39` is accepted.
+
+1. Back up the card, above all the `GBASYS` folder. Copy `GBASYS/GBAOS.GBA` somewhere safe.
+2. Install devkitPro as below, then run `python tools/build_x5.py C:/devkitPro path/to/your/GBAOS.GBA`.
+3. Copy `work/x5/FRONTEND.BIN` to `GBASYS/SLOT/FRONTEND.BIN` on the card.
+4. Copy `work/x5/GBAOS.GBA` over `GBASYS/GBAOS.GBA`.
+5. Make the cartridge artwork as for the other cartridges (see [Artwork](#artwork)).
+
+Hold **Select** while the cartridge starts to go to the stock menu instead; Settings also has **Exit to EverDrive menu**. To remove the fork, put your copy of `GBAOS.GBA` back.
+
+On the X5 there are no per-game features, save type or NOR options, and no in-game menu shortcuts.
 
 ## Where to put games
 
@@ -124,6 +149,31 @@ If Cart Studio offers **Download for slot. advance** instead, download and extra
 **Converter fallback:** if Cart Studio only supplies ordinary labels, make sure its `Labels` folder is on your card. Open **Label Converter.exe**, click **Select SD card...**, select the card's top-level folder, then click **Convert labels and shells**. Wait for **Done** before safely ejecting the card. You do not need to eject it between using Cart Studio and running the converter.
 
 Both cartridge families use the same converted artwork. To reuse it on another card, copy the whole `SYSTEM/SLOT` folder and keep the ROM filenames unchanged.
+
+## Box art and manuals
+
+Both appear in a game's options (tap **Select** on the shelf) when the card has a file for that game. They are made on your computer:
+
+```powershell
+python tools/make_box_art.py --card E:/ --cache D:/boxcache
+```
+
+```powershell
+python tools/make_manual.py --card E:/ --pages D:/scans/manual --only "Game"
+```
+
+Both need Python with Pillow; the box art tool also needs curl. Add `--dry` to the first to see what it would match. See [box art](docs/BOX_ART.md) and [manuals](docs/MANUALS.md).
+
+The 3D box, its close-ups and the manual share their controls:
+
+| Button | 3D box | Box close-up | Manual |
+| --- | --- | --- | --- |
+| D-pad | Turn and tilt; move when zoomed | Scroll | Whole page: Left / Right turn pages. Zoomed: scroll |
+| R or A | Zoom in; on past the limit for the close-up | | Zoom in |
+| L | Zoom out | Back to the box | Show the whole page |
+| B | Zoom out fully, then leave | Back to the box | Show the whole page, then leave |
+| Select + D-pad | Turn and tilt while zoomed | Next side of the box | Left / Right: turn the page while zoomed |
+| L + R | Opening view | | |
 
 ## Appearance
 

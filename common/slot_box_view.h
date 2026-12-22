@@ -58,25 +58,35 @@ static int Box_Facing(int angle,int pitch)
     for(f=1;f<6;f++) if(toward[f]>toward[best]) best=f;
     return best;
 }
+/* Turns the box square on to a side, for coming back from its close-up. */
+static void Box_TurnTo(BoxViewState *state,int face)
+{
+    static const short angles[6]={0,3*BOX_TURN/4,BOX_TURN/2,BOX_TURN/4,0,0};
+    state->angle=angles[face];
+    state->pitch=face==4?3*BOX_TURN/4:face==5?BOX_TURN/4:0;
+    state->pan_x=state->pan_y=0;
+}
 static int Box_Ease(int speed,int target,int frames)
 {
     if(speed<target){speed+=frames;if(speed>target)speed=target;}
     else {speed-=frames;if(speed<target)speed=target;}
     return speed;
 }
-/* The D-pad turns and tilts the box, R/L zoom in and out, B leaves. Zoomed in,
-   the D-pad moves around the picture, and holding A lets it turn the box again.
-   L and R together go back to the opening view. A tap of A, or zooming on past
-   the limit with R, asks for the close-up of the nearest face, if closeups has
-   one: the face is returned. Otherwise returns -1 when B leaves. The caller redraws its screen and then calls
-   Box_Leave, so the old display never shows the viewer's memory. */
+/* The controls every viewer shares: R or A zooms in, L zooms out, B steps back
+   (out of the zoom, then out of the viewer) and the D-pad moves. Unzoomed the
+   D-pad turns and tilts the box; zoomed in it moves around the picture, and
+   holding Select lets it turn the box again. L and R together go back to the
+   opening view. Zooming on past the limit asks for the close-up of the nearest
+   face, if closeups (the sides with pictures) has any: the face is returned. Otherwise returns -1 when B
+   leaves. The caller redraws its screen and then calls Box_Leave, so the old
+   display never shows the viewer's memory. */
 static int Box_View(const SlotBox *box,const char *name,BoxViewState *state,unsigned closeups)
 {
     int angle=0,speed=0,frames=1,pitch=0,tilt=0,drawn=-1,drawn_pitch=0,armed=0,visible[6]={0};
     int zoom=BOX_ZOOM_MIN,pan_x=0,pan_y=0,moved=0,rough=0,reset=0;
     unsigned clock;
     unsigned page=box_shown_page,down,held;
-    int tap=0,over=0,leave=-1;
+    int over=0,leave=-1;
     Box_Blank();
     Box_Name(name);
     angle=BOX_OPENING;
@@ -106,19 +116,19 @@ static int Box_View(const SlotBox *box,const char *name,BoxViewState *state,unsi
         } else VBlankIntrWait();
         UIAudio_Update(); scanKeys(); down=keysDown(); held=keysHeld();
         if(!armed){armed=!held;continue;}
-        if(down&KEY_B){UIAudio_PlayBack();break;}
-        { /* A on its own is a tap; held with the D-pad it turns a zoomed box */
-            int open=0;
-            if(down&KEY_A) tap=1;
-            if(held&(KEY_LEFT|KEY_RIGHT|KEY_UP|KEY_DOWN|KEY_L|KEY_R)) tap=0;
-            if(tap && !(held&KEY_A)){tap=0;open=1;}
-            if((held&KEY_R) && !(held&KEY_L) && zoom>=BOX_ZOOM_MAX) over+=(int)(slot_vblanks-clock);
-            else over=0;
-            if(over>=18){over=0;open=1;}
-            if(open) {
-                int face=Box_Facing(angle,pitch);
-                if(closeups&(1<<face)){UIAudio_PlaySfx(UI_SFX_MOVE);leave=face;break;}
-            }
+        if(down&KEY_B) {
+            UIAudio_PlayBack();
+            if(zoom==BOX_ZOOM_MIN) break;
+            zoom=BOX_ZOOM_MIN;pan_x=pan_y=0;moved=1;
+            clock=slot_vblanks;
+            continue;
+        }
+        if((held&(KEY_R|KEY_A)) && !(held&KEY_L) && zoom>=BOX_ZOOM_MAX) over+=(int)(slot_vblanks-clock);
+        else over=0;
+        if(over>=18) {
+            int face=Box_Facing(angle,pitch);
+            over=0;
+            if(closeups){UIAudio_PlaySfx(UI_SFX_MOVE);leave=face;break;}
         }
         if((held&(KEY_L|KEY_R))==(KEY_L|KEY_R) && !reset) {
             reset=1;
@@ -137,11 +147,11 @@ static int Box_View(const SlotBox *box,const char *name,BoxViewState *state,unsi
             clock=slot_vblanks;
             if(frames<1) frames=1;
             if(frames>6) frames=6;
-            if(held&KEY_R) zoom+=4*frames;
+            if(held&(KEY_R|KEY_A)) zoom+=4*frames;
             if(held&KEY_L) zoom-=4*frames;
             if(zoom>BOX_ZOOM_MAX) zoom=BOX_ZOOM_MAX;
             if(zoom<BOX_ZOOM_MIN) zoom=BOX_ZOOM_MIN;
-            moving=zoom>BOX_ZOOM_MIN && !(held&KEY_A);
+            moving=zoom>BOX_ZOOM_MIN && !(held&KEY_SELECT);
             /* the point in the middle stays there while zooming */
             pan_x=pan_x*zoom/old_zoom;pan_y=pan_y*zoom/old_zoom;
             if(moving) { /* the picture slides opposite to the D-pad, like a camera */

@@ -4,13 +4,16 @@ An optional row in a game's **B** menu that shows its retail box as an object yo
 can turn. It appears only for games that have a box file. Omega Definitive
 Edition only so far.
 
-- **Left/Right** turn the box and **Up/Down** tilt it, all the way round; **B**
-  goes back to the menu.
-- **R** zooms in (up to 2.5 times) and **L** out. Zoomed in, the D-pad moves
-  around the picture; hold **A** to turn and tilt.
+- **Left/Right** turn the box and **Up/Down** tilt it, all the way round.
+- **R** or **A** zooms in (up to 2.5 times) and **L** out. Zoomed in, the D-pad
+  moves around the picture; hold **Select** to turn and tilt.
+- **B** steps back: out of the zoom, then to the menu.
 - **L and R together** go back to the opening view.
-- **A**, or zooming on past the limit with **R**, opens the face nearest you flat
-  and large, small print and all. The D-pad scrolls; **B** or **L** returns.
+- Zooming on past the limit opens the face nearest you flat and large, small
+  print and all. The D-pad scrolls; **Select with the D-pad** moves to the
+  next side, folding round the box (Up from the front is the top, Up from the
+  bottom is the front). A side with no picture says so. **B** or **L** returns to
+  the box, turned to the side you were looking at.
 - While it moves the box is drawn at half resolution, and sharp once it stops.
 - Versions of a game share the cart's box.
 

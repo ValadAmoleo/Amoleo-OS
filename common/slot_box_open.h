@@ -4,6 +4,7 @@
 #include "slot_box.h"
 #include "slot_box_view.h"
 #include "slot_box_close.h"
+#include "slot_manual.h"
 /* The box file for the current game, named like its cartridge art. */
 static void Slot_BoxPath(char *path,unsigned size)
 {
@@ -18,6 +19,32 @@ static unsigned Slot_HasBox(void)
     if(f_open(&gfile,path,FA_READ)!=FR_OK) return 0;
     f_close(&gfile);
     return 1;
+}
+static void Slot_ManualPath(char *path,unsigned size)
+{
+    char stem[100];
+    Slot_Stem(slot_index[slot_platform],stem,sizeof(stem));
+    snprintf(path,size,SLOT_DIR "/MANUALS/%s/%s.man",slot_platform_names[Slot_MenuPlatform()],stem);
+}
+static unsigned Slot_HasManual(void)
+{
+    char path[256];
+    Slot_ManualPath(path,sizeof(path));
+    if(f_open(&gfile,path,FA_READ)!=FR_OK) return 0;
+    f_close(&gfile);
+    return 1;
+}
+/* Like the box viewer, this leaves the screen in its own mode. */
+static void Slot_ReadManual(void)
+{
+    char path[256];unsigned good=0;
+    Slot_ManualPath(path,sizeof(path));
+    if(f_open(&gfile,path,FA_READ)==FR_OK) {
+        good=Manual_Read(&gfile);
+        f_close(&gfile);
+    }
+    Slot_InvalidateFast();
+    if(!good){Box_Leave();Slot_Message("Manual could not be read","B: return");wait_btn();}
 }
 /* Loads into the frame buffer's memory (the menu redraws itself afterwards). */
 static void Slot_ViewBox(void)
@@ -48,8 +75,11 @@ static void Slot_ViewBox(void)
         if(face<0) break;
         good=0;
         if(f_open(&gfile,big,FA_READ)==FR_OK) {
-            good=Box_CloseUp(&gfile,face);
+            int side=face;
+            good=Box_CloseUp(&gfile,&side,closeups);
             f_close(&gfile);
+            if(side!=face) Box_TurnTo(&state,side); /* come back to where you got to */
+            face=side;
         }
         if(!good) closeups&=~(1u<<face); /* unreadable: just the box for this one */
     }

@@ -21,13 +21,10 @@ static unsigned Big_Faces(const unsigned char *header,unsigned got)
     if(got<8 || memcmp(header,"SBD1",4)) return 0;
     return header[4]&63;
 }
-static unsigned Big_Open(BoxBig *big,FIL *file,int face)
+/* entry: width (16 bits), height (16), offset (32), as in a file's table. */
+static unsigned Big_Load(BoxBig *big,FIL *file,const unsigned char *entry)
 {
-    unsigned char head[56];
-    const unsigned char *entry=head+8+face*8;
     unsigned offset,size;UINT got=0;
-    if(f_lseek(file,0)!=FR_OK || f_read(file,head,sizeof(head),&got)!=FR_OK || got!=sizeof(head)) return 0;
-    if(!(Big_Faces(head,got)&(1<<face))) return 0;
     big->width=entry[0]|entry[1]<<8;
     big->height=entry[2]|entry[3]<<8;
     offset=entry[4]|entry[5]<<8|entry[6]<<16|(unsigned)entry[7]<<24;
@@ -39,6 +36,13 @@ static unsigned Big_Open(BoxBig *big,FIL *file,int face)
     big->rows=BIG_RING/big->width;
     if(big->rows>big->height) big->rows=big->height;
     return f_lseek(file,offset)==FR_OK && f_read(file,box_palette,512,&got)==FR_OK && got==512;
+}
+static unsigned Big_Open(BoxBig *big,FIL *file,int face)
+{
+    unsigned char head[56];UINT got=0;
+    if(f_lseek(file,0)!=FR_OK || f_read(file,head,sizeof(head),&got)!=FR_OK || got!=sizeof(head)) return 0;
+    if(!(Big_Faces(head,got)&(1<<face))) return 0;
+    return Big_Load(big,file,head+8+face*8);
 }
 static unsigned Big_Read(BoxBig *big,int row,int count)
 {
@@ -85,21 +89,53 @@ static unsigned Big_Draw(BoxBig *big,uint16_t *page,int ox,int oy)
     }
     return 1;
 }
-/* D-pad scrolls; B or L goes back to the box. Returns 0 if it could not read. */
-static unsigned Box_CloseUp(FIL *file,int face)
+/* A side nobody has scanned: a grey square saying so. */
+static void Big_Missing(uint16_t *page)
 {
+    static const char text[]="No image available";
+    unsigned char line[240];
+    int y,x,i,col;
+    box_palette[0]=3|3<<5|4<<10; box_palette[1]=17|17<<5|17<<10; box_palette[2]=4|4<<5|5<<10;
+    for(y=0;y<160;y++) {
+        for(x=0;x<240;x++) line[x]=x>=56 && x<184 && y>=16 && y<144;
+        if(y>=74 && y<86)
+            for(i=0,x=(240-(int)(sizeof(text)-1)*6)/2;text[i];i++,x+=6)
+                for(col=0;col<8;col++)
+                    if(slot_font[(unsigned char)text[i]][y-74]&(128>>col)) line[x+col]=2;
+        for(x=0;x<240;x+=2) *page++=line[x]|line[x+1]<<8;
+    }
+}
+/* Where each side leads: Left, Right, Up, Down, folding round the box from the
+   side as read. Faces: front, right, back, left, top, bottom. */
+static const unsigned char box_next[6][4]={
+    {3,1,4,5},{0,2,4,5},{1,3,4,5},{2,0,4,5},{3,1,2,0},{3,1,0,2}};
+/* D-pad scrolls; Select with the D-pad turns to the next side; B or L goes back
+   to the box. closeups is the sides that have a picture; *side is the one to
+   open, and comes back as the one last shown. Returns 0 if a picture could not
+   be read. */
+static unsigned Box_CloseUp(FIL *file,int *side,unsigned closeups)
+{
+    int face=*side;
     BoxBig big;
-    int ox,oy,most_x,most_y,drawn=0,armed=0;
+    int ox=0,oy=0,most_x=0,most_y=0,load=1,has=0,drawn=0,armed=0;
     unsigned page=box_shown_page;
     Box_Blank();
-    if(!Big_Open(&big,file,face)) return 0;
-    most_x=big.width>240?big.width-240:0;
-    most_y=big.height>160?big.height-160:0;
-    ox=(most_x/2)&~3; oy=(most_y/2)&~1;
     while(1) {
+        if(load) {
+            has=(closeups>>face)&1;
+            most_x=most_y=0;
+            if(has) {
+                if(!Big_Open(&big,file,face)) return 0;
+                most_x=big.width>240?big.width-240:0;
+                most_y=big.height>160?big.height-160:0;
+            }
+            ox=(most_x/2)&~3; oy=(most_y/2)&~1;
+            load=drawn=0;
+        }
         if(!drawn) {
             page^=1;
-            if(!Big_Draw(&big,BOX_PAGE(page),ox,oy)) return 0;
+            if(!has) Big_Missing(BOX_PAGE(page));
+            else if(!Big_Draw(&big,BOX_PAGE(page),ox,oy)) return 0;
             VBlankIntrWait();
             Box_Show(page);box_shown_page=page;
             drawn=1;
@@ -110,6 +146,11 @@ static unsigned Box_CloseUp(FIL *file,int face)
             int x=ox,y=oy;
             if(!armed){armed=!held;continue;}
             if(down&(KEY_B|KEY_L)){UIAudio_PlayBack();break;}
+            if(held&KEY_SELECT) {
+                int way=down&KEY_LEFT?0:down&KEY_RIGHT?1:down&KEY_UP?2:down&KEY_DOWN?3:-1;
+                if(way>=0){face=box_next[face][way];*side=face;load=1;UIAudio_PlaySfx(UI_SFX_MOVE);}
+                continue;
+            }
             if(held&KEY_LEFT) x-=4;
             if(held&KEY_RIGHT) x+=4;
             if(held&KEY_UP) y-=4;
