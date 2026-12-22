@@ -188,6 +188,53 @@ int main(int argc,char **argv)
         CHECK(Slot_FavouriteKey());CHECK(slot_platform!=SLOT_FAVOURITES && slot_count);
     }
 
+    /* A favourite carries a star on its cartridge, on any shelf. */
+    {
+        unsigned w=slot_widths[0],gold=SLOT_RGB(255,206,48),at=(18+4)*w+(16+88-12)+5;SlotCache *cache;
+        slot_platform=0;slot_shelf[0]=0;slot_index[0]=0;Slot_Scan();
+        while(strcmp(slot_shelf_names[slot_shelf[0]],"Letters"))CHECK(Slot_ChangeFolder(1));
+        CHECK(!Slot_IsFavourite(1));cache=Slot_GetCache(1);CHECK(cache && Slot_CachedPixels(cache)[at]!=gold);
+        slot_index[0]=1;Slot_ReadTitle();Slot_FavouriteKey();
+        CHECK(Slot_IsFavourite(1) && !Slot_IsFavourite(0));
+        cache=Slot_GetCache(1);CHECK(cache && Slot_CachedPixels(cache)[at]==gold);
+        Slot_DrawShelf(1,0,0,0);slot_toast=0;shot("star");
+        Slot_FavouriteKey();cache=Slot_GetCache(1);CHECK(cache && Slot_CachedPixels(cache)[at]!=gold);
+    }
+
+    /* The start shelf: a system and folder, applied at power on. */
+    {
+        unsigned backups;
+        slot_start=0;CHECK(!strcmp(Slot_StartName(),"Last used"));
+        slot_platform=0;Slot_Scan();
+        while(strcmp(slot_shelf_names[slot_shelf[0]],"Backups"))CHECK(Slot_ChangeFolder(1));
+        backups=slot_shelf[0];Slot_ToggleStart();CHECK(slot_start==1 && !strcmp(Slot_StartName(),"This shelf"));
+        CHECK(Slot_ChangeFolder(1));CHECK(!strcmp(Slot_StartName(),"GBA"));
+        slot_config_dirty=1;CHECK(Slot_SaveConfig());slot_start=0;slot_start_folder=0;
+        Slot_ReadConfig();CHECK(slot_start==1 && slot_shelf[0]!=backups);
+        Slot_ApplyStart();CHECK(slot_platform==0 && slot_shelf[0]==backups && slot_index[0]==0);
+        Slot_Scan();Slot_ToggleStart();CHECK(!slot_start);
+        slot_start=SLOT_FAVOURITES+1;slot_start_folder=Slot_FolderHash("");Slot_ApplyStart();CHECK(slot_platform==SLOT_FAVOURITES);
+        slot_platform=0;slot_start=0;Slot_ApplyStart();CHECK(slot_platform==0);
+        Slot_Scan();
+    }
+
+    /* Every setting has its text, and the Help pages list them. */
+    {
+        unsigned total=sizeof(slot_setting_labels)/sizeof(*slot_setting_labels),pages,n;
+        for(n=0;n<total;n++)CHECK(Slot_SettingText(slot_setting_labels[n])!=0);
+        pages=Slot_HelpSettings(slot_setting_labels,total,0,0);CHECK(pages>1 && pages<12);
+        Slot_HelpSettings(slot_setting_labels,total,0,1);shot("help-settings");
+        {
+            const char *values[sizeof(slot_setting_labels)/sizeof(*slot_setting_labels)];
+            for(n=0;n<total;n++)values[n]="On";
+            values[10]="This shelf";
+            slot_vblanks=1000;Slot_Settings(slot_setting_labels,values,total,10);Slot_HelpRow(slot_setting_labels[10]);shot("settings-help");
+            CHECK(!Slot_HelpMoved(slot_setting_labels[10]));
+            slot_vblanks=1000+60+40;CHECK(Slot_HelpMoved(slot_setting_labels[10]));
+            Slot_HelpRow(slot_setting_labels[10]);CHECK(slot_help_offset==20);shot("settings-help-scrolled");
+        }
+    }
+
     printf("Shelf tests: %u checks, %u failed\n",checks,failed);
     return failed?1:0;
 }

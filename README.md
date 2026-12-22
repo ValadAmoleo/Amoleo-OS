@@ -14,6 +14,9 @@
 - Favourites on the Omega DE, as on the GBA Pro.
 - "Put in NOR (Mode B)" in the B menu (Omega DE).
 - Scrolling titles, and the title and version on the loading screen.
+- A star on the cartridge of each favourite.
+- A start shelf: choose which shelf opens at power on.
+- A scrolling description of the highlighted setting, also listed in Help.
 
 The original EZ-FLASH Omega is untested with these changes: use the [upstream release](https://github.com/FrankieT19/slot-advance/releases) for it.
 
@@ -145,7 +148,9 @@ Theme Studio resizes the image and saves `SYSTEM/SLOT/THEME.BIN`. It does not in
 | B | Game options and versions; back in menus |
 | Start | Settings |
 
-In Settings, press **Up / Down** to choose an item, **A** to open or change it, and **B** to return to the previous menu.
+In Settings, press **Up / Down** to choose an item, **A** to open or change it, and **B** to return to the previous menu. The bottom row describes the highlighted item, and **Help** lists all the descriptions.
+
+To open a particular shelf at power on, go to it, open Settings and press **A** on **Start shelf** so it shows **This shelf**. Press **A** again to return to **Last used**.
 
 By default, **Start + Select** opens the in-game menu. Hold **Select for three seconds** to return to the shelf with the eject animation. To change the shortcuts, open Settings and choose **In-game hotkeys**. On the Omega DE, set **Boot mode** to **Addons** in Settings to use the GBA shortcuts; this is the default. On EverDrive Pro, the GBA shortcuts work in games supported by its original in-game menu.
 
@@ -157,7 +162,7 @@ By default, **Start + Select** opens the in-game menu. Hold **Select for three s
 
 ### Favourites
 
-Favourites is its own shelf, sorted by name, mixing GBA, GB and GBC. On the Omega DE it also picks up favourites saved by the original DS Style menu.
+Favourites is its own shelf, sorted by name, mixing GBA, GB and GBC. Each favourite has a star on its cartridge. On the Omega DE it also picks up favourites saved by the original DS Style menu.
 
 GB/GBC borders are disabled by default. To hide the clock, open Settings and set **Show clock** to **Off**. To add your name to the footer, open `USERNAME.TXT` at the top level of the card in a text editor, enter your name on the first line and save the file. slot. advance displays up to 10 characters. Leave the file empty if you do not want a name.
 

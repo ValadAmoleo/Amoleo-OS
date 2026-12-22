@@ -75,7 +75,7 @@ static DIR slot_subdir EWRAM_BSS;
 static FILINFO slot_subinfo EWRAM_BSS;
 #endif
 static char slot_path[300] EWRAM_BSS;
-static char slot_line[384] EWRAM_BSS;
+static char slot_line[512] EWRAM_BSS;
 static unsigned slot_scan_missing=0;
 static unsigned slot_count;
 #ifndef SLOT_EVERDRIVE_PRO
@@ -83,6 +83,7 @@ static unsigned slot_count;
 #include "slot_favourites.h"
 #endif
 static const char *slot_toast;
+static unsigned slot_start,slot_start_folder;
 static unsigned slot_toast_start;
 
 #include "slot_theme_io.h"
@@ -129,6 +130,7 @@ static void Slot_Stem(unsigned index,char *out,unsigned size)
     snprintf(out,size,"%s",Slot_GameFilename(index));
     dot=strrchr(out,'.'); if(dot) *dot=0;
 }
+#include "slot_star.h"
 static void Slot_ReadTitle(void)
 {
     slot_title[0]=0;
@@ -214,6 +216,7 @@ static void Slot_FillCacheAround(int centre)
         snprintf(slot_path,sizeof(slot_path),SLOT_DIR "/%s/%s/%s.bmp",slot_skeuo?"CARTS":"CARTS_FLAT",slot_platform_names[platform],slot_line);
         slot_cache[i].missing=!Slot_LoadBMP(slot_path,(uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),platform);
         if(slot_cache[i].missing)Slot_LoadFallback((uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),slot_line,platform);
+        Slot_Star((uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),index);
         slot_cache[i].index=index; slot_cache[i].valid=1;
     }
 }
@@ -223,6 +226,7 @@ static void Slot_FinishArt(unsigned missing)
     SlotCache *cache=&slot_cache[slot_art_bank];
     Slot_CancelArt();
     if(missing){Slot_Stem(cache->index,slot_line,sizeof(slot_line));Slot_LoadFallback((uint16_t*)Slot_CachedPixels(cache),slot_line,Slot_GamePlatform(cache->index));}
+    Slot_Star((uint16_t*)Slot_CachedPixels(cache),cache->index);
     Slot_InvalidateFastSource(Slot_CachedPixels(cache));
     cache->valid=1;cache->missing=missing;slot_art_changed=1;
 }
@@ -337,6 +341,8 @@ static void Slot_ConfigSet(const char *name,unsigned value)
     else if(!strcmp(name,"GB") && value<MAX_files) slot_index[1]=value;
     else if(!strcmp(name,"GBC") && value<MAX_files) slot_index[2]=value;
     else if(!strcmp(name,"Clock") && value<2) slot_clock_visible=value;
+    else if(!strcmp(name,"Start") && value<=SLOT_SHELF_COUNT) slot_start=value;
+    else if(!strcmp(name,"StartFolder")) slot_start_folder=value;
     else if(!strcmp(name,"Shelf") && value<SLOT_SHELF_COUNT) slot_last_shelf=value;
     else if(!strcmp(name,"Favourite")) slot_index[SLOT_FAVOURITES]=value;
     else if(!strcmp(name,"Font") && value<2)slot_chunky_font=value;
@@ -349,7 +355,7 @@ static void Slot_ConfigSet(const char *name,unsigned value)
     else if(!strcmp(name,"GBShelf") && value<SLOT_SHELVES)slot_shelf[1]=value;
     else if(!strcmp(name,"GBCShelf") && value<SLOT_SHELVES)slot_shelf[2]=value;
 }
-static const char *const slot_config_keys[]={"Theme","Animations","Wrap","Sounds","Remember","Addons","Reset","States","Sleep","Platform","GBA","GB","GBC","Skeuomorphic","Clock","ReturnKey","MenuKeys","Font","Titles","GBAShelf","GBShelf","GBCShelf","Shelf","Favourite"};
+static const char *const slot_config_keys[]={"Theme","Animations","Wrap","Sounds","Remember","Addons","Reset","States","Sleep","Platform","GBA","GB","GBC","Skeuomorphic","Clock","ReturnKey","MenuKeys","Font","Titles","GBAShelf","GBShelf","GBCShelf","Shelf","Favourite","Start","StartFolder"};
 enum { SLOT_CONFIG_KEY_COUNT=sizeof(slot_config_keys)/sizeof(*slot_config_keys),
        SLOT_CONFIG_RETURN_KEY=15,SLOT_CONFIG_MENU_KEYS=16,SLOT_CONFIG_REQUIRED_MASK=(1u<<14)-1 };
 static int Slot_ConfigKey(const char *name)
@@ -373,7 +379,7 @@ static unsigned Slot_ReadConfigFile(const char *path)
         if(!equals || slot_line[0]=='#' || slot_line[0]==';') continue;
         *equals++=0; k=Slot_ConfigKey(slot_line);
         if(k>=0) {
-            unsigned limit=!strcmp(slot_line,"Shelf")?SLOT_SHELF_COUNT:!strcmp(slot_line,"Favourite")?SLOT_FAVOURITE_CAPACITY:k==0?4:k==9?3:k>=10 && k<=12?MAX_files:k>=19?SLOT_SHELVES:2;
+            unsigned limit=!strcmp(slot_line,"Start")?SLOT_SHELF_COUNT+1:!strcmp(slot_line,"StartFolder")?0x40000000u:!strcmp(slot_line,"Shelf")?SLOT_SHELF_COUNT:!strcmp(slot_line,"Favourite")?SLOT_FAVOURITE_CAPACITY:k==0?4:k==9?3:k>=10 && k<=12?MAX_files:k>=19?SLOT_SHELVES:2;
             if(!Slot_ParseNatural(equals,&value) ||
                (k==SLOT_CONFIG_RETURN_KEY?!Slot_SingleKey(value):
                 k==SLOT_CONFIG_MENU_KEYS?!Slot_MenuKeysValid(value):value>=limit)) { valid=0; break; }
@@ -387,6 +393,7 @@ static unsigned Slot_ReadConfigFile(const char *path)
     if(f_error(&gfile) || !ended || (seen&SLOT_CONFIG_REQUIRED_MASK)!=(version<3?8191:16383)) valid=0;
     if(f_close(&gfile)!=FR_OK) valid=0;
     if(valid) {
+        slot_start=0;slot_start_folder=0;
         slot_clock_visible=1;slot_chunky_font=0;slot_show_titles=0;
         slot_return_key=SLOT_DEFAULT_RETURN_KEY;slot_menu_keys=SLOT_DEFAULT_MENU_KEYS;
         for(i=0;i<SLOT_CONFIG_KEY_COUNT;i++)if(seen&(1u<<i))Slot_ConfigSet(slot_config_keys[i],pending[i]);
@@ -409,11 +416,11 @@ static unsigned Slot_SaveConfig(void)
     if(!slot_config_dirty) return 1;
     f_mkdir("/SYSTEM"); f_mkdir(SLOT_DIR);
     length=snprintf(slot_line,sizeof(slot_line),
-        "SlotOmega=3\nTheme=%u\nAnimations=%u\nWrap=%u\nSounds=%u\nRemember=%u\nAddons=%u\nReset=%u\nStates=%u\nSleep=%u\nPlatform=%u\nGBA=%u\nGB=%u\nGBC=%u\nSkeuomorphic=%u\nClock=%u\nReturnKey=%u\nMenuKeys=%u\nFont=%u\nTitles=%u\nGBAShelf=%u\nGBShelf=%u\nGBCShelf=%u\nShelf=%u\nFavourite=%u\nEnd=1\n",
+        "SlotOmega=3\nTheme=%u\nAnimations=%u\nWrap=%u\nSounds=%u\nRemember=%u\nAddons=%u\nReset=%u\nStates=%u\nSleep=%u\nPlatform=%u\nGBA=%u\nGB=%u\nGBC=%u\nSkeuomorphic=%u\nClock=%u\nReturnKey=%u\nMenuKeys=%u\nFont=%u\nTitles=%u\nGBAShelf=%u\nGBShelf=%u\nGBCShelf=%u\nShelf=%u\nFavourite=%u\nStart=%u\nStartFolder=%u\nEnd=1\n",
         slot_theme,slot_animations,slot_wrap,launcher_sounds_enabled,slot_remember,slot_addon,
         gl_reset_on,gl_rts_on,gl_sleep_on,slot_platform==SLOT_FAVOURITES?slot_last_platform:slot_platform,slot_index[0],slot_index[1],slot_index[2],slot_skeuo,slot_clock_visible,
         slot_return_key,slot_menu_keys,slot_chunky_font,slot_show_titles,slot_shelf[0],slot_shelf[1],slot_shelf[2],
-        slot_platform,slot_index[SLOT_FAVOURITES]);
+        slot_platform,slot_index[SLOT_FAVOURITES],slot_start,slot_start_folder);
     if(length>=sizeof(slot_line) || f_open(&gfile,SLOT_CONFIG_TMP,FA_CREATE_ALWAYS|FA_WRITE)!=FR_OK) return 0;
     result=f_write(&gfile,slot_line,length,&written);
     if(f_close(&gfile)!=FR_OK || result!=FR_OK || written!=length) return 0;
@@ -604,6 +611,7 @@ static void Slot_Scan(void)
     if(slot_index[slot_platform]>=slot_count)
         slot_index[slot_platform]=slot_platform==SLOT_FAVOURITES && slot_count?slot_count-1:0;
     folder_total=0; game_total_SD=slot_count; recents_view_active=0;
+    Slot_LoadStars();
     if(slot_platform!=SLOT_FAVOURITES) {
         snprintf(currentpath,sizeof(currentpath),"%s",slot_folder);
         f_chdir(currentpath);
@@ -672,6 +680,14 @@ static unsigned Slot_FavouriteKey(void)
         Slot_Toast(message);
         return 1;
     }
+    Slot_LoadStars();
+    {
+        unsigned i;
+        for(i=0;i<SLOT_CACHE_SLOTS;i++)if(slot_cache[i].valid && slot_cache[i].index==(int)index){
+            slot_cache[i].valid=0;Slot_InvalidateFastSource(Slot_CachedPixels(&slot_cache[i]));
+        }
+    }
+    Slot_FillCache();
     Slot_Toast(message);
     return 0;
 }
@@ -794,6 +810,8 @@ static void Slot_Play(void)
     SetMode(MODE_3|BG2_ENABLE); Slot_Scan();
 }
 static unsigned Slot_RefreshClock(void);
+#include "slot_start.h"
+#include "slot_help.h"
 #ifdef SLOT_EVERDRIVE_PRO
 #include "settings.h"
 #else
@@ -862,15 +880,21 @@ static void Slot_ShowAbout(void)
         if(Slot_DialogCanClose(&armed,keysHeld(),keysDown()))return;
     }
 }
+static const char *const slot_setting_labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel","UI sounds","Boot mode","Hold to return","Save states","Sleep patch","Remember shelf","Start shelf","Show clock","Font","Show titles","Set date and time","Cartridge settings","In-game hotkeys","Help","About"};
 static void Slot_ShowHelp(void)
 {
-    unsigned armed=0,page=0,dirty=1;
+    unsigned armed=0,page=0,dirty=1,total=sizeof(slot_setting_labels)/sizeof(*slot_setting_labels);
+    unsigned pages=2+Slot_HelpSettings(slot_setting_labels,total,0,0);
     while(1) {
         unsigned down;
-        if(dirty){Slot_Help(page,slot_return_key,slot_menu_keys);Slot_Present();dirty=0;}
+        if(dirty){
+            if(page<2)Slot_Help(page,slot_return_key,slot_menu_keys);
+            else Slot_HelpSettings(slot_setting_labels,total,page-2,1);
+            Slot_Present();dirty=0;
+        }
         VBlankIntrWait();UIAudio_Update();scanKeys();down=keysDown();
         if(Slot_DialogCanClose(&armed,keysHeld(),down))return;
-        if(armed && (down&(KEY_LEFT|KEY_RIGHT))){page^=1;dirty=1;}
+        if(armed && (down&(KEY_LEFT|KEY_RIGHT))){page=(page+(down&KEY_LEFT?pages-1:1))%pages;dirty=1;}
     }
 }
 static void Slot_HotkeysMenu(void)
@@ -910,8 +934,8 @@ static void Slot_SettingsMenu(void)
 #ifdef SLOT_EVERDRIVE_PRO
     SlotEd_SettingsMenu();
 #else
-    static const char *const labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel","UI sounds","Boot mode","Hold to return","Save states","Sleep patch","Remember shelf","Show clock","Font","Show titles","Set date and time","Cartridge settings","In-game hotkeys","Help","About"};
-    enum { total=sizeof(labels)/sizeof(*labels) };
+    const char *const *labels=slot_setting_labels;
+    enum { total=sizeof(slot_setting_labels)/sizeof(*slot_setting_labels) };
     const char *values[total];unsigned selected=0,dirty=1;
     Slot_ClearNav();
     while(1) {
@@ -921,10 +945,14 @@ static void Slot_SettingsMenu(void)
             values[1]=slot_skeuo?"On":"Off";values[2]=slot_animations?"On":"Off";values[3]=slot_wrap?"On":"Off";
             values[4]=launcher_sounds_enabled?"On":"Off";values[5]=slot_addon?"Addons":"Clean";
             values[6]=gl_reset_on?"On":"Off";values[7]=gl_rts_on?"On":"Off";values[8]=gl_sleep_on?"On":"Off";
-            values[9]=slot_remember?"On":"Off";values[10]=slot_clock_visible?"On":"Off";
-            values[11]=slot_chunky_font?"Chunky":"Thin";values[12]=slot_show_titles?"On":"Off";
-            values[13]=">";values[14]=">";values[15]=">";values[16]="";values[17]="";
-            Slot_Settings(labels,values,total,selected);Slot_Present();dirty=0;
+            values[9]=slot_remember?"On":"Off";values[10]=Slot_StartName();values[11]=slot_clock_visible?"On":"Off";
+            values[12]=slot_chunky_font?"Chunky":"Thin";values[13]=slot_show_titles?"On":"Off";
+            values[14]=">";values[15]=">";values[16]=">";values[17]="";values[18]="";
+            Slot_Settings(labels,values,total,selected);Slot_HelpRow(labels[selected]);
+            slot_redraw_top=0;slot_redraw_bottom=160;Slot_Present();dirty=0;
+        }else if(Slot_HelpMoved(labels[selected])){
+            Slot_HelpRow(labels[selected]);slot_redraw_top=SLOT_HELP_Y;slot_redraw_bottom=SLOT_HELP_Y+12;
+            Slot_Present();slot_redraw_top=0;slot_redraw_bottom=160;
         }
         VBlankIntrWait();UIAudio_Update();scanKeys();down=keysDown();repeat=keysDownRepeat()|down;
         if(slot_vblanks%60==0 && Slot_RefreshClock())dirty=1;
@@ -935,7 +963,7 @@ static void Slot_SettingsMenu(void)
         if(repeat&KEY_UP){selected=selected?selected-1:total-1;dirty=1;}
         if(repeat&KEY_DOWN){selected=(selected+1)%total;dirty=1;}
         if(down&(KEY_A|KEY_LEFT|KEY_RIGHT)) {
-            if(selected<=12)slot_config_dirty=1;
+            if(selected<=13)slot_config_dirty=1;
             dirty=1;
             switch(selected) {
                 case 0:Slot_CycleTheme(down&KEY_LEFT?-1:1);break;
@@ -943,16 +971,17 @@ static void Slot_SettingsMenu(void)
                 case 4:launcher_sounds_enabled^=1;break;case 5:slot_addon^=1;break;
                 case 6:gl_reset_on^=1;break;case 7:gl_rts_on^=1;break;case 8:gl_sleep_on^=1;break;
                 case 9:slot_remember^=1;break;
-                case 10:slot_clock_visible^=1;break;
-                case 11:slot_chunky_font^=1;break;
-                case 12:slot_show_titles^=1;break;
-                case 13:if(down&KEY_A)Slot_ClockMenu();break;
-                case 14:if(down&KEY_A)Slot_CartridgeSettings();break;
-                case 15:Slot_HotkeysMenu();break;
-                case 16:Slot_ShowHelp();break;
-                case 17:Slot_ShowAbout();break;
+                case 10:Slot_ToggleStart();break;
+                case 11:slot_clock_visible^=1;break;
+                case 12:slot_chunky_font^=1;break;
+                case 13:slot_show_titles^=1;break;
+                case 14:if(down&KEY_A)Slot_ClockMenu();break;
+                case 15:if(down&KEY_A)Slot_CartridgeSettings();break;
+                case 16:Slot_HotkeysMenu();break;
+                case 17:Slot_ShowHelp();break;
+                case 18:Slot_ShowAbout();break;
             }
-            if(selected<=12)Slot_SaveConfig();
+            if(selected<=13)Slot_SaveConfig();
         }
     }
 #endif
@@ -1022,6 +1051,7 @@ static void Slot_Run(void)
 #endif
     gl_show_Thumbnail=LAUNCHER_VIEW_LIST;launcher_sounds_enabled=1;gl_reset_on=1;
     Slot_ReadUsername();Slot_ReadConfig();Slot_ReadCustomTheme();Slot_RefreshClock();
+    if(!slot_return_pending)Slot_ApplyStart();
     if(slot_return_pending)
         slot_platform=slot_last_shelf==SLOT_FAVOURITES?SLOT_FAVOURITES:slot_return_platform;
     Slot_Scan();setRepeat(10,4);

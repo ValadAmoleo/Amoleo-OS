@@ -432,7 +432,7 @@ static void Slot_Help(unsigned page,unsigned hold,unsigned chord)
         "Save states On: save/load",
         "GB/GBC: B resumes the game."};
     uint16_t ink=Slot_Ink();Slot_BlankShelf();
-    Slot_Centred(page?"Help 2/2 - In-game":"Help 1/2 - Menu",14,ink);
+    Slot_Centred(page?"Help - In-game":"Help - Menu",14,ink);
     if(page){
         snprintf(hold_line,sizeof(hold_line),"Hold %s 3s: eject",Slot_KeyName(hold));
         snprintf(menu_line,sizeof(menu_line),"%s+%s: in-game menu",Slot_KeyName(chord^first),Slot_KeyName(first));

@@ -240,7 +240,7 @@ static unsigned checks,failed;
 static void check_text(const char *text,int x,int y,unsigned advance)
 {
     static int last_x,last_y,last_right;
-    if(check_text_bounds){
+    if(check_text_bounds && !slot_scrolling_text){ /* a marquee runs off screen by design */
         int right=x+(int)strlen(text)*advance;
         if(y==last_y && x!=last_x){
             if(x<last_right && right>last_x)printf("Text overlap: %s at %d,%d\n",text,x,y);

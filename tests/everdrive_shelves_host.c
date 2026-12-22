@@ -109,6 +109,11 @@ int main(int argc,char **argv)
     slot_shelf[0]=1;slot_index[0]=1;Slot_Scan();CHECK(!strcmp(pFilename_buffer[1].filename,"Broken.gba"));
     boots=mock_boots;mock_waits=0;Slot_Play();CHECK(mock_boots==boots && mock_waits==1);
 
+    /* A saved start shelf reads back, and the settings file stays valid. */
+    slot_platform=0;slot_shelf[0]=1;Slot_Scan();slot_start=0;Slot_ToggleStart();
+    slot_config_dirty=1;CHECK(Slot_SaveConfig());slot_start=0;slot_start_folder=0;slot_shelf[0]=0;
+    CHECK(Slot_ReadConfigFile(SLOT_CONFIG));CHECK(slot_start==1);
+    Slot_ApplyStart();CHECK(slot_platform==0 && slot_shelf[0]==1);slot_start=0;
     printf("Pro shelf tests: %u checks, %u failed\n",checks,failed);
     return failed?1:0;
 }
