@@ -103,9 +103,9 @@ static void Slot_SourceIcon(uint16_t *pixels,unsigned stride,unsigned source)
         /* Steam: the wheel and crank */
         {"nnnnnnnnnnn","nnnnnnwwwnn","nnnnnwnnnwn","nnnnnwnwnwn","nnnnnwnnnwn","wwnnwnwwwnn",
          "nwwwnwnnnnn","nnwnnnwnnnn","nnwnnnwnnnn","nnnwwwnnnnn","nnnnnnnnnnn"},
-        /* Evercade: the red E */
-        {"rrrrrrrrrrr","rrwwwwwwwrr","rrwwwwwwwrr","rrwwrrrrrrr","rrwwwwwwrrr","rrwwwwwwrrr",
-         "rrwwrrrrrrr","rrwwrrrrrrr","rrwwwwwwwrr","rrwwwwwwwrr","rrrrrrrrrrr"},
+        /* Evercade: Cadey, its cartridge mascot */
+        {"dddddddddrr","ddddddddddr","dwwwwwwwwda","dwkkkkkkkwa","rakwkwkwkaa","awkwkwkwkwd",
+         "dwkkkkkkkwd","rwwwwwwwwwd","rddrrddrrdd","dddrrddrddd","drrddrrdddd"},
         /* itch.io: the shop front */
         {"wwwwwwwwwww","wiiiiiiiiiw","iiwiiwiiwii","iwiiwiiwiiw","wiiiiiiiiiw","wiiwwwwwiiw",
          "wiwwiiiwwiw","wiwiiiiiwiw","wiiiwwwiiiw","wiiiiiiiiiw","wwwwwwwwwww"},
@@ -124,6 +124,8 @@ static void Slot_SourceIcon(uint16_t *pixels,unsigned stride,unsigned source)
             case 'n':colour=SLOT_RGB(24,40,72);break;
             case 'i':colour=SLOT_RGB(248,88,88);break;
             case 'g':colour=SLOT_RGB(232,168,32);break;
+            case 'a':colour=SLOT_RGB(148,148,156);break;
+            case 'd':colour=SLOT_RGB(64,64,74);break;
             case 'k':colour=SLOT_RGB(40,40,47);break;
             default:colour=SLOT_RGB(250,250,250);
         }
