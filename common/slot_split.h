@@ -2,8 +2,8 @@
 #define SLOT_SPLIT_H
 
 /* A on a game with other versions: the cartridge lifts and splits into one per
-   version, each named. Left/Right chooses, A drops that one in, B opens its own
-   menu where it has one, and Down closes it. */
+   version, each named. Left/Right chooses, A or Down drops that one in, Up or B
+   closes it, and Select opens that copy's own menu where it has one. */
 #define SLOT_SPLIT_FRAMES 12
 #define SLOT_SPLIT_BANKS 5
 static unsigned Slot_VersionMenu(unsigned version); /* slot_game_menu.h */
@@ -70,9 +70,11 @@ static unsigned Slot_SplitNames(unsigned platform,unsigned chosen)
     slot_scrolling_text=1;moving=Slot_TextWidth(slot_title)>228;slot_scrolling_text=0;
     for(i=first;i<first+at.shown;i++) {
         int x=at.left+(int)(i-first)*(at.w+at.gap)-(at.gap-2)/2;
+        char label[SLOT_SHELF_NAME];
+        Slot_VersionLabel(slot_version_names[i],label,sizeof(label));
         if(i==chosen)Slot_Rect(x,y-2,w,15,SLOT_RGB(36,36,41));
-        Slot_SplitText(slot_version_names[i],x+3,w-6,y,i==chosen?0x7fff:Slot_Ink());
-        slot_scrolling_text=1;if((int)Slot_TextWidth(slot_version_names[i])>w-6)moving=1;slot_scrolling_text=0;
+        Slot_SplitText(label,x+3,w-6,y,i==chosen?0x7fff:Slot_Ink());
+        slot_scrolling_text=1;if((int)Slot_TextWidth(label)>w-6)moving=1;slot_scrolling_text=0;
     }
     return moving;
 }
@@ -97,16 +99,14 @@ static const uint16_t *Slot_VersionArt(unsigned index,unsigned version,unsigned 
         snprintf(slot_path,sizeof(slot_path),SLOT_DIR "/%s/%s/%s.bmp",slot_skeuo?"CARTS":"CARTS_FLAT",slot_platform_names[platform],slot_line);
         if(!Slot_LoadBMP(slot_path,pixels,platform))Slot_LoadFallback(pixels,slot_line,platform);
     }
-    slot_flag_override=SLOT_NO_FLAG;
+    slot_flag_override=SLOT_NO_FLAG;slot_source_override=0;
     if(version && version<slot_version_count) {
-        const char *close=strchr(slot_version_names[version],']');
-        if(close) {
-            snprintf(slot_line,sizeof(slot_line),"%.*s.txt",(int)(close+1-slot_version_names[version]),slot_version_names[version]);
-            slot_flag_override=Slot_TagRegion(slot_line);
-        }
+        unsigned region,source;
+        source=Slot_PlainName(slot_version_names[version],slot_line,sizeof(slot_line),1,&region);
+        slot_flag_override=region;slot_source_override=source;
     }
     Slot_Badges(pixels,index);
-    slot_flag_override=SLOT_NO_FLAG;
+    slot_flag_override=SLOT_NO_FLAG;slot_source_override=0;
     Slot_InvalidateFastSource(pixels);
     return pixels;
 }
@@ -127,7 +127,7 @@ static void Slot_ShowVersion(unsigned index,unsigned version)
    each version's picture, by version number modulo SLOT_SPLIT_BANKS. */
 static void Slot_SplitDraw(const uint16_t *const *art,unsigned platform,unsigned chosen,unsigned open)
 {
-    const int full_w=(int)slot_widths[platform],full_h=(int)slot_heights[platform];
+    const int full_w=(int)slot_shown_widths[platform],full_h=(int)slot_shown_heights[platform];
     const int rest_y=platform==0?116-full_h:126-full_h;
     const SlotSplitLayout at=Slot_SplitLayout(platform);
     unsigned first=Slot_SplitFirst(chosen),pass,i;
@@ -202,23 +202,32 @@ static unsigned Slot_PickVersion(void)
         }
         VBlankIntrWait();UIAudio_Update();scanKeys();down=keysDown();
         if(!armed){if(!keysHeld())armed=1;continue;}
-        if(down&KEY_B) {
+        if(down&KEY_SELECT) {
             /* This copy's own menu, over the shelf showing its cartridge. */
             Slot_ShowVersion(index,chosen);
-            if(Slot_VersionMenu(chosen)) {
+            unsigned shown=Slot_VersionMenu(chosen);
+            if(shown==2) { /* taken off the Favourites shelf */
+                Slot_DropArt();Slot_FillCache();slot_old_coverage_safe=0;
+                return 0;
+            }
+            if(shown) {
                 Slot_DropArt();
                 for(i=0;i<SLOT_SPLIT_BANKS;i++)held[i]=SLOT_VERSIONS;
-                armed=0;dirty=1;continue;
+                armed=0;dirty=1;
+            } else {
+                for(i=0;i<SLOT_SPLIT_BANKS;i++)held[i]=SLOT_VERSIONS;
+                dirty=1;
             }
+            continue;
         }
-        if(down&(KEY_B|KEY_DOWN)) {
+        if(down&(KEY_B|KEY_UP)) {
             UIAudio_PlayBack();
             Slot_SplitMove(art,platform,chosen,0);
             Slot_DropArt();Slot_FillCache();
             slot_old_coverage_safe=0;
             return 0;
         }
-        if(down&KEY_A)break;
+        if(down&(KEY_A|KEY_DOWN))break;
         if(down&(KEY_LEFT|KEY_RIGHT)) {
             chosen=(chosen+(down&KEY_LEFT?slot_version_count-1:1))%slot_version_count;
             dirty=1;UIAudio_PlaySfx(UI_SFX_MOVE);

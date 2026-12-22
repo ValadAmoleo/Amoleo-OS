@@ -1,9 +1,10 @@
 #ifndef SLOT_X5_SETTINGS_H
 #define SLOT_X5_SETTINGS_H
 static void Slot_ShowAbout(void);
-/* No in-game hooks or clock on the X5, so no hotkey or clock rows. */
+/* No in-game hooks on the X5, so no hotkey rows; the clock is set in the
+   EverDrive menu. */
 static const char *const slot_setting_labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel",
-    "UI sounds","Remember shelf","Start shelf","Font","Show titles","Exit to EverDrive menu","Help","About"};
+    "UI sounds","Remember shelf","Start shelf","Show clock","Font","Show titles","Exit to EverDrive menu","Help","About"};
 static void SlotEd_SettingsMenu(void)
 {
     const char *const *labels=slot_setting_labels;
@@ -15,7 +16,7 @@ static void SlotEd_SettingsMenu(void)
             const char *values[]={Slot_ThemeName(),
                 slot_skeuo?"On":"Off",slot_animations?"On":"Off",slot_wrap?"On":"Off",
                 launcher_sounds_enabled?"On":"Off",slot_remember?"On":"Off",Slot_StartName(),
-                slot_chunky_font?"Chunky":"Thin",slot_show_titles?"On":"Off","","",""};
+                slot_clock_visible?"On":"Off",slot_chunky_font?"Chunky":"Thin",slot_show_titles?"On":"Off","","",""};
             Slot_Settings(labels,values,total,selected);Slot_HelpRow(labels[selected]);
             slot_redraw_top=0;slot_redraw_bottom=160;Slot_Present();dirty=0;
         }else if(Slot_HelpMoved(labels[selected])){
@@ -34,20 +35,21 @@ static void SlotEd_SettingsMenu(void)
         if(repeat&KEY_DOWN){selected=(selected+1)%total;dirty=1;}
         if(down&(KEY_A|KEY_LEFT|KEY_RIGHT)){
             switch(selected){
-                case 0:Slot_CycleTheme(down&KEY_LEFT?-1:1);break;
+                case 0:if(down&KEY_A){Slot_AppearanceMenu();armed=0;}else{Slot_CycleTheme(down&KEY_LEFT?-1:1);Slot_ApplyTimeTheme(slot_time);}break;
                 case 1:slot_skeuo^=1;break;
                 case 2:slot_animations^=1;break;
                 case 3:slot_wrap^=1;break;
                 case 4:launcher_sounds_enabled^=1;break;
                 case 5:slot_remember^=1;break;
                 case 6:Slot_ToggleStart();break;
-                case 7:slot_chunky_font^=1;break;
-                case 8:slot_show_titles^=1;break;
-                case 9:if(down&KEY_A)SlotEd_NativeMenu();break;
-                case 10:if(down&KEY_A)Slot_RunHelp(slot_setting_labels,total,0,0);break;
-                case 11:if(down&KEY_A)Slot_ShowAbout();break;
+                case 7:slot_clock_visible^=1;break;
+                case 8:slot_chunky_font^=1;break;
+                case 9:slot_show_titles^=1;break;
+                case 10:if(down&KEY_A)SlotEd_NativeMenu();break;
+                case 11:if(down&KEY_A)Slot_RunHelp(slot_setting_labels,total,0,0);break;
+                case 12:if(down&KEY_A)Slot_ShowAbout();break;
             }
-            if(selected<9){slot_config_dirty=1;Slot_SaveConfig();}
+            if(selected<10){slot_config_dirty=1;Slot_SaveConfig();}
             dirty=1;
         }
     }

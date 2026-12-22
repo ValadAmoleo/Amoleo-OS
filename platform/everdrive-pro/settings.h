@@ -69,7 +69,7 @@ static void SlotEd_SettingsMenu(void)
         if(repeat&KEY_DOWN){selected=(selected+1)%total;dirty=1;}
         if(down&(KEY_A|KEY_LEFT|KEY_RIGHT)){
             switch(selected){
-                case 0:Slot_CycleTheme(down&KEY_LEFT?-1:1);break;
+                case 0:if(down&KEY_A){Slot_AppearanceMenu();armed=0;}else{Slot_CycleTheme(down&KEY_LEFT?-1:1);Slot_ApplyTimeTheme(slot_time);}break;
                 case 1:slot_skeuo^=1;break;
                 case 2:slot_animations^=1;break;
                 case 3:slot_wrap^=1;break;

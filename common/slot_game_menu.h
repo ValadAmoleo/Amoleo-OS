@@ -1,10 +1,17 @@
 /* Included after each frontend's shelf renderer and path adapter.
    The adapter provides Slot_OptionsPath (for slot_menu_version) and
-   Slot_MenuPlatform. B opens, for one copy of the game: for GBA games the
-   features and save type, and on the Omega DE "Put in NOR" and the box art.
-   From the shelf that copy is the original; from the split, the chosen one. */
-enum { SLOT_ROW_FEATURES, SLOT_ROW_SAVE, SLOT_ROW_NOR, SLOT_ROW_BOX };
-/* 0 if there was nothing to show. */
+   Slot_MenuPlatform. Select opens, for one copy of the game: for GBA games the
+   features and save type, on the Omega DE "Put in NOR" and the box art, and
+   for every game whether it is a favourite. From the shelf that copy is the
+   original; from the split, the chosen one. Holding Select on the shelf opens
+   the favourites menu. */
+#if !defined(SLOT_EVERDRIVE_PRO) || defined(SLOT_X5)
+#define SLOT_BOX_ART 1
+#endif
+enum { SLOT_ROW_FEATURES, SLOT_ROW_SAVE, SLOT_ROW_NOR, SLOT_ROW_BOX, SLOT_ROW_FAVOURITE };
+static const char *Slot_FavouriteLabel(void)
+{return Slot_IsFavourite(slot_index[slot_platform])?"Remove favourite":"Add to favourites";}
+/* 0 if there was nothing to show; 2 if the game has left the shelf. */
 static unsigned Slot_VersionMenu(unsigned version)
 {
     static const char *const features[]={"Default","On","Off"};
@@ -14,7 +21,7 @@ static unsigned Slot_VersionMenu(unsigned version)
     static const char *const saves[]={"Auto","SRAM","EEPROM 8K","EEPROM 512","Flash 64K","Flash 128K"};
 #endif
     SlotGameOptions game,next;char path[256];unsigned selected=0,dirty=1,armed=0,save_type=0;
-    unsigned char rows[4];unsigned count=0,gba,versions,boxed=0;
+    unsigned char rows[5];unsigned count=0,gba,versions,boxed=0;
     if(!slot_count)return 0;
     gba=Slot_MenuPlatform()==0;
 #ifdef SLOT_X5
@@ -24,10 +31,9 @@ static unsigned Slot_VersionMenu(unsigned version)
     Slot_CancelArt();
     Slot_ListVersions(slot_index[slot_platform]);
     versions=slot_version_count>1;
-#ifndef SLOT_EVERDRIVE_PRO
+#ifdef SLOT_BOX_ART
     boxed=Slot_HasBox(); /* no scans, no row */
 #endif
-    if(!gba && !boxed)return 0;
     if(gba){
         rows[count++]=SLOT_ROW_FEATURES;rows[count++]=SLOT_ROW_SAVE;
 #ifndef SLOT_EVERDRIVE_PRO
@@ -35,6 +41,7 @@ static unsigned Slot_VersionMenu(unsigned version)
 #endif
     }
     if(boxed)rows[count++]=SLOT_ROW_BOX;
+    rows[count++]=SLOT_ROW_FAVOURITE;
     memset(&game,0,sizeof(game));
     if(gba){
         if(!Slot_OptionsPath(path) || !Slot_GameLoad(path,&game)){
@@ -45,15 +52,20 @@ static unsigned Slot_VersionMenu(unsigned version)
     while(1){
         unsigned down,row=rows[selected],i;
         if(dirty){
-            const char *labels[4],*values[4];
+            const char *labels[5],*values[5];
             for(i=0;i<count;i++){
                 if(rows[i]==SLOT_ROW_FEATURES){labels[i]="In-game features";values[i]=features[game.features];}
                 else if(rows[i]==SLOT_ROW_SAVE){labels[i]="Save type";values[i]=saves[save_type];}
+                else if(rows[i]==SLOT_ROW_FAVOURITE){labels[i]=Slot_FavouriteLabel();values[i]="A";}
                 else if(rows[i]==SLOT_ROW_BOX){labels[i]="View box art";values[i]="A";}
                 else {labels[i]="Put in NOR (Mode B)";values[i]="A";}
             }
             Slot_DrawShelf(slot_index[slot_platform],0,0,0);
-            Slot_GameOptionsPanel(selected,labels,values,count,versions?slot_version_names[slot_menu_version]:0);
+            {
+                char label[SLOT_SHELF_NAME];
+                if(versions)Slot_VersionLabel(slot_version_names[slot_menu_version],label,sizeof(label));
+                Slot_GameOptionsPanel(selected,labels,values,count,versions?label:0);
+            }
             slot_redraw_top=0;slot_redraw_bottom=160;
             Slot_Present();dirty=0;
         }
@@ -63,8 +75,13 @@ static unsigned Slot_VersionMenu(unsigned version)
         if(down&(KEY_UP|KEY_DOWN)){
             selected=(selected+(down&KEY_UP?count-1:1))%count;dirty=1;UIAudio_PlaySfx(UI_SFX_MOVE);
         }else if(down&(KEY_A|KEY_LEFT|KEY_RIGHT)){
-            if(row==SLOT_ROW_BOX){
-#ifndef SLOT_EVERDRIVE_PRO
+            if(row==SLOT_ROW_FAVOURITE){
+                if(down&KEY_A){
+                    if(Slot_FavouriteKey())return 2;
+                    dirty=1;
+                }
+            }else if(row==SLOT_ROW_BOX){
+#ifdef SLOT_BOX_ART
                 if(down&KEY_A){
                     Slot_ViewBox();
                     /* draw the menu before leaving the viewer's screen mode */
@@ -100,3 +117,43 @@ static unsigned Slot_VersionMenu(unsigned version)
     }
 }
 static void Slot_CartBack(void){Slot_VersionMenu(0);}
+static void Slot_SelectTap(void)
+{
+    Slot_CancelArt();Slot_ClearNav();Slot_CartBack();Slot_SaveConfig();
+}
+/* 1: redraw the shelf. 3: redraw, and the system changed. */
+static unsigned Slot_HoldMenu(void)
+{
+    unsigned selected=0,dirty=1,armed=0,count=0,i;
+    const char *labels[2],*values[2]={"A","A"};unsigned char go[2];
+    Slot_CancelArt();Slot_ClearNav();
+    if(slot_count){go[count]=0;labels[count++]=Slot_FavouriteLabel();}
+    if(slot_platform!=SLOT_FAVOURITES){go[count]=1;labels[count++]="Go to Favourites";}
+    if(!count)return 1;
+    UIAudio_PlaySfx(UI_SFX_MOVE);
+    while(1){
+        unsigned down,held;
+        if(dirty){
+            if(slot_count)Slot_DrawShelf(slot_index[slot_platform],0,0,0);
+            slot_panel_title="Favourites";
+            Slot_GameOptionsPanel(selected,labels,values,count,0);
+            slot_panel_title="Game options";
+            slot_redraw_top=0;slot_redraw_bottom=160;
+            Slot_Present();dirty=0;
+        }
+        VBlankIntrWait();UIAudio_Update();scanKeys();down=keysDown();held=keysHeld();
+        /* Select still held from opening this: L/R changes system as usual. */
+        if(!armed && held&KEY_SELECT && down&(KEY_L|KEY_R))
+            return Slot_ChangeShelf(down&KEY_L?-1:1)?3:1;
+        if(!armed){if(!held)armed=1;continue;}
+        if(down&KEY_B){UIAudio_PlayBack();return 1;}
+        if(down&(KEY_UP|KEY_DOWN)){
+            selected=(selected+(down&KEY_UP?count-1:1))%count;dirty=1;UIAudio_PlaySfx(UI_SFX_MOVE);
+        }else if(down&KEY_A){
+            i=go[selected];
+            if(!i){Slot_FavouriteKey();return 1;}
+            if(Slot_ShowFavourites())return 3;
+            Slot_Toast("No favourites yet");return 1;
+        }
+    }
+}

@@ -70,7 +70,7 @@ int main(int argc,char **argv)
     shot("pro-loading-version",loading_frame);
     pick(KEY_LEFT,KEY_A);CHECK(!strcmp(mock_launched,DOZER "/Wii U eShop/Drill Dozer [Wii U eShop].gba"));
     boots=mock_boots;Slot_Play();CHECK(!strcmp(mock_launched,DOZER "/Drill Dozer.gba")); /* A is the original again */
-    pick(KEY_RIGHT,KEY_DOWN);CHECK(mock_boots==boots+1); /* Down leaves without launching */
+    pick(KEY_RIGHT,KEY_UP);CHECK(mock_boots==boots+1); /* Up leaves without launching */
     events(0,0,0,0,0);mock_keys[100]=KEY_B;Slot_VersionMenu(1);shot("pro-back",slot_frame);
 
     /* Animated, as on the cart: nothing from the B screen may stay at the top. */

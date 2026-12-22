@@ -70,12 +70,13 @@ static void Sort_file(unsigned count)
     qsort(records,count,sizeof(*records),Slot_CompareRecords);
     if(count)dmaCopy(records,pFilename_buffer,count*sizeof(*records));
 }
-/* The X5 Mini has no clock the front end can rely on: it is not shown. */
 #define UNBCD(x) (((x)&15)+(((x)>>4)*10))
-static void rtc_enable(void){}
-static void rtc_disenable(void){}
-static void rtc_get(unsigned char datetime[7]){memset(datetime,0,7);}
-static void rtc_gettime(unsigned char time[3]){memset(time,0,3);}
+/* The cartridge clock: the usual GPIO one, once the EverDrive switches it on. */
+void ed_rtc_on(void);void ed_rtc_off(void);
+void rtc_gpio_enable(void);void rtc_gpio_disenable(void);
+int rtc_get(u8 *data);int rtc_gettime(u8 *data);
+static void rtc_enable(void){ed_rtc_on();rtc_gpio_enable();}
+static void rtc_disenable(void){rtc_gpio_disenable();ed_rtc_off();}
 
 static void wait_btn(void)
 {

@@ -35,7 +35,7 @@ int main(int argc,char **argv)
     make("/Games/GBC/Flat.gbc");slot_platform=2;Slot_Scan();
     CHECK(slot_shelf_total==1 && slot_count==1 && !slot_label[0]);
     CHECK(!Slot_ChangeFolder(1));
-    events(KEY_A,0,0,0,0);Slot_CartBack();CHECK(mock_event==0); /* no versions: B does nothing on GB/GBC */
+    events(0,KEY_B,0,0,0);Slot_CartBack();CHECK(mock_event==2); /* GB/GBC without versions still has a menu */
 
     make("/Games/GBA/Loose.gba");
     make("/Games/GBA/Backups/Advance Wars/Advance Wars.gba");
@@ -75,11 +75,13 @@ int main(int argc,char **argv)
     slot_animations=0;Slot_Scan();}
     pick(KEY_LEFT,KEY_A);CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/Wii U eShop/Drill Dozer [Wii U eShop].gba"));
     boots=mock_boots;Slot_Play();CHECK(!strcmp(mock_launched,"/Games/GBA/Backups/Drill Dozer/Drill Dozer.gba"));
-    pick(KEY_RIGHT,KEY_DOWN);CHECK(mock_boots==boots+1); /* Down leaves without launching */
+    pick(KEY_RIGHT,KEY_UP);CHECK(mock_boots==boots+1); /* Up leaves without launching */
     slot_chunky_font=1;Slot_Scan();Slot_DrawShelf(1,0,0,0);shot("shelf-chunky");slot_chunky_font=0;
-    /* A on a game with versions splits it: the original first, Down backs out. */
-    events(0,KEY_DOWN,0,0,0);CHECK(!Slot_PickVersion() && !slot_launch_version);
+    /* A on a game with versions splits it: the original first, Up backs out. */
+    events(0,KEY_UP,0,0,0);CHECK(!Slot_PickVersion() && !slot_launch_version);
     events(0,KEY_A,0,0,0);CHECK(Slot_PickVersion() && slot_launch_version==0);
+    events(0,KEY_B,0,0,0);CHECK(!Slot_PickVersion() && !slot_launch_version);
+    events(0,KEY_RIGHT,KEY_DOWN,0,0);CHECK(Slot_PickVersion() && slot_launch_version==1); /* Down inserts */
     events(0,KEY_RIGHT,KEY_A,0,0);CHECK(Slot_PickVersion() && slot_launch_version==1);
     events(0,KEY_LEFT,KEY_A,0,0);CHECK(Slot_PickVersion() && slot_launch_version==2);
     boots=mock_boots;Slot_Play();CHECK(mock_boots==boots+1 && !slot_launch_version);
@@ -112,14 +114,36 @@ int main(int argc,char **argv)
         }
         Slot_ListVersions(1);
     }
-    /* B on a split cartridge opens that copy's menu; back from it, the split is still there. */
+    /* Start on a split cartridge opens that copy's menu; back from it, the split is still there. */
     {
         SlotGameOptions game;
-        events(0,KEY_RIGHT,KEY_B,0,KEY_RIGHT);mock_keys[5]=KEY_B;mock_keys[7]=KEY_DOWN;
+        events(0,KEY_RIGHT,KEY_SELECT,0,KEY_RIGHT);mock_keys[5]=KEY_B;mock_keys[7]=KEY_B;
         CHECK(!Slot_PickVersion() && !slot_launch_version);
         CHECK(Slot_GameLoad("/Games/GBA/Backups/Drill Dozer/English Translation/Drill Dozer [English Translation].gba",&game) && game.features==1);
         CHECK(Slot_GameLoad("/Games/GBA/Backups/Drill Dozer/Drill Dozer.gba",&game) && game.features==0);
         events(0,0,0,0,0);
+    }
+    /* Tags become pictures: sources and regions leave the name, others stay. */
+    {
+        char plain[100];unsigned region,w=slot_widths[0],s;
+        static uint16_t sheet[240*160];
+        CHECK(Slot_PlainName("Drill Dozer [Wii U eShop]",plain,sizeof(plain),0,0)==SLOT_FROM_WIIU && !strcmp(plain,"Drill Dozer"));
+        CHECK(Slot_PlainName("Tetris [3DS eShop] [Unreleased]",plain,sizeof(plain),0,0)==SLOT_FROM_3DS && !strcmp(plain,"Tetris [Unreleased]"));
+        CHECK(Slot_PlainName("Qwak (Demo) [No-Intro]",plain,sizeof(plain),0,0)==SLOT_FROM_UNKNOWN && !strcmp(plain,"Qwak (Demo)"));
+        CHECK(Slot_PlainName("Contra [Contra Anniversary Collection]",plain,sizeof(plain),0,0)==SLOT_FROM_COLLECTION);
+        CHECK(Slot_PlainName("A [Wii Disc]",plain,sizeof(plain),0,0)==SLOT_FROM_COLLECTION);
+        Slot_VersionLabel("[Japan]",plain,sizeof(plain));CHECK(!strcmp(plain,"Original"));
+        Slot_VersionLabel("[Europe] [Spanish & Italian]",plain,sizeof(plain));CHECK(!strcmp(plain,"Original"));
+        Slot_VersionLabel("[USA, Australia]",plain,sizeof(plain));CHECK(!strcmp(plain,"Original"));
+        Slot_VersionLabel("[French]",plain,sizeof(plain));CHECK(!strcmp(plain,"Original"));
+        Slot_VersionLabel("[Alt 1]",plain,sizeof(plain));CHECK(!strcmp(plain,"[Alt 1]"));
+        Slot_VersionLabel("Pocket Rumble",plain,sizeof(plain));CHECK(!strcmp(plain,"Pocket Rumble"));
+        Slot_PlainName("[French]",plain,sizeof(plain),1,&region);CHECK(region==SLOT_FRANCE);
+        /* Every icon side by side, to look at. */
+        for(s=0;s<240*160;s++)sheet[s]=SLOT_RGB(240,232,228);
+        for(s=1;s<SLOT_SOURCES;s++)Slot_SourceIcon(sheet+10*240+10+(s-1)*20,240,s);
+        memcpy(slot_frame,sheet,sizeof(sheet));shot("source-icons");
+        (void)w;
     }
     /* One version: straight in, no screen. */
     slot_index[0]=0;events(0,0,0,0,0);CHECK(Slot_PickVersion() && !slot_launch_version);slot_index[0]=1;
@@ -135,18 +159,18 @@ int main(int argc,char **argv)
         CHECK(Slot_GameLoad("/Games/GBA/Backups/Drill Dozer/Drill Dozer.gba",&game) && game.features==0);
     }
 
-    /* "Put in NOR" is the last row: one Up from the first. */
+    /* "Put in NOR" is above the favourite row: two Ups from the first. */
     nor_calls=0;boots=mock_boots;
-    events(0,KEY_UP,KEY_A,0,KEY_B);Slot_CartBack();CHECK(!nor_calls); /* cancelled */
-    events(0,KEY_UP,KEY_A,KEY_A,0);mock_keys[5]=KEY_B;Slot_CartBack();CHECK(!nor_calls); /* A held from before is not a yes */
-    nor_result=0;nor_calls=0;events(0,KEY_UP,KEY_A,0,0);mock_keys[5]=KEY_A;
+    events(0,KEY_UP,KEY_UP,KEY_A,0);mock_keys[5]=KEY_B;Slot_CartBack();CHECK(!nor_calls); /* cancelled */
+    events(0,KEY_UP,KEY_UP,KEY_A,KEY_A);mock_keys[6]=KEY_B;Slot_CartBack();CHECK(!nor_calls); /* A held from before is not a yes */
+    nor_result=0;nor_calls=0;events(0,KEY_UP,KEY_UP,KEY_A,0);mock_keys[6]=KEY_A;
     if(!setjmp(nor_off)){Slot_VersionMenu(1);CHECK(!"ready screen should wait for power off");}
     else shot("nor-ready");
     CHECK(nor_calls==1 && !strcmp(nor_asked,"/Games/GBA/Backups/Drill Dozer/English Translation/Drill Dozer [English Translation].gba"));
-    nor_result=1;mock_waits=0;events(0,KEY_UP,KEY_A,0,KEY_A);Slot_CartBack();CHECK(mock_waits==1);shot("nor-pending");
+    nor_result=1;mock_waits=0;events(0,KEY_UP,KEY_UP,KEY_A,0);mock_keys[5]=KEY_A;Slot_CartBack();CHECK(mock_waits==1);shot("nor-pending");
     CHECK(slot_count==2 && mock_boots==boots); /* back at the shelf, nothing launched */
-    nor_result=2;events(0,KEY_UP,KEY_A,0,KEY_A);Slot_CartBack();CHECK(mock_waits==2);
-    events(0,KEY_UP,KEY_A,0,0);mock_keys[100]=KEY_B;mock_keys[101]=KEY_B;
+    nor_result=2;events(0,KEY_UP,KEY_UP,KEY_A,0);mock_keys[5]=KEY_A;Slot_CartBack();CHECK(mock_waits==2);
+    events(0,KEY_UP,KEY_UP,KEY_A,0);mock_keys[100]=KEY_B;mock_keys[101]=KEY_B;
     Slot_CartBack();shot("nor-ask");
     nor_result=0;
 
@@ -209,9 +233,9 @@ int main(int argc,char **argv)
         while(strcmp(slot_shelf_names[slot_shelf[0]],"Backups"))CHECK(Slot_ChangeFolder(1));
         for(i=0;i<slot_count && strcmp(pFilename_buffer[i].filename,"Drill Dozer.gba");i++){}
         CHECK(i<slot_count);slot_index[0]=i;Slot_ReadTitle();
-        /* A tap of Select, let go, adds the cart under it. */
+        /* A tap of Select, let go, opens the game's menu; its last row adds it. */
         slot_select_up=1;Slot_ShoulderKeys(KEY_SELECT,KEY_SELECT);CHECK(!slot_favourite_count && !slot_toast);
-        CHECK(Slot_ShoulderKeys(0,0));CHECK(slot_toast && !strcmp(slot_toast,"Added to favourites"));
+        events(0,KEY_UP,KEY_A,0,KEY_B);CHECK(Slot_ShoulderKeys(0,0)==1);shot("select-menu");CHECK(slot_toast && !strcmp(slot_toast,"Added to favourites"));
         Slot_DrawShelf(i,0,0,0);Slot_PresentShelf();shot("favourite-added");
         slot_platform=2;slot_index[2]=0;Slot_Scan();CHECK(slot_count==1);
         CHECK(!strcmp(Slot_ToggleFavourite(0,&removed),"Added to favourites"));
@@ -232,6 +256,24 @@ int main(int argc,char **argv)
         CHECK(Slot_ShoulderKeys(KEY_R,KEY_SELECT|KEY_R)==3);CHECK(slot_platform==0);
         CHECK(Slot_ShoulderKeys(KEY_L,KEY_SELECT|KEY_L)==3);CHECK(slot_platform==SLOT_FAVOURITES && slot_count==2);
         Slot_ShoulderKeys(0,0);
+        /* Holding Select opens the favourites menu: remove, then add back. */
+        slot_platform=0;Slot_Scan();
+        while(strcmp(slot_shelf_names[slot_shelf[0]],"Backups"))CHECK(Slot_ChangeFolder(1));
+        for(i=0;i<slot_count && strcmp(pFilename_buffer[i].filename,"Drill Dozer.gba");i++){}
+        slot_index[0]=i;Slot_ReadTitle();
+        for(i=0;i<2;i++){
+            slot_select_up=1;CHECK(!Slot_ShoulderKeys(KEY_SELECT,KEY_SELECT));
+            CHECK(!Slot_ShoulderKeys(0,KEY_SELECT));slot_vblanks+=SLOT_SELECT_HOLD;
+            events(0,KEY_A,0,0,0);CHECK(Slot_ShoulderKeys(0,KEY_SELECT)==1);
+            CHECK(!strcmp(slot_toast,i?"Added to favourites":"Removed from favourites"));
+            CHECK(!Slot_ShoulderKeys(0,0));
+        }
+        /* Its other row goes to Favourites, and B comes back. */
+        slot_select_up=1;Slot_ShoulderKeys(KEY_SELECT,KEY_SELECT);slot_vblanks+=SLOT_SELECT_HOLD;
+        events(0,KEY_DOWN,KEY_A,0,0);CHECK(Slot_ShoulderKeys(0,KEY_SELECT)==3);
+        CHECK(slot_platform==SLOT_FAVOURITES && slot_count==2);Slot_ShoulderKeys(0,0);
+        Slot_LeaveFavourites();CHECK(slot_platform==0 && slot_count);
+        slot_platform=SLOT_FAVOURITES;Slot_Scan();
         /* Removing the last one leaves for a system shelf. */
         slot_index[SLOT_FAVOURITES]=0;Slot_ReadTitle();CHECK(Slot_FavouriteKey());CHECK(slot_count==1 && slot_platform==SLOT_FAVOURITES);
         CHECK(Slot_FavouriteKey());CHECK(slot_platform!=SLOT_FAVOURITES && slot_count);
@@ -287,21 +329,17 @@ int main(int argc,char **argv)
         }
     }
 
-    /* Holding Select goes to Favourites; a tap still toggles. */
+    /* Select held for a second opens the menu; held less, or with another
+       button, it does not. */
     {
         unsigned before;
         slot_platform=0;Slot_Scan();if(!slot_favourite_count){slot_index[0]=0;Slot_FavouriteKey();}
         before=slot_favourite_count;CHECK(before);
         slot_select_up=1;slot_vblanks=5000;CHECK(!Slot_ShoulderKeys(KEY_SELECT,KEY_SELECT));
-        slot_vblanks=5119;CHECK(!Slot_ShoulderKeys(0,KEY_SELECT));
-        slot_vblanks=5120;CHECK(Slot_ShoulderKeys(0,KEY_SELECT)==1 && !strcmp(slot_toast,"Release for Favourites"));
-        CHECK(!Slot_ShoulderKeys(0,KEY_SELECT));
-        CHECK(Slot_ShoulderKeys(0,0)==3 && slot_platform==SLOT_FAVOURITES && slot_favourite_count==before);
-        /* Already there: nothing is removed. */
+        slot_vblanks=5059;CHECK(!Slot_ShoulderKeys(0,KEY_SELECT));
+        slot_vblanks=5060;events(0,KEY_B,0,0,0);CHECK(Slot_ShoulderKeys(0,KEY_SELECT)==1);shot("hold-menu");
+        CHECK(!Slot_ShoulderKeys(0,0) && slot_favourite_count==before && slot_platform==0);
         slot_select_up=1;Slot_ShoulderKeys(KEY_SELECT,KEY_SELECT);slot_vblanks+=300;
-        CHECK(!Slot_ShoulderKeys(0,KEY_SELECT));CHECK(!Slot_ShoulderKeys(0,0) && slot_favourite_count==before);
-        /* Another button while held cancels it. */
-        slot_platform=0;Slot_Scan();slot_select_up=1;Slot_ShoulderKeys(KEY_SELECT,KEY_SELECT);slot_vblanks+=300;
         Slot_ShoulderKeys(KEY_A,KEY_SELECT|KEY_A);CHECK(!Slot_ShoulderKeys(0,0) && slot_platform==0);
     }
 

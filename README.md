@@ -10,7 +10,7 @@
 
 - A shelf for each folder of games, changed with Up/Down.
 - Other versions of a game (translations, hacks, other releases) kept with it: A splits the cartridge into one per version.
-- L/R jumps to the next letter, Select + L/R changes system, a Select tap adds or removes a favourite, and holding Select goes to Favourites.
+- L/R jumps to the next letter, Select + L/R changes system, a Select tap opens the game's options, and holding Select opens a favourites menu.
 - Favourites on the Omega DE, as on the GBA Pro.
 - "Put in NOR (Mode B)" in the B menu (Omega DE).
 - Scrolling titles, and the title and version on the loading screen.
@@ -24,7 +24,7 @@ The original EZ-FLASH Omega is untested with these changes: use the [upstream re
 
 slot. advance is a port of [slot.](https://github.com/slot-cfw/slot) for the Game Boy Advance, using [DS Style](https://github.com/FrankieT19/omega-de-ds-style-kernel) as its underlying framework.
 
-Cartridge carousels for GBA, GB and GBC, with label artwork, cartridge colours, and Wood, Dark, Light and custom themes.
+Cartridge carousels for GBA, GB and GBC, with label artwork, cartridge colours, and Dark, Light, Time of day, Wood and custom themes.
 
 ## Install
 
@@ -125,6 +125,17 @@ If Cart Studio offers **Download for slot. advance** instead, download and extra
 
 Both cartridge families use the same converted artwork. To reuse it on another card, copy the whole `SYSTEM/SLOT` folder and keep the ROM filenames unchanged.
 
+## Appearance
+
+**Settings → Appearance** sets the theme and the console drawn at the foot of the shelf.
+
+- **Theme:** Dark, Light, Time of day (Light from 07:00 to 19:00 by the cartridge's clock, Dark otherwise), Wood or Custom. A custom theme keeps its own slot artwork.
+- **GBA model and colour:** GBA, GBA SP, GBA Micro or Analogue Pocket. Software can't tell these apart, so you pick.
+- **DS model and colour:** DS or DS Lite, used when the cartridge finds it is in a DS.
+- **Game Boy Player:** turn it on yourself when you use one, and pick its colour.
+
+The drawings are made by `tools/console_strips.py`.
+
 ## Custom backgrounds
 
 The Windows **Theme Studio** is included in every download. Install slot. advance v1.4 first, then:
@@ -133,7 +144,7 @@ The Windows **Theme Studio** is included in every download. Install slot. advanc
 2. Click **Choose image** and select your background. Leave **Keep image proportions** on for a centred crop, or turn it off to stretch the whole image across the screen.
 3. Choose a black, white or custom slot colour. Use the preview to check both cartridge styles and the Home and Settings screens.
 4. Select your cartridge, click **Select SD card...** and choose the card's top-level folder. Click **Save to SD card** and wait for confirmation.
-5. Safely eject the card and restart the GBA. Open Settings and change **Appearance** to **Custom**.
+5. Safely eject the card and restart the GBA. Open Settings, then **Appearance**, and change **Theme** to **Custom**.
 
 Theme Studio resizes the image and saves `SYSTEM/SLOT/THEME.BIN`. It does not install firmware. To change your background later, save a new theme and restart the GBA. The same theme file works on all three cartridges.
 
@@ -145,11 +156,11 @@ Theme Studio resizes the image and saves `SYSTEM/SLOT/THEME.BIN`. It does not in
 | L / R | Jump to the previous or next letter, when you let go |
 | Hold L / R for 1 second | Change system, when you let go |
 | Select + L / R | Change system, including Favourites |
-| Select | Add or remove a favourite, when you let go |
-| Hold Select for 2 seconds | Go to Favourites, when you let go |
+| Select | Game options, when you let go |
+| Hold Select for 1 second | Favourites menu: add or remove a favourite, or go to Favourites |
 | Up / Down | Change folder shelf |
-| A | Play. A game with other versions splits into one cartridge per version: Left / Right to choose, A to play, B for that version's menu, Down to go back |
-| B | Game options and versions; back in menus |
+| A | Play. A game with other versions splits into one cartridge per version: Left / Right to choose, A or Down to play, Up or B to go back, Select for that version's options |
+| B | Back. On the Favourites shelf, back to the system you came from |
 | Start | Settings |
 
 In Settings, press **Up / Down** to choose an item, **A** to open or change it, and **B** to return to the previous menu. The bottom row describes the highlighted item, in Settings and its sub-menus, and **Help** lists all the descriptions.
@@ -158,9 +169,13 @@ To open a particular shelf at power on, go to it, open Settings and press **A** 
 
 By default, **Start + Select** opens the in-game menu. Hold **Select for three seconds** to return to the shelf with the eject animation. To change the shortcuts, open Settings and choose **In-game hotkeys**. On the Omega DE, set **Boot mode** to **Addons** in Settings to use the GBA shortcuts; this is the default. On EverDrive Pro, the GBA shortcuts work in games supported by its original in-game menu.
 
-### The B menu
+### Tags in names
 
-B on the shelf opens the menu for the original. For another version, press A to split the cartridge, choose it, then press B.
+A `[tag]` in a game's name that says where the copy came from (3DS eShop, Wii U eShop, Switch, Steam, Evercade, itch.io or a compilation) is shown as an icon on the cartridge instead. In the version split, a version that differs only by region is called Original and flies its flag. Files and folders are never renamed.
+
+### Game options
+
+Select on the shelf opens the options for the original. For another version, press A to split the cartridge, choose it, then press Select. **Add to favourites** or **Remove favourite** is the last row, on every game.
 
 - **In-game features** and **Save type** (GBA games): press **A** or **Left / Right** to change. Choices are saved separately for each version. **Default** follows your usual boot mode. **Off** uses Clean boot on the Omega DE or Safe boot on the Pro. Leave **Save type** on **Auto** unless a game needs a specific type.
 - **Put in NOR (Mode B)** (Omega DE, GBA games): press **A** and confirm. This replaces whatever is in NOR. When the screen says it is ready, switch off and move the switch to B. Afterwards, move the switch back to A and start slot. advance once so the save is written back to the SD card.

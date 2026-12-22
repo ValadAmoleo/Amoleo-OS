@@ -1,5 +1,6 @@
 /* A small star on the label of every cartridge that is a favourite. It is drawn
    into the cached artwork, so it scales and moves with the cartridge. */
+#include "slot_source.h"
 /* Where this cartridge's original ROM is. */
 static unsigned Slot_CartPath(unsigned index,char *path,unsigned size)
 {
@@ -199,6 +200,7 @@ static uint16_t Slot_FlagPixel(unsigned region,unsigned x,unsigned y) /* 11 by 8
     }
 }
 static unsigned slot_flag_override; /* a region to fly instead of the game's */
+static unsigned slot_source_override; /* a version's own source, if it names one */
 static void Slot_TagBadges(uint16_t *pixels,unsigned index)
 {
     unsigned platform=Slot_GamePlatform(index),width=slot_widths[platform],x,y,feature,shown=0;
@@ -208,6 +210,14 @@ static void Slot_TagBadges(uint16_t *pixels,unsigned index)
     if(first)for(y=0;y<10;y++)for(x=0;x<13;x++)
         pixels[(top+y)*width+left+x]=x && x<12 && y && y<9?
             Slot_FlagPixel(second && x>6?second:first,x-1,y-1):SLOT_RGB(48,32,8);
+    {
+        /* Where this copy came from, between the flag and the star. */
+        char name[100],plain[100];unsigned source;
+        Slot_Stem(index,name,sizeof(name));
+        source=Slot_PlainName(name,plain,sizeof(plain),0,0);
+        if(slot_source_override)source=slot_source_override;
+        Slot_SourceIcon(pixels+top*width+width/2-6,width,source);
+    }
     for(feature=0;feature<SLOT_FEATURES && shown<6;feature++)
         if(tags&(1u<<(16+feature)))Slot_Symbol(pixels+(bottom-11)*width+left+12*shown++,width,feature);
 }

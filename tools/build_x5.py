@@ -38,10 +38,13 @@ flags = ['-Os', '-g', *machine, '-ffunction-sections', '-fdata-sections', '-Wall
 sources = [(here / 'main.c', 'main.o'), (here / 'diskio.c', 'diskio.o'), (here / 'return.s', 'return.o'),
            (fat / 'ff.c', 'ff.o'), (fat / 'ffunicode.c', 'ffunicode.o'), (fat / 'ffsystem.c', 'ffsystem.o'),
            (here / 'sdk/everdrive.c', 'everdrive.iwram.o'), (here / 'sdk/disk.c', 'disk.iwram.o'),
-           (common / 'slot_blit.s', 'slot_blit.o')]
+           (common / 'slot_blit.s', 'slot_blit.o'),
+           (root / 'kernels/omega-de/source/RTC.c', 'rtc.o')]
 objects = []
 for source, name in sources:
     extra = ['-w', f'-I{here / "sdk"}'] if source.parent.name == 'sdk' else []
+    if source.name == 'RTC.c':
+        extra = ['-w', '-Drtc_enable=rtc_gpio_enable', '-Drtc_disenable=rtc_gpio_disenable']
     if source.suffix == '.s':
         extra += ['-x', 'assembler-with-cpp']
     run(gcc, *flags, *extra, '-c', source, '-o', work / name)

@@ -398,11 +398,11 @@ static void username_tests(void)
     put_file("/USERNAME.TXT","abcdefghijklmnop\n",17);Slot_ReadUsername();CHECK(!strcmp(slot_username,"abcdefghij"));
     slot_theme=2;slot_skeuo=1;slot_username[0]=0;Slot_BlankShelf();memcpy(before,slot_frame,240*160*2);
     Slot_ReadUsername();Slot_Clock();
-    for(y=0;y<160;y++)for(x=0;x<240;x++)if(before[y*240+x]!=slot_frame[y*240+x])CHECK(x>=6 && x<68 && y>=145 && y<157);
+    for(y=0;y<160;y++)for(x=0;x<240;x++)if(before[y*240+x]!=slot_frame[y*240+x])CHECK(x>=5 && x<69 && y>=144 && y<158); /* with the 1px edge */
     memcpy(before,slot_frame,240*160*2);
     slot_clock_visible=0;Slot_BlankShelf();
     for(y=0;y<160;y++)for(x=0;x<240;x++)if(before[y*240+x]!=slot_frame[y*240+x]){
-        CHECK(x>=204 && x<234 && y>=145 && y<157);changed++;
+        CHECK(x>=203 && x<235 && y>=144 && y<158);changed++;
     }
     CHECK(changed>0);slot_clock_visible=1;
     put_file("/USERNAME.TXT","J\xc3\xb6rg",5);Slot_ReadUsername();CHECK(!strcmp(slot_username,"J?rg"));
@@ -416,7 +416,8 @@ static void menu_tests(void)
     slot_theme=0;slot_animations=1;
     events(KEY_DOWN,KEY_A,KEY_B,0,0);Slot_SettingsMenu();
     CHECK(slot_skeuo==0);CHECK(mock_event==3);
-    events(KEY_A,KEY_B,0,0,0);Slot_SettingsMenu();CHECK(slot_theme==1);
+    /* A opens Appearance, where A on Theme moves on from Wood. */
+    events(KEY_A,0,KEY_A,KEY_B,KEY_B);Slot_SettingsMenu();CHECK(slot_theme==1);
     events(KEY_UP,KEY_UP,KEY_UP,KEY_UP,KEY_UP);mock_keys[5]=KEY_UP;mock_keys[6]=KEY_UP;mock_keys[7]=KEY_UP;mock_keys[8]=KEY_A;mock_keys[9]=KEY_B;
     Slot_SettingsMenu();CHECK(!slot_clock_visible);
     slot_clock_visible=1;Slot_ReadConfig();CHECK(!slot_clock_visible);
@@ -426,8 +427,8 @@ static void menu_tests(void)
     events(KEY_B,0,KEY_RIGHT,KEY_B,0);Slot_CartBack();CHECK(slot_addon==0);
     {SlotGameOptions game;char path[256];CHECK(Slot_OptionsPath(path));CHECK(Slot_GameLoad(path,&game));CHECK(game.features==1);}
     slot_platform=1;slot_addon=0;
-    events(KEY_RIGHT,KEY_B,0,0,0);Slot_CartBack();CHECK(slot_addon==0 && mock_event==0);
-    slot_platform=2;Slot_CartBack();CHECK(mock_event==0);
+    events(0,KEY_B,0,0,0);Slot_CartBack();CHECK(slot_addon==0 && mock_event==2); /* GB: only the favourite row */
+    slot_platform=2;events(0,KEY_B,0,0,0);Slot_CartBack();CHECK(mock_event==2);
     events(KEY_A,KEY_A,0,KEY_B,0);Slot_ShowAbout();CHECK(mock_event==4);
     events(KEY_UP,KEY_A,KEY_A,0,KEY_B);mock_keys[5]=0;mock_keys[6]=KEY_B;
     Slot_SettingsMenu();CHECK(mock_event==7); /* About remains the last item after adding Help. */

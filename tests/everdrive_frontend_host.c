@@ -379,11 +379,11 @@ static void username_tests(void)
     put_file("/USERNAME.TXT","abcdefghijklmnop\n",17);Slot_ReadUsername();CHECK(!strcmp(slot_username,"abcdefghij"));
     slot_theme=2;slot_skeuo=1;slot_username[0]=0;Slot_BlankShelf();memcpy(before,slot_frame,240*160*2);
     Slot_ReadUsername();Slot_Clock();
-    for(y=0;y<160;y++)for(x=0;x<240;x++)if(before[y*240+x]!=slot_frame[y*240+x])CHECK(x>=6 && x<68 && y>=145 && y<157);
+    for(y=0;y<160;y++)for(x=0;x<240;x++)if(before[y*240+x]!=slot_frame[y*240+x])CHECK(x>=5 && x<69 && y>=144 && y<158); /* with the 1px edge */
     memcpy(before,slot_frame,240*160*2);
     slot_clock_visible=0;Slot_BlankShelf();
     for(y=0;y<160;y++)for(x=0;x<240;x++)if(before[y*240+x]!=slot_frame[y*240+x]){
-        CHECK(x>=204 && x<234 && y>=145 && y<157);changed++;
+        CHECK(x>=203 && x<235 && y>=144 && y<158);changed++;
     }
     CHECK(changed>0);slot_clock_visible=1;
     put_file("/USERNAME.TXT","J\xc3\xb6rg",5);Slot_ReadUsername();CHECK(!strcmp(slot_username,"J?rg"));
