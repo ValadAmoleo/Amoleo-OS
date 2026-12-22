@@ -10,9 +10,14 @@
 #include "slot_clock.h"
 #include "slot_game_options_io.h"
 #define SLOT_DIR "/SYSTEM/SLOT"
-#define SLOT_CONFIG "/SLOTADV/SETTINGS.TXT"
-#define SLOT_CONFIG_TMP "/SLOTADV/SETTINGS.TMP"
-#define SLOT_CONFIG_BAK "/SLOTADV/SETTINGS.BAK"
+#ifdef SLOT_X5
+#define SLOT_CONFIG_DIR "/GBASYS/SLOT"
+#else
+#define SLOT_CONFIG_DIR "/SLOTADV"
+#endif
+#define SLOT_CONFIG SLOT_CONFIG_DIR "/SETTINGS.TXT"
+#define SLOT_CONFIG_TMP SLOT_CONFIG_DIR "/SETTINGS.TMP"
+#define SLOT_CONFIG_BAK SLOT_CONFIG_DIR "/SETTINGS.BAK"
 /* Pro RAM1: artwork after favourites, below the file table/save cache. */
 #define SLOT_CACHE_BASE 0x08680000
 #define SLOT_CACHE_STRIDE 0x6000
@@ -712,6 +717,9 @@ static unsigned Slot_OptionsPath(char path[256])
     n=snprintf(path,256,"%s",target);
     return n>0 && n<256;
 }
+#ifdef SLOT_X5
+#include "slot_box_open.h"
+#endif
 #include "slot_game_menu.h"
 static void Slot_ShowAbout(void)
 {
@@ -730,7 +738,11 @@ static void Slot_ShowAbout(void)
 #include "slot_start.h"
 #include "slot_help.h"
 #include "slot_appearance.h"
+#ifdef SLOT_X5
+#include "../x5/settings.h"
+#else
 #include "settings.h"
+#endif
 static void Slot_SettingsMenu(void){SlotEd_SettingsMenu();}
 static unsigned Slot_RefreshClock(void)
 {

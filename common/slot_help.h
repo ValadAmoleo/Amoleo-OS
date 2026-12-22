@@ -28,6 +28,7 @@ static const char *Slot_SettingText(const char *label)
         {"Cartridge settings","LED and kernel options from the original firmware."},
         {"In-game hotkeys","The buttons that return to the shelf or open the in-game menu."},
         {"EverDrive menu","Opens the EverDrive's own file browser."},
+        {"Exit to EverDrive menu","Leaves slot. for the EverDrive's own menu until you power off."},
         {"Help","The controls, and what each setting does."},
         {"About","Version and credits."},
         {"Year","A or Right adds one, Left takes one away."},
@@ -187,9 +188,14 @@ static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,u
     game[2].head="Where these work";game[2].text="GBA games with in-game features, and GB/GBC games, where B resumes.";
     menu_pages=Slot_HelpSection("Menu",menu,sizeof(menu)/sizeof(*menu),0,0,0);
     if(pages && page<menu_pages)Slot_HelpSection("Menu",menu,sizeof(menu)/sizeof(*menu),page,number,pages);
+#ifdef SLOT_X5
+    game_pages=0; /* nothing of ours runs inside a game */
+    (void)game;
+#else
     game_pages=Slot_HelpSection("In-game",game,3,0,0,0);
     if(pages && page>=menu_pages && page<menu_pages+game_pages)
         Slot_HelpSection("In-game",game,3,page-menu_pages,number,pages);
+#endif
     return menu_pages+game_pages+Slot_HelpSection("Symbols",symbols,sizeof(symbols)/sizeof(*symbols),
         page>=menu_pages+game_pages?page-menu_pages-game_pages:0,number,page>=menu_pages+game_pages?pages:0);
 }

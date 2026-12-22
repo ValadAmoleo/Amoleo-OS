@@ -5,6 +5,9 @@
    for every game whether it is a favourite. From the shelf that copy is the
    original; from the split, the chosen one. Holding Select on the shelf opens
    the favourites menu. */
+#if !defined(SLOT_EVERDRIVE_PRO) || defined(SLOT_X5)
+#define SLOT_BOX_ART 1
+#endif
 enum { SLOT_ROW_FEATURES, SLOT_ROW_SAVE, SLOT_ROW_NOR, SLOT_ROW_BOX, SLOT_ROW_FAVOURITE };
 static const char *Slot_FavouriteLabel(void)
 {return Slot_IsFavourite(slot_index[slot_platform])?"Remove favourite":"Add to favourites";}
@@ -21,11 +24,14 @@ static unsigned Slot_VersionMenu(unsigned version)
     unsigned char rows[5];unsigned count=0,gba,versions,boxed=0;
     if(!slot_count)return 0;
     gba=Slot_MenuPlatform()==0;
+#ifdef SLOT_X5
+    gba=0; /* the stock menu has no per-game features to choose */
+#endif
     slot_menu_version=version;
     Slot_CancelArt();
     Slot_ListVersions(slot_index[slot_platform]);
     versions=slot_version_count>1;
-#ifndef SLOT_EVERDRIVE_PRO
+#ifdef SLOT_BOX_ART
     boxed=Slot_HasBox(); /* no scans, no row */
 #endif
     if(gba){
@@ -75,7 +81,7 @@ static unsigned Slot_VersionMenu(unsigned version)
                     dirty=1;
                 }
             }else if(row==SLOT_ROW_BOX){
-#ifndef SLOT_EVERDRIVE_PRO
+#ifdef SLOT_BOX_ART
                 if(down&KEY_A){
                     Slot_ViewBox();
                     /* draw the menu before leaving the viewer's screen mode */
