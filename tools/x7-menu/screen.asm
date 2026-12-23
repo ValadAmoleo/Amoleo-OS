@@ -374,7 +374,7 @@ art_show:                   ; the loaded picture onto the screen
     ld de,$9840             ; straight to the screen, each cell's two halves together
     ld b,5
     call place
-    ld c,15
+    ld c,12
     jp far9                 ; and the icons over it
 numbers:
     ; tile numbers into the menu's text buffer, then let it draw them
@@ -1443,7 +1443,7 @@ kept:                       ; the same cartridge with other neighbours
     call z,far9
     call grey_system
     call nz,numbers
-    ld c,15
+    ld c,12
     call far9
     call clear_sides
     call flush
@@ -5704,6 +5704,24 @@ flip:                       ; a = 1 to 6
     jp menu_again
 masks:
     db $20,$08,$10,$02,$04,$01
+next_shell:                 ; the console, in the high half of the theme: 5 and 6 are the Pocket
+    ld hl,$c137
+    call grey_system
+    ld a,[hl]
+    jr nz,shell_add
+    cp $50                  ; an original Game Boy only has the one with the Pocket or without
+    jr nc,shell_first
+    and $0f
+    or $40
+shell_add:
+    add $10
+    cp $70
+    jr c,shell_set
+shell_first:
+    and $0f
+shell_set:
+    ld [hl],a
+    jp menu_again
 next_start:
     ld a,[$c136]
     add $40
@@ -5786,9 +5804,14 @@ build_value:                ; 2 nothing, 3 theme, 4 start, 5 line colours or Col
     jr z,value_letters
     call console_switch
     ld a,[hl]
+value_on:
     and 1
     ld hl,on_off
     jr value_word
+value_pocket:               ; on from 5 up
+    cp $50
+    sbc a
+    jr value_on
 value_letters:
     ld a,[$c136]
     swap a
@@ -5852,9 +5875,10 @@ lines:
     db "Help",2
     db "EverDrive menu",2,1
     db "Line colours: ",5
-    db "Console: ",7,0
+    db "Case: ",7,0
 grey_lines:                 ; in their place on an original Game Boy
-    db "Color games: ",5,0
+    db "Color games: ",5
+    db "Pocket: ",7,0
 on_off:
     db "On",0,"Off",0
 letter_names:
@@ -5934,11 +5958,7 @@ fav_listed:
     or a
     ld hl,none_words
     call z,list_line
-    ld a,6
-    ld [bc],a
-    inc bc
-    xor a
-    ld [bc],a
+    call built
     call pick
     ld a,e
     ld hl,$d3f2
@@ -6195,6 +6215,8 @@ star_row:
     ret
 star:
     db $10,$10,$fe,$7c,$38,$6c,$44,$00
+block28:                    ; on the screen, whose rows are 32 long
+    ld c,28
 block:                      ; 4 x 11 from hl: d = value, e = step, c = rest of the row
     ld b,11
 block_row:
@@ -6254,16 +6276,14 @@ no_black:
     jr z,no_left_attr
     ld hl,$9840
     ld de,$0b00             ; bank 1, palette 3
-    ld c,28
-    call block
+    call block28
 no_left_attr:
     ldh a,[$e1]
     and 2
     jr z,no_right_attr
     ld hl,$9850
     ld de,$0b00
-    ld c,28
-    call block
+    call block28
 no_right_attr:
     xor a
     ldh [$4f],a
@@ -6370,16 +6390,14 @@ clear_sides6:               ; not by a flush: the text buffer may be the next sc
     ld hl,$c145+56          ; a side that isn't up is blank already
     call block
     ld hl,$9840
-    ld c,28
-    call block
+    call block28
     ld hl,$9850
     call block
     ld a,1
     ldh [$4f],a
     ld hl,$9840             ; blank cells use palette 0 again
     ld de,0
-    ld c,28
-    call block
+    call block28
     ld hl,$9850
     call block
     xor a
@@ -6406,12 +6424,7 @@ hash_name6:                  ; de = name; ffbc-ffbf = 5381, then hash * 33 + byt
     ld hl,$d68c
     ld de,$ffbc
     ld b,4
-hash_so_far:
-    ld a,[hl+]
-    ld [de],a
-    inc e
-    dec b
-    jr nz,hash_so_far
+    call move6
     pop de
     jr hash_more
 from_start:
@@ -6446,42 +6459,32 @@ double:
     rl d
     dec a
     jr nz,double
-    ld hl,$ffbc
+    pop af
+    ld hl,$ffbc             ; the byte
+    add [hl]
+    ld [hl+],a
+    ld a,0
+    adc [hl]
+    ld [hl+],a
+    ld a,0
+    adc [hl]
+    ld [hl+],a
+    ld a,0
+    adc [hl]
+    ld [hl],a
+    ld l,$bc                ; and 32 times what it was
     ld a,c
     add [hl]
-    ld c,a
-    inc hl
+    ld [hl+],a
     ld a,b
     adc [hl]
-    ld b,a
-    inc hl
+    ld [hl+],a
     ld a,e
     adc [hl]
-    ld e,a
-    inc hl
+    ld [hl+],a
     ld a,d
     adc [hl]
-    ld d,a
-    pop af
-    add c
-    ld c,a
-    ld a,b
-    adc 0
-    ld b,a
-    ld a,e
-    adc 0
-    ld e,a
-    ld a,d
-    adc 0
-    ld d,a
-    ld hl,$ffbc
-    ld a,c
-    ld [hl+],a
-    ld a,b
-    ld [hl+],a
-    ld a,e
-    ld [hl+],a
-    ld [hl],d
+    ld [hl],a
     pop de
     jr hash_more
 
@@ -6489,14 +6492,8 @@ make_path6:                  ; hl = where: /GBCSYS/A/<digit>/<hash>ART
     ld d,h
     ld e,l
     ld hl,prefix
-path_copy:
-    ld a,[hl+]
-    or a
-    jr z,path_digits
-    ld [de],a
-    inc de
-    jr path_copy
-path_digits:
+    call path_end
+    dec de
     ld a,[$ffbf]
     swap a
     call hexdigit
@@ -6527,11 +6524,10 @@ art_end:
 
 hexdigit:                   ; low nibble of a -> [de+]
     and $0f
-    cp 10
-    jr c,digit
-    add 7
-digit:
-    add $30
+    add $90
+    daa
+    adc $40
+    daa
     ld [de],a
     inc de
     ret
@@ -7268,14 +7264,16 @@ help_words:
     db "by Krikzz",1,1
     db "GPL-3.0-or-later",0,0
 front:                      ; rows 15 and 16
-    db $11,$13,$12,$12,$14,$15,$15,$15,$15,$15,$15,$15,$15,$15,$15,$16,$12,$12,$13,$17
-    db $18,$19,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$19,$18
-shells:                     ; shell, letters, lines: Grape, Berry, Kiwi, Dandelion, Teal
+    db $11,$12,$16,$16,$17,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$19,$16,$16,$12,$14
+    db $13,$15,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$15,$13
+shells:                     ; shell, letters, lines: Grape, Berry, Kiwi, Dandelion, Teal, the Pocket's
     dw $44eb,$7fff,$1843
     dw $28b7,$7fff,$0c27
     dw $1f11,$0000,$04e4
     dw $171e,$0000,$00ea
     dw $4a20,$7fff,$1480
+    dw $2529,$7fff,$0000
+    dw $6f7b,$0000,$2108
 player:
     db 0,0,0,0,0,0,0,0,0,0,0
 title:
@@ -7287,7 +7285,7 @@ title:
 piece18:
 part9:
     dw part9,turn,start_words,grey_new,sort_sector,grey_up,button,grey_half9,grey_alone,columns
-    dw console_tiles,grey_off,part9,part9,part9,icons
+    dw console_tiles,grey_off,icons
 turn:
     ldh a,[$4f]
     ld c,a
@@ -7447,10 +7445,10 @@ wipe:
     jr nz,wipe
     call credits
     xor a
-    ld [$d691],a
-    ld [$d692],a
-    inc a
-    ld [$d690],a
+    ld hl,$d692
+    ld [hl-],a
+    ld [hl-],a
+    ld [hl],1
     ld c,3
     call far                ; no line colours
 white_name:                 ; "Amoleo OS" in white, not the menu's green: palette 3, which
@@ -7483,23 +7481,50 @@ credits:                    ; 7: the start screen's words
     ld hl,name_word
     ld de,$c145+85          ; row 4
     ld b,9
-    call copy9
+    call console_tile
     ld de,$c145+244         ; row 12
     ld b,11
-    call copy9
+    call console_tile
     ld de,$c145+263         ; row 13
     ld b,13
-    jp copy9
+    jp console_tile
 name_word:
     db "Amoleo OS"
     db "Inspired by"
     db "slot. advance"
-copy9:                      ; b bytes from hl to de
+console_tiles:              ; 10: 11 to 19, and 1b and 1c for a Color with its infrared window
+    ld hl,slot_tiles
+    ld de,$8160
+    ld b,64
+    call console_tile
+    ld e,$10
+    ld b,80
+    ld a,[$c137]
+    cp $50
+    jr c,front_shape
+    ld hl,pocket_tiles
+    ld b,48
+    call console_tile
+    jp pocket_map
+front_shape:
+    call console_tile
+    call grey_system
+    ret z                   ; the spinner's there
+    ld de,$c145+329
+    ld a,$1b
+    ld [de],a
+    inc de
+    inc a
+    ld [de],a
+    ld de,$81b0             ; hl has come to them
+    ld b,32
+console_tile:               ; b bytes from hl to de
+    call vwait
     ld a,[hl+]
     ld [de],a
     inc de
     dec b
-    jr nz,copy9
+    jr nz,console_tile
     ret
 ; Up to 16 tiles of icons sit in the spare ends of the art file's tiles, so they are in video
 ; memory with the picture; ff89 has their palette, ff91 how many. They go in row 1.
@@ -7526,7 +7551,7 @@ some_icons:
     ld c,0
     or 1
     ret
-icons:                      ; 5: Color, tiles ee-fd of bank 1 in palette 2
+icons:                      ; 12: Color, tiles ee-fd of bank 1 in palette 2
     ldh a,[$4f]
     inc a
     ret z
@@ -7574,7 +7599,7 @@ button:                     ; 6: e = the button just pressed
     ld hl,$c1e8
     ld [hl+],a
     ld [hl],a
-    ld hl,$c1f4
+    ld l,$f4
     ld [hl+],a
     ld [hl],a
 icons_away:
@@ -8178,38 +8203,36 @@ now_row:
     cp $14
     jr nz,now_cell
     ret
-next_shell:                 ; the console's colour, in the high half of the theme
-    ld hl,$c137
-    ld a,[hl]
-    add $10
-    cp $50
-    jr c,shell_set
-    and $0f
-shell_set:
-    ld [hl],a
-    jp menu_again
 value_theme:
     ld a,[$c137]
     and $0f
-    ld hl,grey_themes
-    ld b,a
+    ld c,a
     call grey_system
-    ld a,b
-    jp z,value_word
+    ld a,c
+    jr nz,theme_named
+    ld b,0
+    ld hl,grey_themes
+    add hl,bc
+    ld a,[hl]
+theme_named:
     ld hl,theme_names
     jp value_word
 value_shell:
     ld a,[$c137]
+    ld c,a
+    call grey_system
+    ld a,c
+    jr z,value_pocket
     swap a
     and $0f
     ld hl,shell_names
     jp value_word
+grey_themes:                ; an original Game Boy's, as places in the list
+    db 7,1,0,6
 theme_names:
-    db "Dark",0,"Light",0,"Amber",0,"Blue",0,"Pink",0,"Original",0,"Time of day",0
-grey_themes:
-    db "Standard",0,"Light",0,"Dark",0,"Time of day",0
+    db "Dark",0,"Light",0,"Amber",0,"Blue",0,"Pink",0,"Original",0,"Time of day",0,"Standard",0
 shell_names:
-    db "Grape",0,"Berry",0,"Kiwi",0,"Dandelion",0,"Teal",0
+    db "Grape",0,"Berry",0,"Kiwi",0,"Dandelion",0,"Teal",0,"Pocket Black",0,"Pocket White",0
 piece20:
 theme:                      ; 2: the text's colours
     ld a,[$c137]
@@ -8271,9 +8294,7 @@ night:                      ; carry from 7 in the evening to 7 in the morning
     cp $07
     ret
 console:                    ; the top of the console the cartridge goes into, rows 15 to 17: its
-    ld c,10                 ; tiles have the shell as colour 0, so the letters of the text fit in
-    call far9
-    ld hl,front
+    ld hl,front             ; tiles have the shell as colour 0, so the letters of the text fit in
     ld de,$c145+300
     ld b,40
 console_cell:
@@ -8282,15 +8303,12 @@ console_cell:
     inc de
     dec b
     jr nz,console_cell
+    ld c,10
+    call far9               ; the tiles, and what else the map needs
     ld a,1
     ldh [$f1],a             ; it is up: for the frame's own work
     call grey_system
     ret z                   ; an original Game Boy changes its greys at line 119
-    ld hl,$c145+329
-    ld a,$1b                ; a Color has its infrared window there
-    ld [hl+],a
-    inc a
-    ld [hl],a
     xor a
     ldh [$68],a
     call vwait
@@ -8344,32 +8362,19 @@ console_colours:
     jr nz,console_colours
     ret
 piece21:
-console_tiles:              ; 10: 11 to 19, and 1b and 1c for a Color
-    ld hl,front_tiles
-    ld de,$8110
-    ld b,144
-    call console_tile
-    call grey_system
-    ret z                   ; the spinner's there
-    ld de,$81b0
-    ld b,32
-console_tile:
-    call vwait
-    ld a,[hl+]
-    ld [de],a
-    inc de
-    dec b
-    jr nz,console_tile
-    ret
-front_tiles:
-    db $00,$ff,$00,$ff,$00,$ff,$03,$ff,$0c,$fc,$10,$f0,$20,$e0,$40,$c0   ; tl
+pocket_tiles:               ; the ends of L and R, which do for both sides, and ribs
+    db $00,$ff,$00,$ff,$3f,$ff,$c0,$c0,$80,$80,$80,$80,$c0,$c0,$3f,$3f
+    db $00,$ff,$00,$ff,$fc,$ff,$03,$03,$01,$01,$01,$01,$03,$03,$fc,$fc
+    db $00,$00,$ff,$ff,$00,$00,$00,$00,$ff,$ff,$00,$00,$00,$00,$ff,$ff
+slot_tiles:                 ; 16 to 19, then 11 to 15, then 1b and 1c
     db $00,$ff,$00,$ff,$00,$ff,$ff,$ff,$00,$00,$00,$00,$00,$00,$00,$00   ; edge
-    db $00,$ff,$00,$ff,$00,$ff,$ff,$ff,$10,$10,$10,$10,$10,$10,$10,$10   ; notch
     db $07,$ff,$08,$f8,$09,$f9,$f9,$f9,$01,$01,$01,$01,$00,$00,$00,$00   ; slotl
     db $ff,$ff,$00,$00,$ff,$ff,$ff,$ff,$ff,$ff,$ff,$ff,$00,$00,$00,$00   ; slot
     db $e0,$ff,$10,$1f,$90,$9f,$9f,$9f,$80,$80,$80,$80,$00,$00,$00,$00   ; slotr
-    db $00,$ff,$00,$ff,$00,$ff,$c0,$ff,$30,$3f,$08,$0f,$04,$07,$02,$03   ; tr
+    db $00,$ff,$00,$ff,$00,$ff,$03,$ff,$0c,$fc,$10,$f0,$20,$e0,$40,$c0   ; tl
+    db $00,$ff,$00,$ff,$00,$ff,$ff,$ff,$10,$10,$10,$10,$10,$10,$10,$10   ; notch
     db $00,$00,$00,$00,$ff,$ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00   ; groove
+    db $00,$ff,$00,$ff,$00,$ff,$c0,$ff,$30,$3f,$08,$0f,$04,$07,$02,$03   ; tr
     db $10,$10,$10,$10,$ff,$ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00   ; tick
     db $1f,$1f,$3f,$3f,$ff,$ff,$3f,$3f,$3f,$3f,$1f,$1f,$00,$00,$00,$00   ; irl
     db $f8,$f8,$fc,$fc,$ff,$ff,$fc,$fc,$fc,$fc,$f8,$f8,$00,$00,$00,$00   ; irr
@@ -9153,4 +9158,20 @@ initial:                    ; a = the selected entry's first letter; digits coun
     ret
 number:
     ld a,$30
+    ret
+piece32:
+; ---------------------------------------------------------------- an unused routine of the OS's ROM
+pocket_map:                 ; what the Pocket's front has in other places
+    ld hl,$c145+318
+    ld a,$11
+    ld [hl+],a
+    inc a
+    ld [hl+],a
+    ld [hl],$20             ; the ribs stop short of its sides
+    inc hl
+    inc a
+    ld [hl],a
+    ld l,$97                ; c145+338
+    ld [hl+],a
+    ld [hl],$20
     ret

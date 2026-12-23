@@ -81,7 +81,8 @@ parks in bank 1 9000, out of sight. Flags D690-D692; the OS itself uses D696.
 The code is scattered over many pieces (`patch_screen.py` lists them) and almost every spare byte is used. Among them are
 BC20-BCFF of parts 6, 7, 8 and 9 and the ends of part 5, which the stock code leaves alone, and five stock
 library routines below 8000 that nothing calls (2E9C, 3C40, 6C69, 6D8C and 6E6B). Those five hold part 8's
-code, and only part 8 may call them. Two more in part 4 (B82D and B85B) hold part 4's.
+code, and only part 8 may call them. A sixth (05A0) holds part 9's `pocket_map`. The FF bytes from 060D to
+066F are not spare: the in-game menu keeps the stack pointer and more there. Two more in part 4 (B82D and B85B) hold part 4's.
 
 **The title** is under the cartridge, and scrolls when it is too long. **A game with versions** splits:
 its cartridge stays while the folder is read, and the versions come out from behind it. Going back
@@ -89,6 +90,10 @@ closes them again (D692: 1 right, 2 left, 3 kept while opening, 4 kept while clo
 
 **The console** at the foot is tiles 11-19 (Color also 1B and 1C), rows 15 to 17 of the map. On Color
 it has background palette 1, from the `shells` table; the original changes BGP at line 119.
+**Case** in our menu picks one of the five Game Boy Color cases or the Analogue Pocket's back in black
+or white, drawn as in the GBA menus. The Pocket has tiles of its own in 11-13 (one pair does for both L
+and R), no infrared window, and changes to the map in `pocket_map`. An original Game Boy has **Pocket**,
+on or off, instead. Both are the high half of C137: 5 and 6 are the Pocket.
 
 ## Block copies (Color)
 
@@ -304,7 +309,7 @@ $7F of bank 0).
 - Folder shelves work on a real X7 (22 Dec 2026).
 - The faster sort, the single load at power on and the block copies work on a real X7 (23 Dec 2026).
 - Everything from 23 Dec 2026 has only run in the simulator: hiding Color games, favourites, our menu, themes, icons,
-  footer, sounds, the cartridge animation, scrolling titles, the split, the console, the box's tilt, the slide and the 3D box on an
+  footer, sounds, the cartridge animation, scrolling titles, the split, the console and its Pocket, the box's tilt, the slide and the 3D box on an
   original Game Boy and the line interrupt they rely on.
 - The clock in the footer is read when the shelf is drawn, not while it waits.
 - Not done: back of cartridge.

@@ -29,9 +29,9 @@ ROM, ROM_END = 0x73e1, 0x7d00           # blank in the OS's own ROM, mapped at a
 # needs after its code (the favourites, the loading screen's title)
 TAILS = 6, 7, 9                         # and from BC20, past the stock code's own variables there
 # part 8's own variables end at BC19 and part 5's before BC40
-LATER = (8, 0xbc20, 0xbd00), (5, 0xbb95, ROUTES), (5, 0xbc40, 0xbd00), (8, 0x6c69, 0x6d4c), (8, 0x3c40, 0x3d1c), (8, 0x6e6b, 0x6f48), (8, 0x6d8c, 0x6dca), (8, 0x2e9c, 0x2efa), (4, 0xb85b, 0xb89b), (4, 0xb82d, 0xb84b)
-# those two of part 4 hold stock library routines that nothing calls: their SHA-256
-UNUSED = {0xb85b: '354d066c467a4b418483e55d4051724ace38375b77dc10c2725462206ae64004', 0xb82d: '43e2ac84e26a12f7faab3e113729d5127b0dc01137521a2d41027cbebb813609'}
+LATER = (8, 0xbc20, 0xbd00), (5, 0xbb95, ROUTES), (5, 0xbc40, 0xbd00), (8, 0x6c69, 0x6d4c), (8, 0x3c40, 0x3d1c), (8, 0x6e6b, 0x6f48), (8, 0x6d8c, 0x6dca), (8, 0x2e9c, 0x2efa), (4, 0xb85b, 0xb89b), (4, 0xb82d, 0xb84b), (9, 0x05a0, 0x05b5)
+# those two of part 4 and the last hold stock library routines that nothing calls: their SHA-256
+UNUSED = {0xb85b: '354d066c467a4b418483e55d4051724ace38375b77dc10c2725462206ae64004', 0xb82d: '43e2ac84e26a12f7faab3e113729d5127b0dc01137521a2d41027cbebb813609', 0x05a0: '7dacc216aa2fb05a51241202517d1f00b23dabed55e2e83da5b43ca70da052fc'}
 EXTRA = {6: (0xb30a, 512), 7: (0xb49d, 58), 9: (0xb663, 0)}
 # where our settings are kept, and flags in high memory, which the OS does not use
 FIXED = {'static': 0xc138, 'many': 0xff80}
@@ -175,7 +175,7 @@ def build(stock: bytes):
             number = number_of[n - 1]
             at = off(origin) if origin < 0x8000 else number * 0x2000 + origin - 0xa000
             there = stock[at:at + limit - origin]
-            assert origin < 0x8000 or set(there) == {0xff} or hashlib.sha256(there).hexdigest() == UNUSED.get(origin), f'part {number} is not free there'
+            assert (origin < 0x8000 and origin not in UNUSED) or set(there) == {0xff} or hashlib.sha256(there).hexdigest() == UNUSED.get(origin), f'part {number} is not free there'
         d[at:at + len(blob)] = blob
         if n == 14:
             d[at + len(blob):at + len(blob) + 512] = bytes(512)            # no favourites yet

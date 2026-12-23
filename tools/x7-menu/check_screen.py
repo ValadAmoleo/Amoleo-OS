@@ -158,7 +158,7 @@ def color_games(colour):
     if colour:
         return
     go(card, [see(['GB', 'Tetris'], 'GBC'), UP, see(['Extras', 'Homebrew One']), DOWN, see(['Backups', 'Tetris'], 'GBC'),
-              DOWN, DOWN, see(['Backups', 'Tetris'], 'GBC'), START, see('Color games: Off', 'Line colours', 'Console')], False)
+              DOWN, DOWN, see(['Backups', 'Tetris'], 'GBC'), START, see(['Color games: Off', 'Pocket: Off'], 'Line colours', 'Case')], False)
     # shown, and hidden again while on one of its shelves
     go(card, [*menu(11), see('Color games: On'), UP, see('Color games: On'), DOWN, *[UP] * 11, A, see(['Wario Land', 'Shantae', 'Zelda']),
               B, B, see('Tetris'), DOWN, DOWN, see(['GBC', 'No Art Here']), RIGHT, see('Shantae')], False)
@@ -307,6 +307,33 @@ def themes(colour):
     for name in names:
         keys += [A, see('Theme: ' + name)]
     go(tree(SHELF), keys + [B, see('Tetris')], colour)
+
+
+def consoles(colour):
+    """Each console at the foot of the shelf, and that it is still there after a power cycle and among versions."""
+    names = ['Berry', 'Kiwi', 'Dandelion', 'Teal', 'Pocket Black', 'Pocket White', 'Grape'] if colour else ['On', 'Off']
+    word, line = ('Case: ', 12) if colour else ('Pocket: ', 12)
+    seen, card = [], Card(tree(SHELF, {'Wario Land': ['Japan']}))
+    foot = lambda c: c.picture().crop((0, 120, 160, 144))
+
+    def look(c):
+        seen.append(foot(c))
+
+    def pocket(c):                              # the same all the way round: L and R, the ribs and the plain edges
+        im = foot(c).convert('L').crop((0, 0, 160, 16))         # not the clock
+        assert im.tobytes() == im.transpose(0).tobytes(), 'the two sides differ'
+        assert len(set(im.crop((8, 9, 152, 10)).getdata())) == 1 and im.getpixel((8, 9)) != im.getpixel((8, 10)), 'no ribs'
+    keys = [look]
+    for name in names:
+        keys += [*menu(line), see(word + name), B, look, *([pocket] if name in ('Pocket Black', 'Pocket White', 'On') else [])]
+    go(card, keys, colour)
+    assert seen[0].tobytes() == seen[-1].tobytes(), 'the first console came back different'
+    _same(len({im.tobytes() for im in seen}), len(names))
+
+    def same(c):
+        assert foot(c).tobytes() == seen[5 if colour else 1].tobytes(), 'the console changed'
+    go(card, [key for _ in range(5 if colour else 1) for key in (*menu(line), B)], colour)
+    go(card, [same, RIGHT, see('Wario Land'), same, A, see('Original'), same, B, same, DOWN, same], colour)
 
 
 def help_pages(colour):
@@ -686,7 +713,7 @@ def starting(colour):
     assert down > 70, f'only went {down} lines down'
 
 
-SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, settings, pinned, themes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
+SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, settings, pinned, themes, consoles, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
              sorting, ring, holding, starting]
 
 

@@ -291,7 +291,8 @@ In the manual viewer, Left and Right turn pages, **A** zooms in and **B** closes
 Press **Start** on a shelf. **A** changes a setting and **B** saves and goes back.
 
 - **Theme:** Dark is white on black, and Light is black on white. Game Boy Color also has Amber, Blue, Pink and Original, the EverDrive's green. An original Game Boy also has Standard, the EverDrive's own greys. Time of day is Light from 07:00 and Dark from 19:00.
-- **Console** (Game Boy Color): the colour of the console at the foot of the shelf: Grape, Berry, Kiwi, Dandelion or Teal.
+- **Case** (Game Boy Color): the console at the foot of the shelf: a Game Boy Color in Grape, Berry, Kiwi, Dandelion or Teal, or an Analogue Pocket in black or white.
+- **Pocket** (original Game Boy): shows an Analogue Pocket at the foot of the shelf instead.
 - **Font, Titles, Footer, Animation, Sounds, Wrap shelf:** each is a choice of two.
 - **Start:** the last game, the first shelf or the shelf you are on.
 - **Footer:** the time, and a name from `USERNAME.TXT` as above. The time changes when you move, not while you wait.
