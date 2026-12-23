@@ -408,9 +408,19 @@ int main(int argc,char **argv)
         CHECK(Slot_CachedPixels(cache)[(17+45-11)*w+17+48]==SLOT_RGB(220,20,30));
         CHECK(Slot_CachedPixels(cache)[(17+45-11)*w+17+24]!=SLOT_RGB(220,20,30));
         Slot_ReadTitle();Slot_DrawShelf(n,0,0,0);shot("symbols");
-        for(i=0;i<sizeof(tags)/sizeof(*tags);i++){
+        /* The Game Boy Player's shows only with the setting for one. */
+        for(i=0;i+1<sizeof(tags)/sizeof(*tags);i++){
             snprintf(path,sizeof(path),"/Games/GBA/Backups/Drill Dozer/%s",tags[i]);CHECK(f_unlink(path)==FR_OK);
         }
+        {
+            uint16_t off;
+            slot_gb_player=0;Slot_ResetCache();Slot_FillCache();cache=Slot_GetCache(n);CHECK(cache);
+            off=Slot_CachedPixels(cache)[(17+45-11+1)*w+17+3];
+            slot_gb_player=1;Slot_ResetCache();Slot_FillCache();cache=Slot_GetCache(n);
+            CHECK(cache && Slot_CachedPixels(cache)[(17+45-11+1)*w+17+3]==SLOT_RGB(94,66,160) && off!=SLOT_RGB(94,66,160));
+            slot_gb_player=0;
+        }
+        snprintf(path,sizeof(path),"/Games/GBA/Backups/Drill Dozer/%s",tags[i]);CHECK(f_unlink(path)==FR_OK);
     }
 
     /* While a shelf is read: its name and a spinner. */

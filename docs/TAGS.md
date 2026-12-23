@@ -2,7 +2,7 @@
 
 Tags tell the menu where a copy came from, which region it is for and what it can do. Names on the card are never changed; the menu shows a picture in place of a tag.
 
-The Omega DE, GBA Pro and GBA Mini / X5 menus read tags. The GB X7 menu shows the icons in a strip above the cartridge. They are made with its artwork, so [convert it again or run `x7_icons.py`](../README.md#everdrive-gb-x7-1) after changing a tag. Its source icons are words, such as `3DS`, `WII U`, `NSO` and `SET` for a compilation.
+The Omega DE, GBA Pro and GBA Mini / X5 menus read tags. The GB X7 menu shows the icons in a strip above the cartridge. They are made with its artwork, so [convert it again or run `x7_icons.py`](../README.md#everdrive-gb-x7-1) after changing a tag. Its source icons are simpler versions of the ones below, in colour on a Game Boy Color and white on an original Game Boy.
 
 ## Tags in file and folder names
 
@@ -58,7 +58,9 @@ The file is named for a country: `Japan`, `USA`, `Europe`, `Germany`, `France`, 
 | `[GBA Enhanced].txt` | Game Boy Advance |
 | `[Game Boy Player Enhanced].txt` | Game Boy Player |
 
-On an original Game Boy, the GB X7 leaves out the Game Boy Color, Game Boy Advance and Game Boy Player symbols, as it cannot use them. Icons made before this change need `x7_icons.py` run again.
+The Game Boy Player symbol only shows when **Settings > Appearance > Game Boy Player** is on.
+
+The GB X7 has no Game Boy Advance or Game Boy Player symbols, and leaves out the Game Boy Color one on an original Game Boy, as they are no use there. Icons made before this change need `x7_icons.py` run again.
 
 A symbol is crossed out when the cartridge cannot provide the feature: red if the game needs it, amber if the game plays without it.
 

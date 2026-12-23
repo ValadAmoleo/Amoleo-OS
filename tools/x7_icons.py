@@ -9,7 +9,8 @@ this is for adding icons to older art, or after changing tags. It can be run aga
 
 In the art file: sector 0 has the icons' palette at 142 (4 colours) and at 150 how many tiles
 they take. The tiles are in the spare end of the colour tiles, and, in greys for an original
-Game Boy, in the spare ends of the greys. That console has no use for the symbols in UNUSED, so
+Game Boy, in the spare ends of the greys. A store's icon starts at a tile, as it has colours of its
+own on a Color: bit 15 of the palette's n'th colour is set if tile n is part of it. That console has no use for the symbols in UNUSED, so
 its strip is without them; how many tiles it takes, plus 1, is at 151 (0 in older art: the same).
 Copyright 2026. GPL-3.0-or-later.
 """
@@ -21,6 +22,7 @@ from pathlib import Path
 import gbc_art
 
 PALETTE, COUNT, GREY_COUNT, MOST = 142, 150, 151, 16
+STORE, STORE_MARK = 9 * 512 + 0x301, 0x49       # after the line colours: a mark, and at 0x308 the store's palette
 COLOUR_TILES = 5 * 512 + 110 * 16
 GREY_TILES = [512 + 0x370 + i * 16 for i in range(8)] + [512 + 0x770 + i * 16 for i in range(8)]
 
@@ -35,31 +37,60 @@ COUNTRIES = ('japan', 'usa', 'europe', 'germany', 'france', 'italy', 'spain', 'k
 FEATURES = {'link cable supported': 'link', 'link cable supported - split screen': 'link',
             'link cable supported - single screen': 'link', 'real-time clock': 'clock', 'rumble support': 'rumble',
             'rumble support on pocket': 'rumble', 'motion sensor': 'motion', 'gbc enhanced': 'colour',
-            'gbc compatible': 'colour', 'gba enhanced': 'advance', 'game boy player enhanced': 'player'}
+            'gbc compatible': 'colour'}     # not GBA or Game Boy Player: neither is any use here
 
 WHITE, BLACK = (255, 255, 255), (0, 0, 0)
 RED, BLUE, GOLD, GREEN, SEA = (206, 30, 48), (40, 80, 200), (255, 206, 48), (20, 140, 70), (60, 130, 220)
-PURPLE, AMBER = (130, 100, 220), (255, 160, 0)
-INK = {'.': BLACK, 'w': WHITE, 'k': BLACK, 'r': RED, 'g': GREEN, 'b': BLUE, 'y': GOLD, 'p': PURPLE}
+AMBER = (255, 160, 0)
+DARK, LIGHT = (85, 85, 85), (170, 170, 170)        # an original Game Boy's greys
+GLOBE = ('...llsss...', '..lllssll..', '.llllsslll.', '.sllssslll.',
+         '.ssllsslll.', '.sslllslls.', '..sllssls..', '...lssss...')
+INK = {'.': BLACK, 'w': WHITE, 'k': BLACK, 'r': RED, 'g': GREEN, 'b': BLUE, 'y': GOLD}
 SYMBOLS = {                      # after the other menus' symbols, light on the black shelf
     'link': ('.........', 'ww.....ww', 'ww.....ww', 'wwwwwwwww', 'wwwwwwwww', 'ww.....ww', 'ww.....ww', '.........'),
     'clock': ('..wwwww..', '.w..w..w.', 'w...w...w', 'w...www.w', 'w.......w', 'w.......w', '.w.....w.', '..wwwww..'),
     'rumble': ('.........', '.w.www.w.', 'w..www..w', '.w.www.w.', 'w..www..w', '.w.www.w.', 'w..www..w', '.........'),
     'motion': ('..wwww.w.', '.w....ww.', '.w....www', '.w.......', '.......w.', 'www....w.', '.ww....w.', '.w.wwww..'),
     'colour': ('rrrrrrrrr', 'rrrrrrrrr', 'rrrrrrrrr', 'wwwwwwwww', 'wwwwwwwww', 'bbbbbbbbb', 'bbbbbbbbb', 'bbbbbbbbb'),
-    'advance': ('.........', '.ppppppp.', 'ppwwwwwpp', 'p.wwwww.p', 'p.wwwww.p', '.pwwwwwp.', '.ppppppp.', '.........'),
-    'player': ('..ppppp..', '.p...pp..', 'ppppp.p..', 'pwwwp.p..', 'pwwwp.p..', 'pwwwp.p..', 'pwwwpp...', 'ppppp....'),
 }
-UNUSED = 'colour', 'advance', 'player'        # by an original Game Boy
+UNUSED = 'colour',                           # by an original Game Boy
 CROSSES = {'rumble': AMBER, 'motion': RED}      # what the X7 has no part for
-LETTERS = {'3': 'ww. ..w .w. ..w ww.', 'D': 'ww. w.w w.w w.w ww.', 'S': '.ww w.. .w. ..w ww.', 'W': 'w.w w.w w.w www w.w',
-           'I': 'www .w. .w. .w. www', 'U': 'w.w w.w w.w w.w www', 'N': 'ww. w.w w.w w.w w.w', 'O': '.w. w.w w.w w.w .w.',
-           'T': 'www .w. .w. .w. .w.', 'E': 'www w.. ww. w.. www', 'A': '.w. w.w www w.w w.w', 'M': 'w.w www www w.w w.w',
-           'V': 'w.w w.w w.w w.w .w.', 'R': 'ww. w.w ww. w.w w.w', 'C': '.ww w.. w.. w.. .ww', 'H': 'w.w w.w www w.w w.w'}
+STORES = {                        # after the other menus' too; white, for an original Game Boy
+    '3DS': ('..www..', '.w...w.', 'wwwwwww', 'ww.w.ww',   # the shopping bag
+            'wwwwwww', 'w.www.w', 'ww...ww', 'wwwwwww'),
+    'WII U': ('...........', '.wwwwwwwww.', 'www.....www', 'w.w.....w.w',   # the GamePad
+              'www.....www', 'www.....www', '.wwwwwwwww.', '...........'),
+    'NSO': ('.wwww.wwww.', 'w...w.wwwww', 'w.w.w.wwwww', 'w...w.wwwww',   # the two Joy-Con
+            'w...w.ww.ww', 'w...w.wwwww', 'w...w.wwwww', '.wwww.wwww.'),
+    'STEAM': ('......www..', '.....w...w.', '.....w.w.w.', 'w....w...w.',   # the wheel and crank
+              'www.w.www..', '.wwwww.....', '..w.ww.....', '...ww......'),
+    'EVER': ('..wwwwwww.w', '..w.....w.w', '..w.w.w.www', 'www.w.w.w..',   # Cadey, a cartridge with a face, waving
+             'w.w.....w..', 'w.wwwwwww..', '...w.w.w...', '...w.w.w...'),
+    'ITCH': ('.wwwwwwwww.', 'wwwwwwwwwww', 'ww.ww.ww.ww', '.wwwwwwwww.',   # the shop front
+             '.www...www.', '.ww.www.ww.', '.ww.www.ww.', '.wwwwwwwww.'),
+    'SET': ('...wwwwww', '...w....w', 'wwwwww..w', 'w....w..w',   # a stack of games
+            'w....w..w', 'w....wwww', 'w....w...', 'wwwwww...'),
+}
+COLOURED = {                      # the same on a Color: three colours of its own, and the shapes in them
+    '3DS': (((0, 0, 0), (255, 255, 255), (240, 128, 8)), ('..222..', '.2...2.', '3333333', '33.3.33',
+            '3333333', '3.333.3', '33...33', '3333333')),
+    'WII U': (((0, 0, 0), (255, 255, 255), (0, 156, 204)), ('...........', '.333333333.', '33322222333', '3.3222223.3',
+              '33322222333', '33322222333', '.333333333.', '...........')),
+    'NSO': (((0, 0, 0), (255, 255, 255), (228, 8, 24)), ('.3333.3333.', '3...3.33333', '3.2.3.33333', '3...3.33333',
+            '3...3.33233', '3...3.33333', '3...3.33333', '.3333.3333.')),
+    'STEAM': (((0, 0, 0), (90, 150, 230), (255, 255, 255)), ('......333..', '.....3...3.', '.....3.2.3.', '3....3...3.',
+              '333.2.333..', '.33222.....', '..3.33.....', '...33......')),
+    'EVER': (((64, 64, 74), (228, 8, 24), (255, 255, 255)), ('..3333333.2', '..3111113.2', '..313131322', '223131313..',
+             '2.3111113..', '2.3333333..', '...2.2.2...', '...2.2.2...')),
+    'ITCH': (((0, 0, 0), (255, 255, 255), (248, 88, 88)), ('.333333333.', '32332323323', '22.22.22.22', '.333333333.',
+             '.333...333.', '.33.333.33.', '.33.333.33.', '.333333333.')),
+    'SET': (((0, 0, 0), (255, 255, 255), (232, 168, 32)), ('...333333', '...3....3', '333333..3', '322223..3',
+            '322223..3', '322223333', '322223...', '333333...')),
+}
 
 
 def source_of(tag):
-    """What one tag says about where a copy came from: letters to show, '' for none, or None."""
+    """What one tag says about where a copy came from: one of STORES, '' for no icon, or None."""
     for word, shown in SOURCES:
         if tag.lower().startswith(word.lower()):
             return shown
@@ -108,8 +139,8 @@ def _flag(region, x, y):                    # 11 x 8, as in common/slot_star.h
     if region == 3:
         star = x == 5 and y in (1, 6) or y in (3, 4) and x in (2, 8) or y in (2, 5) and x in (3, 7)
         return GOLD if star else BLUE
-    if region == 4:
-        return (60, 60, 60) if y < 3 else RED if y < 5 else GOLD
+    if region == 4:                         # its black has an outline, as the shelf is black too
+        return (WHITE if not y or x in (0, 10) else BLACK) if y < 3 else RED if y < 5 else GOLD
     if region in (5, 6):
         return (BLUE if region == 5 else GREEN) if x < 4 else WHITE if x < 7 else RED
     if region == 7:
@@ -122,29 +153,37 @@ def _flag(region, x, y):                    # 11 x 8, as in common/slot_star.h
         if x < 5 and y < 4:
             return RED if x == 2 or y == 1 else WHITE if x == y or x + y == 3 else BLUE
         return WHITE if (x, y) in ((8, 1), (8, 6), (9, 3), (2, 6)) else BLUE
-    globe = ('...sssss...', '..ssllsssss', '..sllllslls', 'ssllsssllls', 'ssslsssllss', '.sssllsslss', '..ssslllsss', '...sssss...')
-    return {'s': SEA, 'l': GREEN, '.': BLACK}[globe[y][x]]
+    return {'s': SEA, 'l': GREEN, '.': BLACK}[GLOBE[y][x]]
 
 
-def picture(regions, source, features):
-    """The strip as 8 rows of colours, at most 128 wide."""
+def _grey_flag(region, x, y, whole):
+    """The flags that would look like another, or like nothing, in an original Game Boy's greys."""
+    if region == 4:
+        return DARK if y < 3 else LIGHT if y < 5 else WHITE
+    if region in (5, 6):                    # an F or an I in the white, if there is room for all of it
+        if 3 <= x <= 7:
+            letter = ('www', 'w..', 'ww.', 'w..', 'w..') if region == 5 else ('www', '.w.', '.w.', '.w.', 'www')
+            return BLACK if whole and 4 <= x <= 6 and 1 <= y <= 5 and letter[y - 1][x - 4] == 'w' else WHITE
+        return DARK if (x < 4) == (region == 5) else LIGHT
+    if region == 8:                         # two halves, and the bars in its corners
+        if x in (1, 2, 8, 9) and y in (1, 6):
+            return DARK
+        return (LIGHT if y < 4 else DARK) if (2 * x - 10) ** 2 + (2 * y - 7) ** 2 <= 29 else WHITE
+    if region == 11:
+        return {'s': DARK, 'l': WHITE, '.': BLACK}[GLOBE[y][x]]
+    return _flag(region, x, y)
+
+
+def picture(regions, source, features, grey=False):
+    """The strip as 8 rows of colours, at most 128 wide; grey is for an original Game Boy."""
     parts = []
+    flag = (lambda *at: _grey_flag(*at, regions[0] == regions[-1])) if grey else _flag
     if regions:
-        parts.append([[_flag(regions[-1] if x > 5 else regions[0], x, y) for x in range(11)] for y in range(8)])
+        parts.append([[flag(regions[-1] if x > 5 else regions[0], x, y) for x in range(11)] for y in range(8)])
     if source:
-        rows = [[] for _ in range(8)]
-        for i, letter in enumerate(source):
-            shape = LETTERS[letter].split() if letter != ' ' else ['.'] * 5
-            for y in range(8):
-                rows[y] += ([BLACK] if i else []) + [INK[c] for c in (shape[y - 1] if 1 <= y <= 5 else '.' * len(shape[0]))]
-        parts.append(rows)
+        parts.append([[INK[c] for c in row] for row in STORES[source]])
     for name in features:
-        shape = [[INK[c] for c in row] for row in SYMBOLS[name]]
-        if name in CROSSES:
-            for y in range(8):
-                for x in {(y * 8 + 3) // 7, 8 - (y * 8 + 3) // 7}:
-                    shape[y][x] = CROSSES[name]
-        parts.append(shape)
+        parts.append(_symbol(name))
     rows = [[] for _ in range(8)]
     for part in parts:
         if len(rows[0]) + 3 + len(part[0]) > MOST * 8:
@@ -154,6 +193,39 @@ def picture(regions, source, features):
     width = -(-len(rows[0]) // 8) * 8
     before = (width - len(rows[0])) // 2
     return [[BLACK] * before + row + [BLACK] * (width - before - len(row)) for row in rows]
+
+
+def coloured(regions, source, features):
+    """The strip on a Color: its rows, black where the store's icon is, and that icon by tile."""
+    if not source:
+        return picture(regions, source, features), {}
+    black = lambda n: [[BLACK] * n for _ in range(8)]
+    join = lambda *parts: [sum(rows, []) for rows in zip(*parts)]
+    flag = picture(regions, None, ())           # two tiles, or none
+    shape = COLOURED[source][1]
+    wide = -(-len(shape[0]) // 8) * 8
+    shape = ['.' * ((wide - len(shape[0])) // 2) + row for row in shape]    # in the middle of its tiles
+    first = len(flag[0]) // 8
+    rest = list(features)
+    while True:                                 # as many symbols as there is room for
+        rows = join(flag, black(max(wide, len(shape[0]) + 3)), *(p for n in rest for p in (_symbol(n), black(3))))
+        rows = [row[:-3] for row in rows] if rest else [row[:first * 8 + wide] for row in rows]
+        if len(rows[0]) <= MOST * 8:
+            break
+        rest.pop()
+    rows = join(rows, black(-len(rows[0]) % 8))
+    tiles = {first + n: [int(c) if c != '.' else 0 for row in shape for c in row.ljust(wide, '.')[n * 8:n * 8 + 8]]
+             for n in range(wide // 8)}
+    return rows, tiles
+
+
+def _symbol(name):
+    shape = [[INK[c] for c in row] for row in SYMBOLS[name]]
+    if name in CROSSES:
+        for y in range(8):
+            for x in {(y * 8 + 3) // 7, 8 - (y * 8 + 3) // 7}:
+                shape[y][x] = CROSSES[name]
+    return shape
 
 
 def _palette(rows):
@@ -175,18 +247,24 @@ def add(art: bytes, regions=(), source=None, features=()) -> bytes:
     out[PALETTE:GREY_COUNT + 1] = bytes(10)
     for at in (*GREY_TILES, *range(COLOUR_TILES, COLOUR_TILES + MOST * 16, 16)):
         out[at:at + 16] = bytes(16)
-    rows = picture(regions, source, features)
+    out[STORE:STORE + 15] = bytes(15)
+    rows, store = coloured(regions, source, features)
     if not rows[0]:
         return bytes(out)
     palette = _palette(rows)
-    out[PALETTE:COUNT] = b''.join((r | g << 5 | b << 10).to_bytes(2, 'little') for r, g, b in map(gbc_art._five, palette))
+    words = lambda colours: [r | g << 5 | b << 10 for r, g, b in map(gbc_art._five, colours)]
+    as_bytes = lambda words: b''.join(w.to_bytes(2, 'little') for w in words)
+    out[PALETTE:COUNT] = as_bytes(w | (n in store) << 15 for n, w in enumerate(words(palette)))
+    if store:
+        out[STORE] = STORE_MARK
+        out[STORE + 7:STORE + 15] = as_bytes(words((BLACK, *COLOURED[source][0])))
     out[COUNT] = len(rows[0]) // 8
     grey = lambda c: min(3, (c[0] * 299 + c[1] * 587 + c[2] * 114) // 1000 * 4 // 255) if c != BLACK else 0
     tile = lambda rows, n: [c for row in rows for c in row[n * 8:n * 8 + 8]]
     for n in range(out[COUNT]):
-        colours = [min(range(4), key=lambda i: gbc_art._distance(c, palette[i])) for c in tile(rows, n)]
+        colours = store.get(n) or [min(range(4), key=lambda i: gbc_art._distance(c, palette[i])) for c in tile(rows, n)]
         out[COLOUR_TILES + n * 16:COLOUR_TILES + n * 16 + 16] = gbc_art._tile_bytes(colours)
-    rows = picture(regions, source, [name for name in features if name not in UNUSED])
+    rows = picture(regions, source, [name for name in features if name not in UNUSED], True)
     out[GREY_COUNT] = len(rows[0]) // 8 + 1
     for n in range(len(rows[0]) // 8):
         out[GREY_TILES[n]:GREY_TILES[n] + 16] = gbc_art._tile_bytes([grey(c) for c in tile(rows, n)])

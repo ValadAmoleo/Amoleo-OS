@@ -170,6 +170,19 @@ The code for these is in parts 6, 7 and 9 of the menu, called through `far6`, `f
 and older art still works: sector 0 has the strip's palette at 142 (8 bytes) and its length in tiles
 at 150 (0 to 16), then the length of the original's strip plus 1 at 151 (0 in older art: the same); Color tiles are at 4320; the original's grey tiles, eight each, at 1392 and 2416.
 
+A store's icon has a palette of its own on Color: palette 3, which the neighbours are grey in from
+line 16 on. The strip is lines 8 to 15, so while the menu waits for a button the store's colours go
+in during the vertical blank, and the greys come back in the blank after line 15. That was a
+rewrite of palette 4 with what it already held, so there are no more writes
+between lines than before.
+
+- Bit 15 of the strip's n'th colour is set if tile n (0 to 3) is part of the store's icon.
+- Its palette is 8 bytes at 5384 of the file, with a `$49` mark at 5377. They are behind the line
+  colours, so they load with them, to D508 and D501. A folder of 512 or more does without.
+- It works with the line colours off too. While the neighbours load, the icon is in the greys.
+- The code is at 70FB (`piece32`), in a stock routine that nothing calls. The menu needs art from this
+  version of `x7_icons.py`, and an older menu shows this art's store icons in the wrong colours.
+
 ## Colours line by line
 
 Four background palettes hold 16 colours for the whole cartridge. While the menu waits for
@@ -283,7 +296,8 @@ cartridge.
   listed. A last game or pinned shelf in it opens the first shelf instead.
 - **What only Color needs is skipped:** palettes, the loading ring's colours, redrawing its dots at
   every read, and Select + Start. The list of games is copied without waiting for the screen.
-- **Icons:** the Color, Advance and Game Boy Player symbols are left out of the grey strip.
+- **Icons:** the Color symbol is left out of the grey strip. Flags that would look alike in grey are
+  drawn for it: France and Italy have a letter, and Korea the bars in its corners.
 - **The shelf** is laid out and slides as Color's does, in the four greys already in the art file. The
   tiles sit at 9000 and the tile numbering (LCDC bit 4) and palette are changed for the picture's
   rows in every frame, as the menu's lettering leaves too few tiles free. There are no line colours.

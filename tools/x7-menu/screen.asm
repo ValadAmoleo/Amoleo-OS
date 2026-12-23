@@ -1443,9 +1443,9 @@ kept:                       ; the same cartridge with other neighbours
     call z,far9
     call grey_system
     call nz,numbers
+    call clear_sides        ; first: a store's icon may use their palette then
     ld c,15
     call far9
-    call clear_sides
     call flush
     pop af
     ldh [$ea],a
@@ -2677,12 +2677,11 @@ dot:                        ; 8: once a frame while a button is waited for
     inc a
     jr z,dot_paint          ; an original Game Boy has no line colours
     call blank_tick         ; the vertical blank: everything here may be written
-    jr mark
+    call mark
+    jp store_only
 dot_paint:
     call mark
-    ld a,[$d500]           ; the mark that ends a file's line colours
-    cp $53
-    jp z,paint
+    jp paint
 blank_tick:                 ; the vertical blank, and the title a step on
     call $09c1
     jp tick8
@@ -2881,7 +2880,7 @@ paint:                      ; one frame's colours, ending a little below the pic
     inc a
     jr z,blank_tick
     call lines_on
-    jr nz,blank_tick
+    jp nz,paint_store
     xor a
     ldh [$0f],a
 paint_blank:
@@ -2889,14 +2888,12 @@ paint_blank:
     and 1
     jr z,paint_blank
     call top_colours
+    call store_in
     call tick8
-    ld hl,$d220
-    ld b,92
-    ld e,$a0
-paint_wait:
-    ldh a,[$44]
-    cp 15
-    jr nz,paint_wait
+    call store_out          ; in place of line 16, which is in the top state already
+    ld hl,$d228
+    ld b,91
+    ld e,$a8
     jp stream
 
 top_colours:                ; all four palettes, during vertical blank
@@ -3040,7 +3037,7 @@ insert:                     ; 14
     call grey_system
     ld c,8
     call z,far9             ; the neighbours go
-    call stops_off          ; `band` watches the lines itself
+    call store_sink         ; and stops_off: `band` watches the lines itself
     ld d,6
 sinking:
     call band
@@ -7537,6 +7534,7 @@ icons:                      ; 5: Color, tiles ee-fd of bank 1 in palette 2
     ld hl,$ff89             ; on black whatever the paper: some of them are white
     ld a,$90
     call set_palette
+    call store_first
     pop bc
     pop hl
 icon_cell:
@@ -7544,10 +7542,7 @@ icon_cell:
     add $ee
     ld [hl+],a
     push af
-    call vwait
-    ld a,1
-    ldh [$4f],a
-    ld a,$0a
+    call store_cell
     ld [de],a
     xor a
     ldh [$4f],a
@@ -9153,4 +9148,69 @@ initial:                    ; a = the selected entry's first letter; digits coun
     ret
 number:
     ld a,$30
+    ret
+
+; ---------------------------------------------------------------- a store's icon, in its colours
+; It is on lines 8 to 15 in palette 3, which is the neighbours' greys from line 16 on. So its
+; colours go in as the screen starts, and the greys come back in the blank after line 15.
+; They are at D508, behind the line colours, with $49 at D501. In the OS's own ROM, for parts
+; 8 and 9. Nothing else needs what was in palette 3.
+piece32:
+store_sink:                 ; the neighbours have gone, so its colours can stay
+    call stops_off
+    jr store_in
+store_first:                ; as the icons go up: now, unless something on screen is in greys
+    ldh a,[$e1]
+    or a
+    ret nz
+    ldh a,[$40]
+    bit 3,a
+    ret nz
+store_in:                   ; z when there are any
+    ld hl,$d500
+    ld a,[hl+]
+    cp $53
+    ret nz
+    ld a,[hl]
+    cp $49
+    ret nz
+    ld l,8
+    jp set_colours
+paint_store:                ; a frame without line colours
+    call blank_tick
+store_only:                 ; from the vertical blank
+    call store_in
+    ret nz
+store_out:
+    ldh a,[$44]
+    cp 15
+    jr nz,store_out
+    ld hl,store_greys
+    ld b,1
+    ld e,$98
+    jp stream
+store_greys:                ; as `greys`
+    db 0,0,$a5,$14,$4a,$29,$ef,$3d
+store_cell:                 ; c = which tile; bank 1 and its attributes in a, for writing now
+    push hl
+    ld h,$0a
+    ld a,c
+    cp 4
+    jr nc,store_none
+    add a
+    add $8a                 ; the palette's c'th colour: bit 15 is set for a store's tile
+    push hl
+    ld l,a
+    ld h,$ff
+    ld a,[hl]
+    pop hl
+    rla
+    jr nc,store_none
+    inc h
+store_none:
+    call vwait
+    ld a,1
+    ldh [$4f],a
+    ld a,h
+    pop hl
     ret

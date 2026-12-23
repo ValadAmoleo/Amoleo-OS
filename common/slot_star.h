@@ -171,8 +171,8 @@ static uint16_t Slot_FlagPixel(unsigned region,unsigned x,unsigned y) /* 11 by 8
                    gold=SLOT_RGB(255,206,48),black=SLOT_RGB(20,20,20),green=SLOT_RGB(20,140,70),
                    sea=SLOT_RGB(60,130,220);
     static const char *const globe[]={
-        "   sssss   "," ssllsssss "," sllllslls ","ssllsssllls",
-        "ssslsssllss"," sssllsslss"," ssslllsss ","   sssss   "};
+        "   llsss   ","  lllssll  "," llllsslll "," sllssslll ",
+        " ssllsslll "," sslllslls ","  sllssls  ","   lssss   "};
     int dx=2*(int)x-10,dy=2*(int)y-7,far=dx*dx+dy*dy;
     switch(region){
         case SLOT_JAPAN:return far<=29?red:white;
@@ -187,7 +187,7 @@ static uint16_t Slot_FlagPixel(unsigned region,unsigned x,unsigned y) /* 11 by 8
         case SLOT_AUSTRALIA:
             if(x<5 && y<4)return x==2 || y==1?red:(x==y || x+y==3)?white:blue;
             return (x==8 && (y==1 || y==6)) || (x==9 && y==3) || (x==2 && y==6)?white:blue;
-        case SLOT_WORLD:return globe[y][x]=='s'?sea:globe[y][x]=='l'?green:white;
+        case SLOT_WORLD:return globe[y][x]=='s'?sea:globe[y][x]=='l'?green:black;
         default:return x>=1 && x<=3 && y>=1 && y<=3?gold:red;
     }
 }
@@ -199,6 +199,9 @@ static void Slot_TagBadges(uint16_t *pixels,unsigned index)
     unsigned left=(platform==0?16:15)+1,top=platform==0?18:platform==1?33:38;
     unsigned bottom=platform==0?17+45:platform==1?32+66:37+66;
     unsigned tags=Slot_Tags(index),region=slot_flag_override?slot_flag_override:tags,first=region&255,second=(region>>8)&255;
+    /* Nothing tells a Game Boy Player apart without showing its logo screen, so
+       this goes by the setting for one. */
+    if(Slot_Console()!=SLOT_CONSOLE_PLAYER)tags&=~(1u<<(16+SLOT_PLAYER));
     if(first)for(y=0;y<10;y++)for(x=0;x<13;x++)
         pixels[(top+y)*width+left+x]=x && x<12 && y && y<9?
             Slot_FlagPixel(second && x>6?second:first,x-1,y-1):SLOT_RGB(48,32,8);

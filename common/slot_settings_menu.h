@@ -29,6 +29,7 @@ static void Slot_SettingsMenu(void)
     enum { total=sizeof(slot_setting_labels)/sizeof(*slot_setting_labels) };
     _Static_assert(total==sizeof(slot_setting_rows),"A label for each settings row");
     const char *values[total];unsigned i,selected=0,dirty=1,armed=!CART_MENU_ARMS,original_style=slot_skeuo;
+    unsigned original_player=slot_gb_player; /* games show a symbol for it */
     Slot_ClearNav();
     while(1) {
         unsigned down,repeat,row;
@@ -49,9 +50,9 @@ static void Slot_SettingsMenu(void)
 #if CART_RELOADS_ART_ON_CLOSE
             Slot_ResetCache();Slot_FillCache();
 #else
-            if(original_style!=slot_skeuo){Slot_BlankShelf();Slot_Present();Slot_ResetCache();Slot_WarmCache();}
+            if(original_style!=slot_skeuo || original_player!=slot_gb_player){Slot_BlankShelf();Slot_Present();Slot_ResetCache();Slot_WarmCache();}
 #endif
-            (void)original_style;Slot_ClearNav();return;
+            (void)original_style;(void)original_player;Slot_ClearNav();return;
         }
         if(repeat&KEY_UP){selected=(selected+total-1)%total;dirty=1;}
         if(repeat&KEY_DOWN){selected=(selected+1)%total;dirty=1;}
