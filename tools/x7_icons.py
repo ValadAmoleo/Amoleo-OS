@@ -1,4 +1,4 @@
-"""Icons for the tags of a game, above its cartridge in the EverDrive GB X7 menu.
+"""Icons for the tags of a game, under its cartridge in the EverDrive GB X7 menu.
 
 usage: x7_icons.py --art <card or folder with SYSTEM/SLOT/CARTS/X7> --roms <folder of games>
 

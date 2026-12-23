@@ -31,7 +31,7 @@ ROM, ROM_END = 0x73e1, 0x7d00           # blank in the OS's own ROM, mapped at a
 # needs after its code (the favourites, the loading screen's title)
 TAILS = 6, 7, 9                         # and from BC20, past the stock code's own variables there
 # part 8's own variables end at BC19 and part 5's before BC40
-LATER = (8, 0xbc20, 0xbd00), (5, 0xbb95, ROUTES), (5, 0xbc40, 0xbd00), (8, 0x6c69, 0x6d4c), (8, 0x3c40, 0x3d1c), (8, 0x6e6b, 0x6f48), (8, 0x6d8c, 0x6dca), (8, 0x2e9c, 0x2efa), (4, 0xb81e, 0xb8b5), (5, 0xba83, 0xbad3), (9, 0x05a0, 0x05b5), (8, 0x70fb, 0x7161), (5, 0x7038, 0x70fb), (5, 0xba56, 0xba83), (5, 0xbb13, 0xbb51), (5, 0x6f48, 0x6f8b), (4, 0x5729, 0x57a9), (4, 0x6e0e, 0x6e35)
+LATER = (8, 0xbc20, 0xbd00), (5, 0xbb95, ROUTES), (5, 0xbc40, 0xbd00), (8, 0x6c69, 0x6d4c), (8, 0x3c40, 0x3d1c), (8, 0x6e6b, 0x6f48), (8, 0x6d8c, 0x6dca), (8, 0x2e9c, 0x2efa), (4, 0xb81e, 0xb8b5), (5, 0xba83, 0xbad3), (9, 0x05a0, 0x05b5), (8, 0x70fb, 0x7161), (5, 0x7038, 0x70fb), (5, 0xba56, 0xba83), (5, 0xbb13, 0xbb51), (5, 0x6f48, 0x6f8b), (4, 0x5729, 0x57a9), (8, 0x6e0e, 0x6e35)
 # those of parts 4 and 9 and the first of part 5 past the variables hold stock library routines that nothing calls: their SHA-256
 UNUSED = {0xb81e: '1227a8dc587beb32fdc99eecfcfe19ecd9cad29b12ebb46e1c908f7e68a23a10', 0xba83: '4a85b5fcecc55d71d52a0da11ed519005baddba11d2b241c0668a3b635d8d755', 0x05a0: '7dacc216aa2fb05a51241202517d1f00b23dabed55e2e83da5b43ca70da052fc'}
 # and so do these, routines too; the help line's words fill what its code leaves
