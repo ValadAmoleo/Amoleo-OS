@@ -66,6 +66,7 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | --- | :-: | :-: | :-: | :-: |
 | **Shelf** | <img src="docs/screenshots/de-plain.png" width="320" alt="Shelf"> | <img src="docs/screenshots/pro-shelf.png" width="320" alt="Shelf"> | <img src="docs/screenshots/x7-original.png" width="320" alt="Shelf"> | <img src="docs/screenshots/x7-gbc.png" width="320" alt="Shelf"> |
 | **Feature symbols** | <img src="docs/screenshots/de-shelf.png" width="320" alt="Feature symbols"> | <img src="docs/screenshots/pro-symbols.png" width="320" alt="Feature symbols"> | <img src="docs/screenshots/x7-original-symbols.png" width="320" alt="Feature symbols"> | <img src="docs/screenshots/x7-symbols.png" width="320" alt="Feature symbols"> |
+| **List of letters** | <img src="docs/screenshots/de-letters.png" width="320" alt="List of letters"> | <img src="docs/screenshots/pro-letters.png" width="320" alt="List of letters"> | <img src="docs/screenshots/x7-original-letters.png" width="320" alt="List of letters"> | <img src="docs/screenshots/x7-letters.png" width="320" alt="List of letters"> |
 | **Favourites** | <img src="docs/screenshots/de-favourites.png" width="320" alt="Favourites"> | <img src="docs/screenshots/pro-favourites.png" width="320" alt="Favourites"> | <img src="docs/screenshots/x7-original-favourites.png" width="320" alt="Favourites"> | <img src="docs/screenshots/x7-favourites.png" width="320" alt="Favourites"> |
 | **Versions of a game** | <img src="docs/screenshots/de-versions.png" width="320" alt="Versions of a game"> | <img src="docs/screenshots/pro-versions.png" width="320" alt="Versions of a game"> | <img src="docs/screenshots/x7-original-version.png" width="320" alt="Versions of a game"> | <img src="docs/screenshots/x7-version.png" width="320" alt="Versions of a game"> |
 | **Game options** | <img src="docs/screenshots/de-options.png" width="320" alt="Game options"> | <img src="docs/screenshots/pro-options.png" width="320" alt="Game options"> | <img src="docs/screenshots/x7-original-options.png" width="320" alt="Game options"> | <img src="docs/screenshots/x7-options.png" width="320" alt="Game options"> |
@@ -120,11 +121,11 @@ The [web patcher](https://valadamoleo.github.io/Amoleo-OS/) patches your own cop
 
 1. Copy `GBCSYS/GBCOS.BIN` from the card to somewhere safe.
 2. Open the [web patcher](https://valadamoleo.github.io/Amoleo-OS/), choose that copy and download the ZIP.
-3. Unzip it, and copy the `GBCSYS` folder to the top level of the card, adding to what is there and replacing `GBCOS.BIN`. It also adds `AMOLEOOS.BIN`, which holds the **Start** menu. The two go together: when updating, copy both.
+3. Unzip it, and copy the `GBCSYS` and `SYSTEM` folders to the top level of the card, adding to what is there and replacing `GBCOS.BIN`. They also add `AMOLEOOS.BIN`, which holds the **Start** menu and the list of letters, and `TURNCODE.BIN`, which turns boxes smoothly. The three go together: when updating, copy them all.
 
-To uninstall, restore your copy of `GBCOS.BIN` and delete `AMOLEOOS.BIN`.
+To uninstall, restore your copy of `GBCOS.BIN`, and delete `AMOLEOOS.BIN` from `GBCSYS` and `TURNCODE.BIN` from `SYSTEM/SLOT/BOXES/X7`.
 
-To build it yourself instead, make a working folder outside the repository, copy the stock `GBCOS.BIN` to `out/GBCOS.BIN` inside it, run `python path/to/Amoleo-OS/tools/x7-menu/patch_screen.py` from that folder, and copy `out/GBCOS-screen.BIN` over `GBCSYS/GBCOS.BIN` and `out/AMOLEOOS.BIN` into `GBCSYS`.
+To build it yourself instead, make a working folder outside the repository, copy the stock `GBCOS.BIN` to `out/GBCOS.BIN` inside it, run `python path/to/Amoleo-OS/tools/x7-menu/patch_screen.py` from that folder, and copy `out/GBCOS-screen.BIN` over `GBCSYS/GBCOS.BIN`, `out/AMOLEOOS.BIN` into `GBCSYS` and `out/TURNCODE.BIN` into `SYSTEM/SLOT/BOXES/X7`.
 
 ### Building from source
 
