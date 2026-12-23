@@ -601,6 +601,49 @@ def crowd(colour):
     go(data, [see('Game AA'), RIGHT, see('Game AB'), LEFT, LEFT, see('Game TZ'), SELECT, see('Select And Start'), B, see('Game TZ')], colour)
 
 
+def sorting(colour):
+    """A shelf comes out A to Z, and switching on reads it only once."""
+    names = [f'{"ZQmKa"[i % 5]}ame {i * 37 % 60:02d}' for i in range(60)]
+    class Counted(Shown):
+        loads = 0
+
+        def step(self, pc):
+            if pc == SYM['count_sort'] and self.mem[0xbd08] == 4 and self.mem[0xbc86] == 3:
+                self.loads += 1
+            return super().step(pc)
+    keys = []
+    for name in sorted(names, key=str.upper)[:4]:
+        keys += [see(name), RIGHT]
+    c = Counted(ROM, Card(tree({'GB': {'Backups': names}})), [lambda c: _same(c.loads, 1), *keys], colour)
+    assert c.run(MOUNT) and not c.r['e'], 'the card did not mount'
+    c.sp = 0xdfff
+    c.run(0xa000)
+    assert not c.keys, f'{len(c.keys)} buttons were never asked for'
+
+
+def ring(colour):
+    """The ring's dots stay whole while it turns, and a wait of over 255 reads does not stop it."""
+    dots = b''.join(bytes([b & low, b & high]) for low, high in ((255, 0), (0, 255), (255, 255))
+                    for b in bytes.fromhex('00183c7e7e3c1800'))
+
+    class Turning(Shown):
+        turns = 0
+
+        def step(self, pc):
+            if pc == SYM['ring'] and self.mem[0xbd08] == 9:
+                self.turns += 1
+                _same(bytes(self.vram[1][0x7d0:0x800] if colour else self.vram[0][0x1b0:0x1e0]), dots)
+                assert self.mem[0xd690], 'the ring stopped'
+                if self.mem[0xd690] == 2:
+                    self.mem[0xd690] = 250          # as if it had been turning for a long time
+            return super().step(pc)
+    c = Turning(ROM, Card(tree(SHELF)), [DOWN, RIGHT, UP], colour)
+    assert c.run(MOUNT) and not c.r['e'], 'the card did not mount'
+    c.sp = 0xdfff
+    c.run(0xa000)
+    assert c.turns > 20, f'only {c.turns} turns'
+
+
 def holding(colour):
     go(tree(SHELF), [SELECT, see(['Favourites', 'None yet'])], colour, [4] * 80 + [0] * 4)
 
@@ -644,7 +687,7 @@ def starting(colour):
 
 
 SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, settings, pinned, themes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
-             holding, starting]
+             sorting, ring, holding, starting]
 
 
 def one(job):

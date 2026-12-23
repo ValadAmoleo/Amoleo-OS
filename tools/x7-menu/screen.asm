@@ -91,20 +91,7 @@ list:                       ; 4 bytes for each of the folder's entries, hl to de
     jr z,list_all
     ld bc,$0100
 list_all:
-    sla c
-    rl b
-    sla c
-    rl b
-    ld a,h
-    and d
-    cp $c0
-    jr c,copylist           ; to or from video memory
-    push bc                 ; an original Game Boy: from work RAM to work RAM, with no waiting
-    ld b,d
-    ld c,e
-    pop de
-    jp copy_left
-copylist:
+copylist:                   ; bc entries
     ld a,b
     or c
     jr z,listed
@@ -115,11 +102,28 @@ wait_list:
     ld a,[hl+]
     ld [de],a
     inc de
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    ld a,[hl+]
+    ld [de],a
+    inc de
     dec bc
     jr copylist
 listed:
     xor a
     ldh [$4f],a
+    ret
+leave:                      ; ends a routine that began with open_frame; a = c
+    ldh a,[$a8]
+    ld l,a
+    ldh a,[$a9]
+    ld h,a
+    ld sp,hl
+    ld a,c
     ret
 os_entry:
     ld hl,$024e
@@ -240,9 +244,7 @@ walking:
     jp start_screen         ; returns 0: nothing more to draw
 piece2:
 art:                        ; de = the game's file name
-    ld hl,$fcf4             ; make room for 772 bytes
-    add hl,sp
-    ld sp,hl
+    call open_frame
 
     call hash_name          ; /GBCSYS/A/<digit>/<djb2 of the name>ART
     ld hl,741
@@ -345,22 +347,12 @@ tiles:
     pop bc
     pop de
     jp nz,fail
-    ld a,1
-    ldh [$4f],a
     ld hl,0
     add hl,sp
-copytile:
-    call vwait
-    ld a,[hl+]
-    ld [de],a
-    inc de
-    ld a,e
-    or a
-    jr nz,copytile
-    bit 0,d
-    jr nz,copytile
-    xor a
-    ldh [$4f],a
+    push bc
+    ld bc,512
+    call to_vram
+    pop bc
     dec c
     jr nz,tiles
 
@@ -371,16 +363,11 @@ no_tiles:
     or a
     call z,art_show         ; a slide places the picture itself
     ld c,0
-    jr leave
+    jp leave
 fail:
     call unmark
     ld c,1
-leave:
-    ld hl,780
-    add hl,sp
-    ld sp,hl
-    ld a,c
-    ret
+    jp leave
 
 art_show:                   ; the loaded picture onto the screen
     call numbers
@@ -489,22 +476,38 @@ at_index:                   ; hl = &ids[hl]
     add hl,bc
     ret
 
-to_vram:                    ; bc bytes from hl to de in bank 1
+; Color only: its block copy, 16 bytes as each line ends. hl and de must be on 16, bc a
+; multiple of it, and hl not video memory. The copy goes to the bank that is in place.
+to_vram:                    ; bc bytes from hl to de in bank 1; de moves on
     ld a,1
     jr to_bank
 to_vram0:
     xor a
 to_bank:
     ldh [$4f],a
-to_vram_byte:
-    call vwait
-    ld a,[hl+]
-    ld [de],a
-    inc de
-    dec bc
-    ld a,b
-    or c
-    jr nz,to_vram_byte
+    ld a,h
+    ldh [$51],a
+    ld a,l
+    ldh [$52],a
+    ld a,d
+    ldh [$53],a
+    ld a,e
+    ldh [$54],a
+    ld h,b
+    ld l,c
+    add hl,de
+    ld d,h
+    ld e,l
+    ld a,c
+    or b                    ; up to 2048 bytes: sixteenths, less one
+    swap a
+    dec a
+    or $80
+    ldh [$55],a
+to_bank_wait:
+    ldh a,[$55]
+    rla
+    jr nc,to_bank_wait
     xor a
     ldh [$4f],a
     ret
@@ -700,12 +703,6 @@ list_base:                  ; bc = the list
     ld c,a
     ld a,[$bc95]
     ld b,a
-    ret
-index:                      ; de = attrs 3-4
-    ld a,[$bc9e]
-    ld e,a
-    ld a,[$bc9f]
-    ld d,a
     ret
 set_index:
     ld a,e
@@ -923,7 +920,7 @@ arrived:
     xor a
     ldh [$e1],a            ; the walk used the side pictures' flags
     ld [$bc9a],a
-    jp $a30d
+    jp $a470                ; on with this draw: the list is loaded and in order
 
 ; Nothing recorded, or a folder of the path is gone or hidden: Games, then the first system,
 ; then its first shelf. A game that is gone leaves us on its shelf.
@@ -1517,13 +1514,22 @@ load_sides:
     call one_only
     ld a,1
 one_only:                   ; a = 0 the game before, 1 the game after
-    ld hl,$fcf4             ; 772 bytes: sector 0-511, FIL 512-740, path 741-771
-    add hl,sp
-    ld sp,hl
+    ld e,a
+    call open_frame         ; sector 0-511, FIL 512-740, path 741-771
+    ld a,e
     call one_side
-    ld hl,780
+    jp leave
+
+open_frame:                 ; 772 bytes of stack, on 16 for the block copy; keeps de
+    pop bc
+    ld [$ffa8],sp
+    ld hl,$fcf4
     add hl,sp
+    ld a,l
+    and $f0
+    ld l,a
     ld sp,hl
+    push bc
     ret
 
 one_side:                   ; a = 0 the game before, 1 the game after
@@ -1647,6 +1653,21 @@ grey_half:                  ; a = which half of the side piece is in the buffer
     ld c,7
     jp far9
 
+in_cell:
+    ld a,1
+    ldh [$4f],a
+    call vwait
+    ld a,[hl+]
+    ld [de],a
+    xor a
+    ldh [$4f],a
+    call vwait
+    ld a,[$d693]
+    ld [de],a
+    inc a
+    ld [$d693],a
+    ret
+
 hash_name:                  ; de = a name: its hash to ffbc-ffbf
     ld a,[$bc86]
     ldh [$a4],a
@@ -1694,7 +1715,7 @@ no_high:
 ; The stock menu lists a folder in the order the card holds it. After it has counted
 ; the entries, sort their ids by name. The sort works inside the list's own memory
 ; (1000 ids, 4000 bytes): each id grows into a record of the id and the start of the
-; name, R bytes (12-44), then shrinks back. bc9c-bc9d n, bcbd R, bc9e-bc9f i. A folder too big for 12-byte records stays in card order.
+; name, R bytes (12-44), then shrinks back. bc9c-bc9d n, bcbd R, bc9e-bc9f its end. A folder too big for 12-byte records stays in card order.
 count_sort:                 ; in place of the call that counts the folder
     call $b81d
     push de
@@ -1768,41 +1789,48 @@ sized:
     add sp,$67
     ret
 
-records:                    ; last first, so no id is overwritten before it is read
-    ld a,[$bc9c]
-    ld e,a
-    ld a,[$bc9d]
-    ld d,a
-record_next:
-    dec de
+records:                    ; a record is R-4 letters of the name, then the id
+    ld hl,$bc9c
+    ld e,[hl]
+    inc hl
+    ld d,[hl]
+    push de
+    call record             ; hl = where the last record ends
+    ld d,h
+    ld e,l
     call set_index
-    ld hl,sp+2
+    pop hl
+    add hl,hl
+    add hl,hl
     push hl
+    add hl,bc
+    pop bc
+ids_up:                     ; the ids to the end of that room: read first to last, as the
+    dec hl                  ; card holds them, none is overwritten before its turn
+    dec de
+    ld a,[hl]
+    ld [de],a
+    dec bc
+    ld a,b
+    or c
+    jr nz,ids_up
     ld h,d
     ld l,e
-    add hl,hl
-    add hl,hl
-    call list_base
-    add hl,bc
-    pop de
+    ld de,$c6f3
+record_next:                ; hl = id, de = its record
+    push de
     push hl
-    call get                ; reads the id at hl into de
-    call index
-    call record
-    ld b,h
-    ld c,l                  ; bc = record
-    pop hl                  ; hl = id
-    ld d,4
-keep_id:
-    ld a,[hl+]
-    ld [bc],a
-    inc bc
-    dec d
-    jr nz,keep_id
-    ld a,[$bcbd]
-    sub 4
-    ld d,a
-    ld hl,sp+2
+    ld hl,sp+6              ; the entry, past these two and our return
+    ld d,h
+    ld e,l
+    pop hl
+    push hl
+    call get
+    pop bc
+    pop de
+    push bc
+    call name_size
+    ld hl,sp+4
 keep_name:
     ld a,[hl]
     or a
@@ -1814,13 +1842,14 @@ keep_name:
     jr nc,fill
     sub 32
 fill:
-    ld [bc],a
-    inc bc
-    dec d
+    ld [de],a
+    inc de
+    dec b
     jr nz,keep_name
-    call index
-    ld a,d
-    or e
+    pop hl
+    ld b,4
+    call move
+    call list_over             ; both get there with the last
     jr nz,record_next
     ret
 
@@ -1833,64 +1862,54 @@ order:                      ; Shell sort, gaps n/2, n/4 ... 1: few moves however
     srl a
 first_gap:
     ld [$bcbe],a
-gap_pass:
-    ld a,[$bcbe]
     ld e,a
     ld d,0
+    call record             ; hl = the first with one a gap before it
+    ld a,c
+    sub l
+    ld c,a
+    ld a,b
+    sbc h
+    ld b,a                  ; bc = the gap in bytes, negative
 next_one:
-    call set_index
-sort_down:
-    ld hl,$bcbe
-    ld a,e
-    sub [hl]
-    ld a,d
-    sbc 0
-    jr c,sunk
-    call record
-    push hl                 ; this one
-    ld hl,$bcbe
-    ld a,e
-    sub [hl]
-    ld e,a
-    ld a,d
-    sbc 0
-    ld d,a
-    call record             ; hl = the one a gap before
-    pop bc
-    push de
     push hl
+sort_down:
+    ld d,h
+    ld e,l                  ; de = this one
+    add hl,bc               ; hl = the one a gap before
+    ld a,l
+    sub $f3
+    ld a,h
+    sbc $c6
+    jr c,sunk
     push bc
-    ld d,b
-    ld e,c
-    ld bc,4
-    add hl,bc
-    inc de
-    inc de
-    inc de
-    inc de
-    ld a,[$bcbd]
-    sub 4
-    ld b,a
-same_char:                    ; hl = name before, de = this name
+    push hl
+    call name_size
+same_char:
     ld a,[de]
     cp [hl]
     jr c,swap
     jr nz,stays
-    or a
-    jr z,stays
     inc hl
     inc de
     dec b
     jr nz,same_char
 stays:
-    pop bc
     pop hl
-    pop de
-    jr sunk
-swap:
-    pop de                  ; this one
-    pop hl                  ; the one before
+    pop bc
+sunk:
+    pop hl
     ld a,[$bcbd]
+    call further
+    call list_over
+    jr nz,next_one
+    ld a,[$bcbe]
+    srl a
+    jr nz,first_gap
+    ret
+swap:                       ; what is before this letter is the same in both
+    ld a,b
+    add 4
     ld b,a
 swap_byte:
     ld a,[de]
@@ -1902,52 +1921,40 @@ swap_byte:
     inc de
     dec b
     jr nz,swap_byte
-    pop de                  ; its index now
+    pop hl
+    pop bc
     jr sort_down
-sunk:
-    call index
-    inc de
-    ld a,[$bc9c]
-    cp e
-    jr nz,next_one
-    ld a,[$bc9d]
-    cp d
-    jr nz,next_one
-    ld hl,$bcbe
-    srl [hl]
-    jr nz,gap_pass
-    ret
 
 ids_back:                   ; first first: an id lands at or before its record
-    ld de,0
-back_one:
-    call record
-    push hl
+    ld de,$c6f3
     ld h,d
     ld l,e
-    add hl,hl
-    add hl,hl
-    call list_base
-    add hl,bc
-    ld b,h
-    ld c,l
-    pop hl
-    push de
-    ld d,4
-back_byte:
-    ld a,[hl+]
-    ld [bc],a
-    inc bc
-    dec d
-    jr nz,back_byte
-    pop de
-    inc de
-    ld a,[$bc9c]
-    cp e
+back_one:
+    call name_size
+    call further
+    ld b,4
+    call move
+    call list_over
     jr nz,back_one
-    ld a,[$bc9d]
-    cp d
-    jr nz,back_one
+    ret
+
+name_size:                  ; a and b = how many letters a record has
+    ld a,[$bcbd]
+    sub 4
+    ld b,a
+    ret
+further:                    ; hl + a
+    add l
+    ld l,a
+    ret nc
+    inc h
+    ret
+list_over:                  ; z when hl is where the last record ends
+    ld a,[$bc9e]
+    cp l
+    ret nz
+    ld a,[$bc9f]
+    cp h
     ret
 
 chosen:                     ; hl = which entry is selected
@@ -2493,85 +2500,19 @@ in_col:
     jr nz,in_row
     ret
 piece12:
-in_cell:
-    ld a,1
-    ldh [$4f],a
-    call vwait
-    ld a,[hl+]
-    ld [de],a
-    xor a
-    ldh [$4f],a
-    call vwait
-    ld a,[$d693]
-    ld [de],a
-    inc a
-    ld [$d693],a
-    ret
-
 other_map:                  ; 9C00 = the screen as it is, both banks, rows 0-17
-    ld a,1
-    call copy_map
-    xor a
-copy_map:
-    ldh [$4f],a
+    call open_frame
     ld hl,$9800
     ld de,$9c00
-map_byte:
-    call vwait
-    ld a,[hl+]
-    ld [de],a
-    inc de
-    ld a,h
-    cp $9a
-    jr nz,map_byte
-    ld a,l
-    cp $40
-    jr nz,map_byte
-    ret
-nth:                        ; hl = the a'th id in the folder's list
-    ld l,a
-    ld h,0
-    add hl,hl
-    add hl,hl
-    ld a,[$bc94]
-    add l
-    ld l,a
-    ld a,[$bc95]
-    adc h
-    ld h,a
-    ret
-piece14:
-old_grey:                   ; the showing picture turns grey, the neighbours go
-    call clear_sides
-    ld hl,greys             ; palette 3 again: the old picture uses it
-    call set_colours
-    ld hl,$9000             ; columns 6-9, 4, 0-3, 5 -> tiles 00, 58, 2c, 63
-    ld de,$8000
-    ld bc,704
-    call across
-    ld hl,$92c0
-    ld de,$8580
-    ld bc,176
-    call across
-    ld hl,$9400
-    ld de,$82c0
-    ld bc,704
-    call across
-    ld hl,$96c0
-    ld de,$8630
-    ld bc,176
-    call across
-    call grey_cells
-    ld a,1
-    ldh [$4f],a
-    ld hl,$9845
-    ld d,22
-    ld a,$0b
-    call box
-    xor a
-    ldh [$4f],a
-    jp flush
-
+    ld bc,$c003             ; 3 times 192 bytes
+    ld a,3
+    call via_ram
+    ld hl,$9800
+    ld de,$9c00
+    ld c,0
+    ld a,3
+    call via_ram
+    jp leave
 grey_cells:                 ; the picture's cells -> the grey tiles
     ld hl,$c145+45
     ld de,$2c00             ; d: columns 0-3, e: columns 6-9
@@ -2599,22 +2540,87 @@ cells_row:
     cp $6e
     jr nz,cells_row
     ret
-across:                     ; bc bytes from bank 0 at hl to bank 1 at de
-    xor a
-    ldh [$4f],a
-    call vwait
-    ld a,[hl+]
-    push af
+piece14:
+old_grey:                   ; the showing picture turns grey, the neighbours go
+    call clear_sides
+    ld hl,greys             ; palette 3 again: the old picture uses it
+    call set_colours
+    call open_frame
+    ld hl,$9000             ; columns 6-9, 0-3, 4, 5 -> tiles 00, 2c, 58, 63
+    ld de,$8000
+    ld bc,$b001             ; a column is 176 bytes
+    ld a,4
+    call via_ram
+    ld hl,$9400
+    ld a,4
+    call via_ram
+    ld hl,$92c0
+    ld a,1
+    call via_ram
+    ld hl,$96c0
+    ld a,1
+    call via_ram
+    call grey_cells
     ld a,1
     ldh [$4f],a
+    ld hl,$9845
+    ld d,22
+    ld a,$0b
+    call box
+    xor a
+    ldh [$4f],a
+    call flush
+    jp leave
+
+; Video memory to video memory, by way of the frame: a times b bytes (a multiple of 16) from
+; hl to de, which move on. c = the banks: bit 0 to, bit 1 from. Just after open_frame only.
+via_ram:
+    ldh [$aa],a
+    push bc
+via_more:
+    push de
+    ld d,h
+    ld e,l
+    ld a,c
+    rrca
+    ldh [$4f],a
+    ld hl,sp+6
+four_in:                    ; four fit even when the line is about to end, at double speed
     call vwait
-    pop af
-    ld [de],a
+    ld a,[de]
+    ld [hl+],a
     inc de
-    dec bc
+    ld a,[de]
+    ld [hl+],a
+    inc de
+    ld a,[de]
+    ld [hl+],a
+    inc de
+    ld a,[de]
+    ld [hl+],a
+    inc de
     ld a,b
-    or c
-    jr nz,across
+    sub 4
+    ld b,a
+    jr nz,four_in
+    pop hl
+    push de
+    ld d,h
+    ld e,l
+    ld hl,sp+2
+    ld a,[hl+]
+    ld c,[hl]
+    ld b,0
+    ld hl,sp+6
+    call to_bank
+    pop hl
+    pop bc
+    push bc
+    ldh a,[$aa]
+    dec a
+    ldh [$aa],a
+    jr nz,via_more
+    pop bc
     ret
 box:                        ; a over the picture's 10 x 11 cells from hl
     ld e,a
@@ -7290,31 +7296,33 @@ turn:
     ldh [$4f],a
     ld hl,$d690
     inc [hl]
+    jr nz,still_on
+    ld [hl],8               ; a long wait: 0 would be off
+still_on:
     call grey_system
-    jr z,grey_dots
+    ld hl,$81b0             ; it has one bank, with letters there, and no palette for them
+    jr z,dot_place
     call paper9
     ld hl,dim
     jr z,ring_colours
     ld hl,dim_light
 ring_colours:
     ld a,$90                ; palette 2, stepping
-    call set_palette
+    call set_palette        ; every time: the theme may have come off the card since
     ld a,1
     ldh [$4f],a
-    ld hl,$87d0             ; the three dot tiles
-    jr dot_place
-grey_dots:                  ; an original Game Boy keeps them once they are drawn, and has
-    ld a,[hl]               ; no palette for them
+    ld hl,$87d0
+dot_place:                  ; the three dot tiles, which stay once they are drawn
+    ld a,[$d690]
     cp 2
-    jr nz,ring
-    ld hl,$81b0             ; it has one bank, with letters there
-dot_place:
+    jr nz,ring_on
     ld bc,$00ff             ; plane bits: tile $7d low, $7e high, $7f both
     call dot_tile
     ld bc,$ff00
     call dot_tile
     ld bc,$ffff
     call dot_tile
+ring_on:
     xor a
     ldh [$4f],a
 ring:                       ; ages 0 white, 1-2 light, the rest dim
@@ -9116,6 +9124,18 @@ has_before:
 settle:                     ; before entering: finished, unless a shelf is still to be chosen
     ld a,[$bc9b]
     ld [$bc9a],a
+    ret
+nth:                        ; hl = the a'th id in the folder's list
+    ld l,a
+    ld h,0
+    add hl,hl
+    add hl,hl
+    ld a,[$bc94]
+    add l
+    ld l,a
+    ld a,[$bc95]
+    adc h
+    ld h,a
     ret
 piece31:
 initial:                    ; a = the selected entry's first letter; digits count as one

@@ -8,7 +8,7 @@ Run from a folder outside the repo that holds the stock file as `out/GBCOS.BIN`
 `<x7>` is this folder:
 
     python <x7>/patch_screen.py                          # writes out/GBCOS-screen.BIN
-    python <x7>/check_screen.py [scenario ...]           # every feature, both consoles, in about 40 s
+    python <x7>/check_screen.py [scenario ...]           # every feature, both consoles, in about a minute
     python <x7>/emulate.py [stock|patched]               # real OS code on a fake card
     python <x7>/sm83.py out/GBCOS.BIN > out/gbcos.asm    # disassemble
     python <x7>/annotate.py 08000 b81d                   # browser overlay, OS calls named
@@ -90,6 +90,17 @@ closes them again (D692: 1 right, 2 left, 3 kept while opening, 4 kept while clo
 **The console** at the foot is tiles 11-19 (Color also 1B and 1C), rows 15 to 17 of the map. On Color
 it has background palette 1, from the `shells` table; the original changes BGP at line 119.
 
+## Block copies (Color)
+
+`to_bank` copies to video memory with the Color's own block copy, 16 bytes as each line ends. It
+can't read video memory, and both addresses must be on 16 bytes, so `open_frame` puts the card
+buffer on 16 (`leave` undoes it; FFA8-FFA9 keep the stack pointer). For video memory to video
+memory, `via_ram` goes by way of that buffer. It reads four bytes for each look at the screen,
+which only fits at double speed, where the menu runs on a Color.
+
+The simulator runs a Color at double speed. It stops at a block copy that is off 16 bytes, from
+video memory, or with the screen off, and counts one that would run into the drawing as lost.
+
 ## Changes part way down the screen
 
 While a shelf is up, the LCD line interrupt makes up to six changes a frame. Each is six bytes in
@@ -110,6 +121,10 @@ Folders are listed A to Z whatever order the card holds them in: the ids are sor
 name after the menu has counted them, inside the list's own 4000 bytes, so no file moves
 and no index is needed. A shelf of up to about 90 games compares 40 characters of each
 name, 136 games 25, 206 games 15; names that match that far come out in no set order.
+Each record is its letters and then the id. The ids are first moved to the end of that
+memory, so the names can be read in the order the card holds them, which reads fewer
+sectors. In the simulator, power on to a shelf of 200 games takes 1.3 s and 145 sector
+reads, without the card's own delays.
 The stock menu moved Left/Right round one page of twelve; they now go along the whole list.
 
 On a shelf the games either side show the edge of their cartridge in greys, from the
@@ -287,6 +302,7 @@ $7F of bank 0).
 - `patch_screen.py` lists how full each piece of blank space is. They are
   all nearly full.
 - Folder shelves work on a real X7 (22 Dec 2026).
+- The faster sort, the single load at power on and the block copies work on a real X7 (23 Dec 2026).
 - Everything from 23 Dec 2026 has only run in the simulator: hiding Color games, favourites, our menu, themes, icons,
   footer, sounds, the cartridge animation, scrolling titles, the split, the console, the box's tilt, the slide and the 3D box on an
   original Game Boy and the line interrupt they rely on.

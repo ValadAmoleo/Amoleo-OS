@@ -457,6 +457,8 @@ class Console(Cpu):
         self.beat, self.blank, self.dropped, self.at = 0, 0, {}, 0
         self.ly, self.mode = 144, 1
         self.passed = 0                 # lines
+        self.tick = .5 if colour else 1     # the menu runs a Color at double speed
+        self.block = None               # a block copy under way: [from, to, blocks left]
         self.ime, self.stopped, self.stops = 0, 0, 0        # interrupts: only the line one is ever on
 
     def wait(self, cycles):
@@ -472,7 +474,7 @@ class Console(Cpu):
             self.push(pc)
             self.ime = self.stopped = 0
             self.stops += 1
-            self.beat += 5
+            self.beat += 5 * self.tick
             pc = 0x48
         self.at = pc
         op = self.mem[pc]
@@ -481,14 +483,14 @@ class Console(Cpu):
             self.ime = int(op != 0xf3)
         if op == 0xcb:
             sub = self.mem[self.at + 1]
-            self.beat += (3 if 0x40 <= sub < 0x80 else 4) if sub & 7 == 6 else 2
+            self.beat += self.tick * ((3 if 0x40 <= sub < 0x80 else 4) if sub & 7 == 6 else 2)
         else:
-            self.beat += CYCLES[op]
+            self.beat += self.tick * CYCLES[op]
         if not self.mem[0xff40] & 0x80:
             self.ly = self.beat = self.mode = 0
             return pc
         beat = self.beat
-        if beat >= 114:
+        while beat >= 114:
             self.beat = beat = beat - 114
             self.ly = (self.ly + 1) % 154
             self.passed += 1
@@ -505,7 +507,35 @@ class Console(Cpu):
                 if mode == 3:
                     self.lines[self.ly] = (*(self.mem[a] for a in (0xff40, 0xff42, 0xff43, 0xff47, 0xff48)),
                                            bytes(self.pal[0]))
+                elif mode == 0 and self.block:
+                    self.copy_block()
         return pc
+
+    def copy_block(self):
+        """16 bytes of a Color's block copy, to whichever bank is in place now. The code waits."""
+        start, to, left = self.block
+        for i in range(16):
+            self.vram[self.vbk][(to + i) & 0x1fff] = self.mem[start + i]
+        self.beat += 8                  # the same at either speed
+        self.block = [start + 16, to + 16, left - 1] if left > 1 else None
+
+    def start_block(self, v):
+        start, to = self.mem[0xff51] << 8 | self.mem[0xff52], self.mem[0xff53] << 8 | self.mem[0xff54]
+        blocks = (v & 127) + 1
+        assert not self.block, 'a block copy started during another'
+        assert not (start | to) & 15, f'block copy from {start:04x} to {to:04x}: not on 16 bytes'
+        assert start + blocks * 16 <= 0x8000 or 0xa000 <= start and start + blocks * 16 <= 0xe000, f'block copy from {start:04x}'
+        assert self.mem[0xff40] & 0x80, 'block copy with the screen off'
+        self.block = [start, to, blocks]
+        if v & 128:                     # 16 bytes as each line ends, from this one if it has
+            if self.ly < 144 and self.mode == 0:
+                self.copy_block()
+            return
+        room = (154 - self.ly) * 114 - self.beat if self.ly >= 144 else 0
+        if blocks * 8 > room:           # all at once: only the vertical blank is long enough
+            self.dropped[self.at, self.mem[0xbd08]] = self.dropped.get((self.at, self.mem[0xbd08]), 0) + 1
+        while self.block:
+            self.copy_block()
 
     def frame_done(self):
         self.frames += 1
@@ -516,6 +546,8 @@ class Console(Cpu):
     def read(self, a):
         if a == 0xff4f and not self.colour:
             return 0xff
+        if a == 0xff55 and self.colour:
+            return self.block[2] - 1 if self.block else 0xff
         if a == 0xff41:
             return self.mode
         if a == 0xff44:
@@ -533,6 +565,8 @@ class Console(Cpu):
             self.blank, self.stopped = v & 1, v >> 1 & 1
         if self.mode == 3 and (0x8000 <= a < 0xa000 or a in (0xff69, 0xff6b) and self.colour) or self.mode > 1 and 0xfe00 <= a < 0xfea0:
             self.dropped[self.at, self.mem[0xbd08]] = self.dropped.get((self.at, self.mem[0xbd08]), 0) + 1
+        if a == 0xff55 and self.colour:
+            return self.start_block(v)
         if a in (0xff68, 0xff6a) and self.colour:
             self.index[(a - 0xff68) // 2] = v & 0xff
         elif a in (0xff69, 0xff6b) and self.colour:
