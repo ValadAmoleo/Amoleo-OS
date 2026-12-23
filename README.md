@@ -23,7 +23,8 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | A shelf for each folder of games | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Other versions of a game kept with it, each with its own cartridge | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The cartridge splits apart to show its versions | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Jump to the next letter | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
+| Jump to the previous or next letter | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ❌ |
+| Jump to a letter from a list of those with games | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Change system from the shelf | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
 | Favourites, with their own menu | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
 | A star on each favourite | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -250,13 +251,15 @@ The Omega DE, GBA Pro and GBA Mini / X5 menus have **built-in help**: open **Set
 | Select + L / R | Change system |
 | Up / Down | Change shelf |
 | A | Play, or open a game's versions |
-| B | Back |
+| B | Back; hold for a second for the list of letters |
 | Select | Game options; hold for Favourites |
 | Start | Settings |
 | Start + Select, in a game | In-game menu |
 | Hold Select, in a game | Return to the shelf |
 
 In-game shortcuts can be changed under **In-game hotkeys** (Omega DE and GBA Pro).
+
+The **list of letters** slides in from the left with the letters that shelf has games for (**#** is numbers and symbols). **A** goes to the first game with that letter, and **B** closes the list.
 
 In the box and manual viewers, the D-pad moves, **R** or **A** zooms in, **L** zooms out and **B** goes back.
 
@@ -267,10 +270,12 @@ In the box and manual viewers, the D-pad moves, **R** or **A** zooms in, **L** z
 | Left / Right | Choose a game |
 | Up / Down | Change shelf |
 | A | Play, or open a game's versions |
-| B | Next letter; inside a game, back |
+| B | Back, inside a game; hold for a second on a shelf for the list of letters |
 | Select | Launch menu, favourite, box art and manual; hold for Favourites |
 | Select + Start | Line colours off and on (Game Boy Color); a small magenta square in the top right corner shows they are off |
 | Start | Settings, favourites, help and the EverDrive's settings |
+
+The **list of letters** works as on the GBA cartridges. It does not open on a shelf of 448 games or more.
 
 In the box viewer, **Left** and **Right** turn the box (smoothly on a Game Boy Color, for as long as you hold them), and **Up** and **Down** tilt it. Switching between the two goes back to the front or back first, then moves one step. **A** at any angle shows the most visible side as a full picture, and **A** again zooms in on the front or back, where the D-pad moves around. **B** goes back a step.
 

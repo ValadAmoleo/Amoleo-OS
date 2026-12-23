@@ -429,10 +429,13 @@ again:
     call $b81d              ; hl = the stock wait routine
     ld c,4
     call far                ; Select held with Start switches the line colours
+    ld a,e
+    cp 2
+    call z,held_b
     pop hl
     ld a,e
     or a
-    jr z,again              ; that was the switch: wait for another button
+    jr z,again              ; that was the switch, or a tap of B: wait for another button
     call choose             ; A: the cartridge goes in, or stays for its versions
     ld a,[$d692]
     cp 3
@@ -773,6 +776,8 @@ look_on:
 found:
     ld [$bc9a],a
     jp $a30d
+initials:                   ; the letters this folder's names start with, a bit each: see `letter_of`
+    db 0,0,0,0
 
 ; ---------------------------------------------------------------- start on the last shelf
 ; piece6: blank space in the OS's own ROM, at 73E1.
@@ -976,57 +981,12 @@ no_shelf:
     call choose_first
     jp arrived
 
-back_out:                   ; B: a shelf is as far back as you can go; there it jumps on
+back_out:                   ; B: a shelf is as far back as you can go
     ld a,[$bc86]
     cp 3
     jp nz,$b7ae
 
-next_letter:                ; select the next game starting with something else
-    ld a,[$bc8c]
-    ld hl,$bc8d
-    or [hl]
-    ret z
-    add sp,$80              ; 232 bytes: an entry 0-228, where we began 229, its letter 231
-    add sp,$98
-    ld hl,229
-    add hl,sp
-    ld a,[$bc84]
-    ld [hl+],a
-    ld a,[$bc85]
-    ld [hl],a
-    call initial
-    ld hl,231
-    add hl,sp
-    ld [hl],a
-onward:
-    ld hl,$bc84
-    inc [hl]
-    jr nz,carried
-    inc hl
-    inc [hl]
-carried:
-    call at_end
-    call z,choose_first
-    ld hl,229
-    add hl,sp
-    ld a,[$bc84]
-    cp [hl]
-    jr nz,unseen
-    inc hl
-    ld a,[$bc85]
-    cp [hl]
-    jr z,jumped             ; all the same letter: back where we began
-unseen:
-    call initial
-    ld hl,231
-    add hl,sp
-    cp [hl]
-    jr z,onward
-jumped:
-    add sp,$7f
-    add sp,$69
-    ret
-
+    ret                     ; held, it lists the letters: see `held_b`
 
 games:
     db "games",0
@@ -1756,6 +1716,7 @@ trim:                       ; de = entries in the folder -> de = how many to sho
     jp top_one
 
 sort_list:                  ; de = how many
+    call start_letters
     ld a,d
     or a
     jr nz,enough
@@ -1790,6 +1751,7 @@ sized:
     add sp,$9a
     call records
     call order
+    call note_letters
     call ids_back
     add sp,$7f
     add sp,$67
@@ -4091,8 +4053,8 @@ open_file:                  ; open the file named at d400; z when open
     or a
     ret
 put_away:                   ; opening a file uses the list and the folder's state
-    ld c,16                 ; and runs over spin.asm's code
-    call far6
+    ld c,15                 ; and runs over spin.asm's code
+    call far7
     ld a,$90
 put_away_at:                ; a = 98: an original Game Boy's turning box is at 9000
     push af
@@ -4105,8 +4067,8 @@ put_away_at:                ; a = 98: an original Game Boy's turning box is at 9
     ld e,0
     jp park
 bring_back:
-    ld c,17
-    call far6
+    ld c,16
+    call far7
     ld a,$90
 bring_back_at:
     push af
@@ -5637,60 +5599,36 @@ piece16:
 part6:
     dw part6,our_menu,settings_in,decorate,fav_toggle,fav_line,hash_name6,make_path6
     dw from_start,hash_more,show_sides6,clear_sides6
-    dw side_greys,console_off,console_now,cache_find
-    dw keep_code,give_code
-; To open a file the OS lists each folder on the way from c6f3 up, 4 bytes an entry: over spin.asm's
-; code once there are more than some 67 boxes, or files for one. So that waits in video memory bank 1,
-; past the game's own list: c8c0-ca0f and ca80-cfff at 9130-97ff. d5b4 is 40 with it in place, 41 without.
-keep_code:                  ; 16
-    ld a,[$ca80]            ; `jp go`: d5b4 may be anything after power on
-    cp $c3
-    ret nz
-    ld e,$40
-    jr code_move
-give_code:                  ; 17
-    ld e,$41
-code_move:
-    ldh a,[$4f]
-    inc a
-    ret z
-    ld hl,$d5b4
-    ld a,[hl]
-    cp e
-    ret nz
-    xor 1
-    ld [hl],a
-    ld d,a                  ; odd: to video memory
-    ld a,1
-    ldh [$4f],a
-    ld hl,$9130
-    ld bc,$c8c0
-code_byte:
-    call vwait
-    bit 0,d
-    jr z,code_back
-    ld a,[bc]
-    ld [hl+],a
-    jr code_next
-code_back:
-    ld a,[hl+]
-    ld [bc],a
-code_next:
-    inc bc
-    ld a,c
-    cp $10
-    jr nz,code_on
-    ld a,b
-    cp $ca
-    jr nz,code_on
-    ld c,$80
-code_on:
-    ld a,b
-    cp $d0
-    jr nz,code_byte
+    dw side_greys,console_off,console_now,cache_find,letters
+letters:                    ; 16: held B's list, from the end of the menu's file
     xor a
-    ldh [$4f],a
-    ret
+    ld [$d690],a
+    call grey_system
+    jr z,letters_in         ; its shelf is down already
+    ld c,20                 ; the title and console go; the cartridges stay
+    call far
+    ld a,[$d500]
+    cp $53
+    jr nz,letters_in
+    call $09c1
+    ld hl,$d4e0             ; the whole-picture palettes: no line colours meanwhile
+    ld a,$a0
+whole_picture:
+    push af
+    call set_palette
+    pop af
+    add 8
+    cp $c0
+    jr nz,whole_picture
+    ld c,3
+    call far
+letters_in:
+    ld c,16                 ; the browser's variables, to d5e0, for the file
+    call far
+    ld b,9
+    call load_menu
+    ret nz                  ; not on the card, or another build's
+    jp $ce04
 cache_find:                 ; the hash at ffbc: sets ffab, and gives it a place if it has none
     ld hl,$ffac
 find_art:
@@ -5776,7 +5714,7 @@ menu_again:                 ; the menu itself is in menu.asm
     inc e
     cp 3
     ret nz
-    ld b,6                  ; the stock OS: leave.asm, the file's second half
+    ld b,6                  ; the stock OS: leave.asm, the file's second part
     call load_menu
     ld e,1
     ret nz
@@ -6521,7 +6459,59 @@ favs:
 piece17:
 part7:
     dw letters,part7,theme,load_words,load_name,sound,footer,page,start_look,plain,plain_here,plain_short,plain_line
-    dw split,about
+    dw split,about,keep_code,give_code
+; To open a file the OS lists each folder on the way from c6f3 up, 4 bytes an entry: over spin.asm's
+; code once there are more than some 67 boxes, or files for one. So that waits in video memory bank 1,
+; past the game's own list: c8c0-ca0f and ca80-cfff at 9130-97ff. d5b4 is 40 with it in place, 41 without.
+keep_code:                  ; 15
+    ld a,[$ca80]            ; `jp go`: d5b4 may be anything after power on
+    cp $c3
+    ret nz
+    ld e,$40
+    jr code_move
+give_code:                  ; 16
+    ld e,$41
+code_move:
+    ldh a,[$4f]
+    inc a
+    ret z
+    ld hl,$d5b4
+    ld a,[hl]
+    cp e
+    ret nz
+    xor 1
+    ld [hl],a
+    ld d,a                  ; odd: to video memory
+    ld a,1
+    ldh [$4f],a
+    ld hl,$9130
+    ld bc,$c8c0
+code_byte:
+    call vwait
+    bit 0,d
+    jr z,code_back
+    ld a,[bc]
+    ld [hl+],a
+    jr code_next
+code_back:
+    ld a,[hl+]
+    ld [bc],a
+code_next:
+    inc bc
+    ld a,c
+    cp $10
+    jr nz,code_on
+    ld a,b
+    cp $ca
+    jr nz,code_on
+    ld c,$80
+code_on:
+    ld a,b
+    cp $d0
+    jr nz,code_byte
+    xor a
+    ldh [$4f],a
+    ret
 letters:                    ; 0: the ROM's 96 letters to 8200 and, the other way out, 8a00
     ld hl,$8200
     ld b,0
@@ -7223,7 +7213,7 @@ help_words:
     db "Left/Right  game",1
     db "Up/Down     shelf",1
     db "A  play, or versions",1
-    db "B  next letter",1
+    db "Hold B  letters",1
     db "Select  launch menu,",1
     db " box and manual",1
     db "Hold Select",1
@@ -9083,22 +9073,6 @@ nth:                        ; hl = the a'th id in the folder's list
     adc h
     ld h,a
     ret
-initial:                    ; a = the selected entry's first letter; digits count as one
-    ld hl,sp+2
-    ld d,h
-    ld e,l
-    call selected
-    ld hl,sp+2
-    ld a,[hl]
-    cp $30
-    ret c
-    cp $3a
-    jr c,number
-    or $20
-    ret
-number:
-    ld a,$30
-    ret
 open_art:                   ; hl = where its path goes, the FIL before it; z when there
     xor a
     ldh [$ab],a
@@ -9499,4 +9473,105 @@ help_letters:               ; c of them from hl to de
     inc de
     dec c
     jr nz,help_letters
+    ret
+; ---------------------------------------------------------------- the letters of a shelf
+; B held for a second lists the letters that have games (letters.asm). The sort notes them, so
+; they need no reading. This is in a stock routine that nothing calls.
+piece38:
+held_b:                     ; e = 2 -> on a shelf 0, for no button, if it is let go within a second
+    ld a,[$bc86]
+    cp 3
+    ret nz
+    ld a,[$bc8c]
+    add $40
+    ld a,[$bc8d]
+    adc 0
+    cp 2
+    ld e,0
+    ret nc                  ; the list of 448 games or more is where the letters would go
+    ld b,60
+held_frame:
+    push bc
+    call frame              ; as the wait for a button does
+    pop bc
+    ld a,$10
+    ldh [$00],a
+    ldh a,[$00]
+    ldh a,[$00]
+    ldh a,[$00]
+    and $0f
+    ld c,a
+    ld a,$30
+    ldh [$00],a
+    ld a,c
+    cp $0d                  ; B and nothing with it
+    ld e,0
+    ret nz
+    dec b
+    jr nz,held_frame
+    inc e
+    ld c,5                  ; a tick
+    call far7
+    call grey_system
+    call z,take_down        ; its picture needs the letters' tile numbers
+    ld c,16
+    call far6
+    ld e,2                  ; then as B, which draws the shelf again
+    ret
+start_letters:
+    ld hl,initials
+    ld b,4
+    xor a
+no_letter:
+    ld [hl+],a
+    dec b
+    jr nz,no_letter
+    ret
+note_letters:               ; from the sorted records
+    ld hl,$c6f3
+note_one:
+    push hl
+    ld a,[hl]
+    call letter_of
+    ld hl,initials
+    call bit_of
+    or [hl]
+    ld [hl],a
+    pop hl
+    ld a,[$bcbd]
+    call further
+    call list_over
+    jr nz,note_one
+    ret
+piece39:
+letter_of:                  ; a = a capital -> 1 to 26, 0 if it sorts before them, 27 if after
+    sub $40
+    jr c,before_a
+    cp 27
+    ret c
+    ld a,27
+    ret
+before_a:
+    xor a
+    ret
+bit_of:                     ; letter a of the 4 bytes at hl -> hl = its byte, a = its bit
+    ld c,a
+    rrca
+    rrca
+    rrca
+    and 3
+    add l
+    ld l,a
+    jr nc,bit_byte
+    inc h
+bit_byte:
+    ld a,c
+    and 7
+    ld b,a
+    inc b
+    ld a,$80
+bit_turn:
+    rlca
+    dec b
+    jr nz,bit_turn
     ret

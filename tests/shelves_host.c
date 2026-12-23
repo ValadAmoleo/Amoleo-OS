@@ -343,6 +343,67 @@ int main(int argc,char **argv)
         Slot_ShoulderKeys(KEY_A,KEY_SELECT|KEY_A);CHECK(!Slot_ShoulderKeys(0,0) && slot_platform==0);
     }
 
+    /* B only goes back when it is let go; held for a second it lists the
+       letters the shelf has games for. */
+    {
+        static uint16_t before[240*160];unsigned n,wrong,x,y,drawn=slot_animations;char letters[SLOT_LETTER_MAX];uint16_t starts[SLOT_LETTER_MAX];
+        slot_platform=0;slot_shelf[0]=0;slot_index[0]=0;Slot_Scan();slot_toast=0;
+        while(strcmp(slot_shelf_names[slot_shelf[0]],"Letters"))CHECK(Slot_ChangeFolder(1));
+        CHECK(Slot_ListLetters(letters,starts)==4 && !memcmp(letters,"#ABC",4));
+        CHECK(starts[0]==0 && starts[1]==1 && starts[2]==3 && starts[3]==4);
+        slot_index[0]=2;Slot_ReadTitle();
+        CHECK(!tap(KEY_B) && slot_platform==0 && slot_index[0]==2); /* a tap does nothing on a shelf */
+        slot_vblanks=7000;CHECK(!Slot_ShoulderKeys(KEY_B,KEY_B));
+        slot_vblanks=7059;CHECK(!Slot_ShoulderKeys(0,KEY_B));
+        slot_vblanks=7060;events(0,KEY_B,0,0,0);CHECK(Slot_ShoulderKeys(0,KEY_B)==1 && mock_event==2);
+        CHECK(slot_index[0]==2 && !Slot_ShoulderKeys(0,0)); /* B closes it, on the same game */
+        #define HOLD_B() (Slot_ShoulderKeys(0,0),Slot_ShoulderKeys(KEY_B,KEY_B),slot_vblanks+=SLOT_BACK_HOLD,Slot_ShoulderKeys(0,KEY_B))
+        for(slot_animations=0;slot_animations<2;slot_animations++) {
+            slot_index[0]=2;Slot_ReadTitle();
+            Slot_DrawShelf(2,0,0,0);Slot_PresentShelf();memcpy(before,VideoBuffer,sizeof(before));
+            events(0,KEY_B,0,0,0);HOLD_B();
+            Slot_DrawShelf(2,0,0,0);CHECK(!memcmp(VideoBuffer,slot_frame,sizeof(before))); /* no trace of the panel */
+            CHECK(!memcmp(before,slot_frame,sizeof(before)));
+            events(0,KEY_DOWN,KEY_A,0,0);HOLD_B();CHECK(slot_index[0]==3 && !strcmp(slot_title,"Bomberman"));
+            Slot_DrawShelf(3,0,0,0);CHECK(!memcmp(VideoBuffer,slot_frame,sizeof(before)));
+            events(0,KEY_DOWN,KEY_DOWN,KEY_A,0);HOLD_B();CHECK(slot_index[0]==0); /* round to # */
+            events(0,KEY_UP,KEY_A,0,0);HOLD_B();CHECK(slot_index[0]==4);         /* and back to C */
+            slot_index[0]=5;events(0,KEY_A,0,0,0);HOLD_B();CHECK(slot_index[0]==4); /* its first game */
+            slot_index[0]=5;events(0,KEY_LEFT,KEY_RIGHT,KEY_B,0);HOLD_B();CHECK(slot_index[0]==5); /* one column */
+        }
+        slot_animations=drawn;
+        /* The panel leaves the rest of the shelf alone. */
+        slot_index[0]=2;Slot_ReadTitle();Slot_DrawShelf(2,0,0,0);memcpy(before,slot_frame,sizeof(before));
+        Slot_DrawLetters(letters,4,1);shot("letter-list");
+        for(wrong=0,y=0;y<160;y++)for(x=Slot_LetterWidth(4);x<240;x++)wrong+=before[y*240+x]!=slot_frame[y*240+x];
+        CHECK(!wrong);
+        /* Pressing something else calls it off, and B already held is no press. */
+        Slot_ShoulderKeys(0,0);Slot_ShoulderKeys(KEY_B,KEY_B);slot_vblanks+=90;
+        CHECK(!Slot_ShoulderKeys(KEY_RIGHT,KEY_B|KEY_RIGHT) && !Slot_ShoulderKeys(0,KEY_B));
+        Slot_ShoulderKeys(0,0);slot_back_up=0;Slot_ShoulderKeys(KEY_B,KEY_B);slot_vblanks+=90;CHECK(!Slot_ShoulderKeys(0,KEY_B));
+        Slot_ShoulderKeys(0,0);
+        /* Every letter, in two columns. */
+        for(n=0;n<27;n++){char path[200];snprintf(path,sizeof(path),"/Games/GBA/Alphabet/%c Game.gba",n?'A'+n-1:'7');make(path);}
+        slot_platform=0;slot_shelf[0]=0;slot_index[0]=0;Slot_Scan();
+        while(strcmp(slot_shelf_names[slot_shelf[0]],"Alphabet"))CHECK(Slot_ChangeFolder(1));
+        CHECK(slot_count==27 && Slot_ListLetters(letters,starts)==27 && letters[26]=='Z');
+        slot_index[0]=0;events(0,KEY_RIGHT,KEY_A,0,0);HOLD_B();CHECK(slot_index[0]==14);
+        events(0,KEY_LEFT,KEY_A,0,0);HOLD_B();CHECK(slot_index[0]==0);
+        slot_index[0]=13;events(0,KEY_RIGHT,KEY_A,0,0);HOLD_B();CHECK(slot_index[0]==26); /* the second column is one shorter */
+        for(i=0;i<2;i++){
+            slot_chunky_font=i;slot_index[0]=13;Slot_ReadTitle();Slot_DrawShelf(13,0,0,0);
+            Slot_DrawLetters(letters,27,13);shot(i?"letter-list-chunky":"letter-list-full");
+        }
+        slot_chunky_font=0;
+        /* On Favourites a tap still leaves, and a hold lists its letters. */
+        slot_platform=0;slot_index[0]=0;slot_toast=0;Slot_ReadTitle();
+        CHECK(Slot_ShowFavourites() && slot_platform==SLOT_FAVOURITES);
+        events(0,KEY_B,0,0,0);CHECK(HOLD_B()==1 && slot_platform==SLOT_FAVOURITES);CHECK(!Slot_ShoulderKeys(0,0) && slot_platform==SLOT_FAVOURITES);
+        CHECK(!Slot_ShoulderKeys(KEY_B,KEY_B) && slot_platform==SLOT_FAVOURITES);
+        CHECK(Slot_ShoulderKeys(0,0)==3 && slot_platform==0);
+        #undef HOLD_B
+    }
+
     /* Holding L or R changes system when let go; a tap does not. */
     {
         slot_platform=0;Slot_Scan();slot_toast=0;slot_vblanks=9000;

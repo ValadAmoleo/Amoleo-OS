@@ -417,6 +417,7 @@ static unsigned Slot_OptionsPath(char path[256])
 #include CART_FRONT_HEADER
 #include "slot_box_open.h"
 #include "slot_game_menu.h"
+#include "slot_letters.h"
 static void Slot_ShowAbout(void)
 {
     unsigned armed=0;
@@ -544,8 +545,6 @@ static void Slot_Run(void)
         } else if(down&KEY_START) {
             slot_toast=0;
             Slot_CancelArt();Slot_ClearNav();Slot_SettingsMenu();modal=1;
-        } else if((down&KEY_B) && slot_platform==SLOT_FAVOURITES){
-            slot_toast=0;Slot_LeaveFavourites();save_shelf=slot_remember;modal=1;
         } else if(down&KEY_A) {slot_toast=0;if(Slot_PickVersion())Slot_Play();modal=1;}
         else if(CART_B_CLEARS_NOTICE && (down&KEY_B))slot_toast=0;
         if(modal){Slot_ReadTitle();slot_title_start=slot_vblanks;Slot_ResumeNav(slot_count,slot_index[slot_platform],slot_wrap,slot_animations);nav_index=slot_index[slot_platform];pose=0;redraw=1;}

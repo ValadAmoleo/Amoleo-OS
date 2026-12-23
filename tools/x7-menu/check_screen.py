@@ -156,7 +156,7 @@ def shelf(colour):
                      LEFT, see('Zelda'), DOWN, see(['Extras', 'Homebrew One']),
                      *([] if colour else menu('Color games', colour) + [see('Color games     On'), B]), DOWN, see(['GBC', 'No Art Here']),
                      RIGHT, see('Shantae'), colours(CART, 3),
-                     no_letters, B, see('No Art')], colour)
+                     no_letters, B, see('Shantae')], colour)        # B has nowhere to go back to
 
 
 def color_games(colour):
@@ -840,6 +840,105 @@ def box_pictures(colour):
     assert ''.join(seen) == 'FRBLFLTLUL', ''.join(seen)
 
 
+HELD = [2] * 60 + [0]           # what the buttons read as while B is held for its second, and let go
+
+
+def panel(c):
+    """The letter list as it is on the screen: (letters in each column, the chosen one, its width)."""
+    rows = [bytes(c.vram[0][0x1800 + y * 32:0x1805 + y * 32]) for y in range(18)]
+    wide = next((x for x in range(5) if rows[0][x] != 0xa0), 5)
+    cells = [(x, rows[y][x]) for x in range(wide) for y in range(18) if rows[y][x] != 0xa0]
+    chosen = [chr(v) for _, v in cells if v < 128]
+    return [''.join(chr(v & 127) for x, v in cells if x == at) for at in (1, 3)], ''.join(chosen), wide
+
+
+def lists(columns, chosen):
+    def check(c):
+        got = panel(c)
+        want = (list(columns) + [''])[:2], chosen, 3 if len(columns) == 1 else 5
+        assert got == want, f'the list is {got}, not {want}'
+        if c.colour:
+            _same(bytes(c.vram[1][0x1800:0x1800 + want[2]]), bytes(want[2]))
+    return check
+
+
+def letter_list(colour):
+    games = ['1942', 'Asterix', 'Astro Boy', 'Boxxle', 'Castlevania', 'Contra']
+    data = tree({'GB': {'Backups': games, 'Extras': ['Zelda']}, 'GBC': {'Backups': ['Shantae']}})
+    at = lambda name: see(name, *[g for g in games if g != name])
+    first = {}
+
+    def same(name):                             # the shelf is as it was before
+        def check(c):
+            at(name)(c)
+            now = c.picture().tobytes()
+            assert first.setdefault(name, now) == now, f'{name} is not drawn as it was'
+        return check
+    one = ['#ABC'],
+    go(data, [same('1942'), B, lists(*one, '#'), B, same('1942'), B, DOWN, lists(*one, 'A'), LEFT, RIGHT, lists(*one, 'A'), A, same('Asterix'),
+              RIGHT, same('Astro Boy'), B, lists(*one, 'A'), UP, UP, lists(*one, 'C'), A, same('Castlevania'),
+              RIGHT, same('Contra'), B, lists(*one, 'C'), A, same('Castlevania'), B, DOWN, DOWN, DOWN, lists(*one, 'B'), A, same('Boxxle'),
+              LEFT, same('Astro Boy'), DOWN, see('Zelda'), B, lists(['Z'], 'Z'), DOWN, lists(['Z'], 'Z'), A, see('Zelda'), UP, same('1942')], colour, HELD * 8)
+    # a tap, or anything pressed with it, is no hold; nor is there a list among a game's versions
+    c = go(data, [same('1942'), B, same('1942'), B, same('1942'), RIGHT, same('Asterix')], colour, [2] * 59 + [0] + [2] * 30 + [3] * 40)
+    go(tree({'GB': {'Backups': games}}, {'Boxxle': ['Rev A']}), [*[RIGHT] * 3, see('Boxxle'), A, see('Original'), B, same('Boxxle'), B, lists(*one, 'B'), B, same('Boxxle')], colour, HELD)
+
+
+def letter_columns(colour):
+    names = ['7th Game'] + [f'{chr(65 + i)} Game' for i in range(26)]
+    whole = '#ABCDEFGHIJKLM', 'NOPQRSTUVWXYZ'
+    # it slides a column at a time, unless animation is switched off
+    for still in (False, True):
+        steps, keep = [], Shown.frame_done
+
+        def film(self):
+            keep(self)
+            wide = panel(self)[2]
+            if not steps or steps[-1] != wide:
+                steps.append(wide)
+        Shown.frame_done = film
+        try:
+            go(tree({'GB': {'Backups': names}}), [*([*menu('Animation', colour), B] if still else []), see('7th Game'), lambda c: steps.clear(), B, lists(whole, '#'), RIGHT, lists(whole, 'N'), LEFT, lists(whole, '#'), UP, lists(whole, 'Z'),
+               LEFT, lists(whole, 'L'), DOWN, lists(whole, 'M'), RIGHT, lists(whole, 'Z'), DOWN, lists(whole, '#'), RIGHT, DOWN, lists(whole, 'O'), A, see('O Game')], colour, HELD)
+        finally:
+            Shown.frame_done = keep
+        _same(steps, [0, 5, 0] if still else [0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0])
+
+
+def letter_single(colour):
+    """A shelf of one game."""
+    go(tree({'GB': {'Backups': ['Tetris']}}), [B, lists(['T'], 'T'), A, see('Tetris')], colour, HELD)
+
+
+def letter_unsorted(colour):
+    """A folder of more than 332 is too full to sort: it is in the card's order, with no letters noted, and
+    they are read when they are asked for. So many games take minutes here, so a few are left like that."""
+    def unsort(c):
+        at = 0xc6f3
+        ids = [bytes(c.mem[at + n * 4:at + n * 4 + 4]) for n in range(5)]
+        c.mem[at:at + 20] = b''.join(ids[n] for n in (3, 0, 4, 1, 2))
+        assert bytes(c.mem[SYM['initials']:SYM['initials'] + 4]) == bytes([0b1110, 0, 0b1, 0]), 'the letters were not noted'
+        c.mem[SYM['initials']:SYM['initials'] + 4] = bytes(4)
+    go(tree({'GB': {'Backups': ['Able', 'Bat', 'Bell', 'Cat', 'Pat']}}), [see('Able'), unsort, B, lists(['ABCP'], 'C'), DOWN, A, see('Pat'), RIGHT, see('Bat'),
+       B, lists(['ABCP'], 'B'), UP, A, see('Able')], colour, HELD * 2)
+
+
+def letter_too_many(colour):
+    """The list of 448 games is where the letters would go, so holding B does nothing. Only the count is so many here."""
+    def count(n):
+        def put(c):
+            c.mem[0xbc8c], c.mem[0xbc8d] = n & 255, n >> 8
+        return put
+    go(tree(SHELF), [see('Tetris'), count(448), B, lambda c: _same(panel(c)[2], 0), count(447), count(3), B, lists(['TWZ'], 'T'), B, see('Tetris')], colour, HELD)
+
+
+def letters_missing(colour):
+    """No file of ours on the card, or another build's: the shelf is only drawn again."""
+    data = tree(SHELF)
+    del data['GBCSYS']['AMOLEOOS.BIN']
+    go(data, [RIGHT, see('Wario Land'), B, see('Wario Land'), RIGHT, see('Zelda')], colour, HELD)
+
+
 def crowd(colour):
     games = [f'Game {chr(65 + i // 26)}{chr(65 + i % 26)}' for i in range(520)]
     data = tree({'GB': {'Backups': []}})
@@ -957,7 +1056,9 @@ def starting(colour):
 
 
 SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
-             sorting, cached, ring, holding, starting]
+             sorting, cached, ring, holding, starting, letter_list, letter_columns, letter_single, letter_unsorted, letter_too_many, letters_missing]
+# the longest, which go first so that nothing long is left running alone at the end
+SLOW = 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 
 
 def turning_box(presses, code, before=(), after=None):
@@ -1089,7 +1190,8 @@ if __name__ == '__main__':
             if colour or s not in COLOR_ONLY]
     failed = 0
     with ProcessPoolExecutor(min(len(jobs), max(1, (os.cpu_count() or 2) * 3 // 4))) as pool:
-        for name, colour, wrong, took, said in pool.map(one, jobs):
+        running = {job: pool.submit(one, job) for job in sorted(jobs, key=lambda job: SLOW.index(job[0]) if job[0] in SLOW else len(SLOW))}
+        for name, colour, wrong, took, said in (running[job].result() for job in jobs):
             failed += bool(wrong)
             print(f'{"WRONG" if wrong else "OK   "} {name}, {"Color" if colour else "original Game Boy"}, {took:.0f} s{": " + wrong if wrong else ""}')
             if said:

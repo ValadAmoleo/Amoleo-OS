@@ -70,8 +70,17 @@ On a shelf (`Games/<system>/<tier>`), **A** enters the game's folder, finds its 
 ROM even when it has versions, as a tap of Select opens a game's options in slot. advance; elsewhere it does nothing. **Start** is our own menu, in
 place of running the last game, which is still under Recently Played in **EverDrive settings**,
 **Clock and tools**. B still closes menus and leaves a game folder, but stops at
-the shelf: the folders above are not browsed any more. On the shelf itself, **B** jumps
-to the next game starting with a different letter (digits count as one), wrapping round.
+the shelf: the folders above are not browsed any more. On the shelf itself a tap
+of **B** does nothing, and holding it for a second opens the list of letters.
+
+**The list of letters** is `letters.asm`, the last part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like the
+Start menu, so it is not there on a shelf of 448 games or more. It covers up to five columns at the left of the
+map and puts back what was under them. `held_b` opens it. The sort notes which letters a folder has in
+`initials`, so opening it reads no more names than the current game's, and **A** finds the first game by halving
+the list (up to nine names). A folder of more than 332 games is not sorted, so there every name is read when the
+list opens. On Color the cartridges stay up behind it, without line colours, title or console. On an original
+Game Boy they go, as their picture and the letters use the same tile numbers. The shelf is drawn again
+afterwards. It has only run in the simulator.
 
 Left/Right along a shelf slide, on both consoles (**Original Game Boy** says how it differs there).
 On Color the old cartridge turns grey (its greys are already in
@@ -165,14 +174,14 @@ in blank space in the OS's own ROM (73E1-7CFF), which is now nearly full.
 ## Our menu, settings and favourites
 
 **Start** opens our menu, laid out as the GBA one: six rows at a time, always the same size, with
-help for the chosen row under them. It is `menu.asm`, the first half of `GBCSYS/AMOLEOOS.BIN`, read
+help for the chosen row under them. It is `menu.asm`, the first of three parts of `GBCSYS/AMOLEOOS.BIN`, read
 into CE00-D3FF each time, as the OS file has no room for it. Both files carry the same 4-byte
 mark, made from the menu's code; if the file is missing or another build's, or the folder has 448
 entries or more (their list reaches CE00), Start opens the stock main menu.
 
 **EverDrive settings** changes the OS's own switches, C02D-C031 (1 = on: cheats, swap A/B, hide
 GBCSYS, Sys button, Pocket fix), the bytes its Options page changes. **Exit to stock OS** runs
-`leave.asm`, the file's second half: it writes the stock bytes back over ours in cartridge memory
+`leave.asm`, the file's second part: it writes the stock bytes back over ours in cartridge memory
 and jumps to 0280, where the OS starts. The OS writes its own flags at 01F0-01F2 in the same way;
 if a test byte does not stick, nothing is changed and the stock main menu opens. It comes up in the
 folder the shelf was in. Blank space we filled is left as it is. The stock bytes come from the
