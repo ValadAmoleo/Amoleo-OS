@@ -31,9 +31,9 @@ ROM, ROM_END = 0x73e1, 0x7d00           # blank in the OS's own ROM, mapped at a
 # needs after its code (the favourites, the loading screen's title)
 TAILS = 6, 7, 9                         # and from BC20, past the stock code's own variables there
 # part 8's own variables end at BC19 and part 5's before BC40
-LATER = (8, 0xbc20, 0xbd00), (5, 0xbb95, ROUTES), (5, 0xbc40, 0xbd00), (8, 0x6c69, 0x6d4c), (8, 0x3c40, 0x3d1c), (8, 0x6e6b, 0x6f48), (8, 0x6d8c, 0x6dca), (8, 0x2e9c, 0x2efa), (4, 0xb85b, 0xb89b), (4, 0xb82d, 0xb84b), (9, 0x05a0, 0x05b5), (8, 0x70fb, 0x7161), (5, 0x7038, 0x70fb), (5, 0xba56, 0xba83), (5, 0xbb13, 0xbb51), (5, 0x6f48, 0x6f8b)
-# those two of part 4 and the one after them hold stock library routines that nothing calls: their SHA-256
-UNUSED = {0xb85b: '354d066c467a4b418483e55d4051724ace38375b77dc10c2725462206ae64004', 0xb82d: '43e2ac84e26a12f7faab3e113729d5127b0dc01137521a2d41027cbebb813609', 0x05a0: '7dacc216aa2fb05a51241202517d1f00b23dabed55e2e83da5b43ca70da052fc'}
+LATER = (8, 0xbc20, 0xbd00), (5, 0xbb95, ROUTES), (5, 0xbc40, 0xbd00), (8, 0x6c69, 0x6d4c), (8, 0x3c40, 0x3d1c), (8, 0x6e6b, 0x6f48), (8, 0x6d8c, 0x6dca), (8, 0x2e9c, 0x2efa), (4, 0xb81e, 0xb8b5), (5, 0xba83, 0xbad3), (9, 0x05a0, 0x05b5), (8, 0x70fb, 0x7161), (5, 0x7038, 0x70fb), (5, 0xba56, 0xba83), (5, 0xbb13, 0xbb51), (5, 0x6f48, 0x6f8b)
+# those of parts 4 and 9 and the first of part 5 past the variables hold stock library routines that nothing calls: their SHA-256
+UNUSED = {0xb81e: '1227a8dc587beb32fdc99eecfcfe19ecd9cad29b12ebb46e1c908f7e68a23a10', 0xba83: '4a85b5fcecc55d71d52a0da11ed519005baddba11d2b241c0668a3b635d8d755', 0x05a0: '7dacc216aa2fb05a51241202517d1f00b23dabed55e2e83da5b43ca70da052fc'}
 # and so do these, routines too; the help line's words fill what its code leaves
 UNUSED.update({
     0x7038: '33d80ba9525c89c47ee990f351ea98ee5db65e6aae818becb99b7954bdaf030e', 0x70fb: '617dfb5d1d1ec4877e4e8523decb0fd8caf4239bc2f8902d61b9949fd4b34c61', 0xba56: 'b7959be79cba3e00aa19d34e6ae6bf215362ad55b70dc779cc0efb8e2889857c',
