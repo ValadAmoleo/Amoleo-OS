@@ -53,7 +53,7 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | Help and About, with a description of each setting | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ❌ |
 | Boot mode, save states and sleep patch settings | ✅ \*1 | ❌ | ❌ | ❌ | ❌ |
 | Clock set from Settings | ✅ \*1 | ❌ | ❌ | ❌ | ❌ |
-| Menu option to open the original EverDrive menu | ❌ | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
+| Menu option to open the original flash cart menu | ❌ | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
 | $`\color{gray}\textsf{\footnotesize *1: from slot. advance, unchanged.}`$<br>$`\color{gray}\textsf{\footnotesize *2: from slot. advance, with changes.}`$ | | | | | |
 
 Tools in `tools/` make cartridge artwork, box art and manual files for a card. No box scans or manuals are included.

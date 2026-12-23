@@ -2175,14 +2175,13 @@ vwait:                      ; until video memory is writable
 header:                     ; "<parent>  <folder>" over the stock page number
     cp 5
     ret nc                  ; inside a version
-    ld hl,$0114             ; clear row 0
-    push hl
-    ld hl,0
-    push hl
-    ld hl,$0020
-    push hl
-    call os_fill
-    add sp,6
+    ld hl,$c145             ; blank row 0, highlighted: the stock fill leaves it, and
+    ld a,$a0                ; the letters under it showed between the two names
+    ld b,20
+blank_top:
+    ld [hl+],a
+    dec b
+    jr nz,blank_top
     ld hl,sp+6              ; the name buffer, past our return address
     ld d,h
     ld e,l
