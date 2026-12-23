@@ -17,26 +17,26 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | **The shelf** | | | | | |
 | Game Boy Advance games | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
 | Game Boy and Game Boy Color games | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
-| Cartridge carousel with label artwork and cartridge colours | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ✅ |
-| Cartridge insert animation and sound | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
-| Eject animation when returning from a game | ✅ \*1 | ✅ \*1 | ❌ | ❌ | ❌ |
+| Cartridge carousel with label artwork and cartridge colours | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
+| Cartridge insert animation and sound | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
+| Eject animation when returning from a game | ✅ \*1 | ✅ \*1 | ❌ | ✅ | ✅ |
 | A shelf for each folder of games | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Other versions of a game kept with it, each with its own cartridge | ✅ | ✅ | ✅ | ✅ | ✅ |
-| The cartridge splits apart to show its versions | ✅ | ✅ | ✅ | ❌ | ❌ |
+| The cartridge splits apart to show its versions | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Jump to the next letter | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
 | Change system from the shelf | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
-| Favourites, with their own menu | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ❌ |
-| A star on each favourite | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Region flags from tag files | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Cartridge feature symbols from tag files | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Source icons (3DS, Wii U, Switch, Steam, Evercade and others) | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Favourites, with their own menu | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
+| A star on each favourite | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Region flags from tag files | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Cartridge feature symbols from tag files | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Source icons (3DS, Wii U, Switch, Steam, Evercade and others) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Remembers the last shelf | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
-| Choice of start shelf | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Optional game titles, Thin or Chunky fonts | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
-| Long titles scroll | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Title and version on the loading screen | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ❌ |
-| Loading spinner | ✅ | ✅ | ✅ | ❌ | ✅ |
-| Clock and player name in the footer | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
+| Choice of start shelf | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Optional game titles, two fonts | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
+| Long titles scroll | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Title and version on the loading screen | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
+| Loading spinner | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Clock and player name in the footer | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
 | **Game options and playing** | | | | | |
 | View box art: the retail box in 3D, with zoom | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Read manual: the instruction booklet, with zoom | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -44,32 +44,35 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | Per-game save type | ✅ \*2 | ✅ \*2 | ❌ | ❌ | ❌ |
 | Put in NOR for Mode B | ✅ | ❌ | ❌ | ❌ | ❌ |
 | The cartridge's own game loader and save handling | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
-| In-game menu and hold to return, both rebindable | ✅ \*1 | ✅ \*1 | ❌ | ❌ | ❌ |
+| In-game menu and hold to return, both rebindable | ✅ \*1 | ✅ \*1 | ❌ | ✅ \*3 | ✅ \*3 |
 | **Settings and appearance** | | | | | |
-| Wood, Dark, Light and Custom themes, with Theme Studio | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
-| Time of day theme | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Console drawn at the foot of the shelf | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ❌ |
-| Realistic or simple cartridges, animation, carousel wrap and sounds | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
-| Help and About, with a description of each setting | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ❌ |
+| Wood and Custom themes, with Theme Studio | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
+| Time of day theme | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Dark and Light themes | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
+| Amber, Blue and Pink themes | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Console drawn at the foot of the shelf | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ \*4 |
+| Realistic or simple cartridges | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
+| Animation, carousel wrap and sounds can be turned off | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
+| Help and About | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
 | Boot mode, save states and sleep patch settings | ✅ \*1 | ❌ | ❌ | ❌ | ❌ |
 | Clock set from Settings | ✅ \*1 | ❌ | ❌ | ❌ | ❌ |
-| Menu option to open the original flash cart menu | ❌ | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
-| $`\color{gray}\textsf{\footnotesize *1: from slot. advance, unchanged.}`$<br>$`\color{gray}\textsf{\footnotesize *2: from slot. advance, with changes.}`$ | | | | | |
-
-Tools in `tools/` make cartridge artwork, box art and manual files for a card. No box scans or manuals are included.
+| Menu option to open the original flash cart menu | ❌ | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
+| $`\color{gray}\textsf{\footnotesize *1: from slot. advance, unchanged.}`$<br>$`\color{gray}\textsf{\footnotesize *2: from slot. advance, with changes.}`$<br>$`\color{gray}\textsf{\footnotesize *3: the EverDrive's own in-game menu, with save states.}`$<br>$`\color{gray}\textsf{\footnotesize *4: in five shell colours.}`$ | | | | | |
 
 ## Screenshots
 
 | Feature | Omega DE<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | GBA Pro and GBA Mini / X5<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | GB X7 (GB)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | GB X7 (GBC)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; |
 | --- | :-: | :-: | :-: | :-: |
 | **Shelf** | <img src="docs/screenshots/de-plain.png" width="320" alt="Shelf"> | <img src="docs/screenshots/pro-shelf.png" width="320" alt="Shelf"> | <img src="docs/screenshots/x7-original.png" width="320" alt="Shelf"> | <img src="docs/screenshots/x7-gbc.png" width="320" alt="Shelf"> |
-| **Feature symbols** | <img src="docs/screenshots/de-shelf.png" width="320" alt="Feature symbols"> | <img src="docs/screenshots/pro-symbols.png" width="320" alt="Feature symbols"> |  |  |
-| **Favourites** | <img src="docs/screenshots/de-favourites.png" width="320" alt="Favourites"> | <img src="docs/screenshots/pro-favourites.png" width="320" alt="Favourites"> |  |  |
+| **Feature symbols** | <img src="docs/screenshots/de-shelf.png" width="320" alt="Feature symbols"> | <img src="docs/screenshots/pro-symbols.png" width="320" alt="Feature symbols"> | <img src="docs/screenshots/x7-original-symbols.png" width="320" alt="Feature symbols"> | <img src="docs/screenshots/x7-symbols.png" width="320" alt="Feature symbols"> |
+| **Favourites** | <img src="docs/screenshots/de-favourites.png" width="320" alt="Favourites"> | <img src="docs/screenshots/pro-favourites.png" width="320" alt="Favourites"> | <img src="docs/screenshots/x7-original-favourites.png" width="320" alt="Favourites"> | <img src="docs/screenshots/x7-favourites.png" width="320" alt="Favourites"> |
 | **Versions of a game** | <img src="docs/screenshots/de-versions.png" width="320" alt="Versions of a game"> | <img src="docs/screenshots/pro-versions.png" width="320" alt="Versions of a game"> | <img src="docs/screenshots/x7-original-version.png" width="320" alt="Versions of a game"> | <img src="docs/screenshots/x7-version.png" width="320" alt="Versions of a game"> |
-| **Game options** | <img src="docs/screenshots/de-options.png" width="320" alt="Game options"> | <img src="docs/screenshots/pro-options.png" width="320" alt="Game options"> |  |  |
+| **Game options** | <img src="docs/screenshots/de-options.png" width="320" alt="Game options"> | <img src="docs/screenshots/pro-options.png" width="320" alt="Game options"> | <img src="docs/screenshots/x7-original-options.png" width="320" alt="Game options"> | <img src="docs/screenshots/x7-options.png" width="320" alt="Game options"> |
 | **Box art** | <img src="docs/screenshots/de-box.png" width="320" alt="Box art"> | <img src="docs/screenshots/de-box.png" width="320" alt="Box art"> | <img src="docs/screenshots/x7-original-box.png" width="320" alt="Box art"> | <img src="docs/screenshots/x7-box-3d.png" width="320" alt="Box art"> |
 | **Manual** | <img src="docs/screenshots/manual-page.png" width="320" alt="Manual"> | <img src="docs/screenshots/manual-page.png" width="320" alt="Manual"> | <img src="docs/screenshots/x7-original-manual-page.png" width="320" alt="Manual"> | <img src="docs/screenshots/x7-manual-page.png" width="320" alt="Manual"> |
 | **Manual, zoomed in** | <img src="docs/screenshots/manual-zoom.png" width="320" alt="Manual, zoomed in"> | <img src="docs/screenshots/manual-zoom.png" width="320" alt="Manual, zoomed in"> | <img src="docs/screenshots/x7-original-manual-zoom.png" width="320" alt="Manual, zoomed in"> | <img src="docs/screenshots/x7-manual-zoom.png" width="320" alt="Manual, zoomed in"> |
+
+The GB X7 pictures are from a simulator, in the Dark theme on Game Boy Color and Light on the original.
 
 ## Install
 
@@ -82,7 +85,7 @@ Back up the SD card first. Then follow the section for your cartridge.
 | EverDrive GBA Mini / X5 | [GBA Mini / X5](#everdrive-gba-mini--x5) |
 | EverDrive GB X7 | [GB X7](#everdrive-gb-x7) |
 
-The [released files](https://github.com/ValadAmoleo/Amoleo-OS/releases/tag/v1.4-fork.1) are older than box art, manuals and other recent changes. [Build from source](#building-from-source) to get them.
+For the GB X7 and GBA Mini / X5, use the [web patcher](https://valadamoleo.github.io/Amoleo-OS/). For the Omega DE and GBA Pro, the [released files](https://github.com/ValadAmoleo/Amoleo-OS/releases/tag/v1.4-fork.1) are older than box art, manuals and other recent changes: [build from source](#building-from-source) to get them.
 
 ### Omega DE
 
@@ -100,24 +103,27 @@ The [released files](https://github.com/ValadAmoleo/Amoleo-OS/releases/tag/v1.4-
 
 ### EverDrive GBA Mini / X5
 
-This patches your own copy of the stock menu, which must have SHA-256 `c6a8494d7c13e9fef4f96a09958d27eec1a63ccdef836e6e09b9399af30b8b39`.
+The [web patcher](https://valadamoleo.github.io/Amoleo-OS/) patches your own copy of the stock menu in your browser; your file is not uploaded. It needs the menu with SHA-256 `c6a8494d7c13e9fef4f96a09958d27eec1a63ccdef836e6e09b9399af30b8b39`.
 
 1. Copy `GBASYS/GBAOS.GBA` from the card to somewhere safe.
-2. With [the source and devkitPro](#building-from-source), run `python tools/build_x5.py C:/devkitPro path/to/GBAOS.GBA`.
-3. Copy `work/x5/FRONTEND.BIN` to `GBASYS/SLOT/FRONTEND.BIN` on the card.
-4. Copy `work/x5/GBAOS.GBA` over `GBASYS/GBAOS.GBA`.
+2. Open the [web patcher](https://valadamoleo.github.io/Amoleo-OS/), choose that copy and download the ZIP.
+3. Unzip it, and copy the `GBASYS` folder to the top level of the card, adding to what is there and replacing `GBAOS.GBA`.
 
 Hold **B** at start-up for the stock menu. To uninstall, restore your copy of `GBAOS.GBA`.
 
+To build it yourself instead, with [the source and devkitPro](#building-from-source), run `python tools/build_x5.py C:/devkitPro path/to/GBAOS.GBA`, then copy `work/x5/FRONTEND.BIN` to `GBASYS/SLOT/FRONTEND.BIN` and `work/x5/GBAOS.GBA` over `GBASYS/GBAOS.GBA`.
+
 ### EverDrive GB X7
 
-This patches your own copy of Krikzz's menu, OS v1.06, with SHA-256 `c61824768584b01f7fabe290eccc5dd9e10d78c49cc948a9addba1fb86204635`.
+The [web patcher](https://valadamoleo.github.io/Amoleo-OS/) patches your own copy of Krikzz's menu in your browser; your file is not uploaded. It needs OS v1.06, with SHA-256 `c61824768584b01f7fabe290eccc5dd9e10d78c49cc948a9addba1fb86204635`.
 
-1. Make a working folder outside the repository, and copy the card's `GBCSYS/GBCOS.BIN` to `out/GBCOS.BIN` inside it. Keep a second copy somewhere safe.
-2. From the working folder, run `python path/to/Amoleo-OS/tools/x7-menu/patch_screen.py`.
-3. Copy `out/GBCOS-screen.BIN` over `GBCSYS/GBCOS.BIN` on the card.
+1. Copy `GBCSYS/GBCOS.BIN` from the card to somewhere safe.
+2. Open the [web patcher](https://valadamoleo.github.io/Amoleo-OS/), choose that copy and download the ZIP.
+3. Unzip it, and copy the `GBCSYS` folder to the top level of the card, replacing `GBCOS.BIN`.
 
 To uninstall, restore your copy of `GBCOS.BIN`.
+
+To build it yourself instead, make a working folder outside the repository, copy the stock `GBCOS.BIN` to `out/GBCOS.BIN` inside it, run `python path/to/Amoleo-OS/tools/x7-menu/patch_screen.py` from that folder, and copy `out/GBCOS-screen.BIN` over `GBCSYS/GBCOS.BIN`.
 
 ### Building from source
 
@@ -153,40 +159,22 @@ Games/
 - **Versions:** sub-folders of a game, up to 15 besides the original, shown by folder name. Keep file names unique within a system, as saves and artwork are matched by name.
 - **Tags:** names and small marker files set each cartridge's flag, symbols and source icon. See [tags](docs/TAGS.md).
 
-## Box Art
+## Cartridge Art
 
-There are two kinds: the **cartridge label** on the shelf, and the **retail box** under **View box art**. Add your games to the card first.
+The label and colour of each cartridge on the shelf. Add your games to the card first.
 
 ### Omega DE
-
-**Cartridge labels**
 
 1. Open [slot. Cart Studio](https://studio.slot-cfw.fyi/) and select the card.
 2. Choose labels and cartridge colours, then click **Write to card**.
 
-**Retail boxes**
-
-```powershell
-python tools/make_box_art.py --card E:/ --cache D:/boxcache
-```
-
 ### EverDrive GBA Pro and GBA Mini / X5
-
-**Cartridge labels**
 
 1. Open [slot. Cart Studio](https://studio.slot-cfw.fyi/) and select the card.
 2. Choose labels and cartridge colours, then click **Write to card**.
 3. Run **Label Converter.exe** from the slot. advance ZIP, select the card and click **Convert labels and shells**.
 
-**Retail boxes**
-
-```powershell
-python tools/make_box_art.py --card E:/ --cache D:/boxcache
-```
-
 ### EverDrive GB X7
-
-**Cartridge labels**
 
 1. In [slot. Cart Studio](https://studio.slot-cfw.fyi/), choose the labels and save the `Labels` folder.
 2. Convert them, then copy `SYSTEM` from the output folder to the card:
@@ -195,20 +183,38 @@ python tools/make_box_art.py --card E:/ --cache D:/boxcache
 python tools/convert_labels.py --target x7 --input D:/Labels --roms E:/ --output D:/x7-art
 ```
 
-**Retail boxes**
+This also makes the region flags, source icons and feature symbols from your [tags](docs/TAGS.md). To add them to artwork converted before, or after changing a tag:
 
-1. Put your own flat images of the box in a folder, named `front`, `back`, `left`, `right`, `top` and `bottom`. Front and back are required.
+```powershell
+python tools/x7_icons.py --art E:/ --roms E:/Games
+```
+
+Artwork is matched by file name, so convert a renamed game again.
+
+## Box Art
+
+The retail box shown under **View box art**. No box scans are included. Add your games to the card first.
+
+### Omega DE, GBA Pro and GBA Mini / X5
+
+```powershell
+python tools/make_box_art.py --card E:/ --cache D:/boxcache
+```
+
+### EverDrive GB X7
+
+1. Put your own flat images of the box in a folder, named `front`, `back`, `left`, `right`, `top` and `bottom`. Only the front is required; any side you leave out is plain grey.
 2. Convert them, then copy `SYSTEM` from the output folder to the card:
 
 ```powershell
 python tools/make_x7_box.py --faces D:/scans/game --title "Game" --roms E:/Games --output D:/x7-box
 ```
 
-Artwork is matched by file name, so convert a renamed game again. See [box art](docs/BOX_ART.md) for scan sources and options.
+Box files made before 23 December 2026 have no tilt, and no 3D box on an original Game Boy: convert them again. Artwork is matched by file name, so convert a renamed game again too. See [box art](docs/BOX_ART.md) for scan sources and options.
 
 ## Manuals
 
-Put each booklet's pages in a folder, named in reading order (`01.jpg`, `02.jpg` and so on).
+No manuals are included. Put each booklet's pages in a folder, named in reading order (`01.jpg`, `02.jpg` and so on).
 
 ### Omega DE, GBA Pro and GBA Mini / X5
 
@@ -262,19 +268,38 @@ In the box and manual viewers, the D-pad moves, **R** or **A** zooms in, **L** z
 | Up / Down | Change shelf |
 | A | Play, or open a game's versions |
 | B | Next letter; inside a game, back |
-| Select | Launch menu, box art and manual |
-| Select + Start | Line colours off and on; a magenta dot in the top right corner shows they are off |
-| Start | Main menu |
+| Select | Launch menu, favourite, box art and manual; hold for Favourites |
+| Select + Start | Line colours off and on (Game Boy Color); a small magenta square in the top right corner shows they are off |
+| Start | Favourites, settings, help and the EverDrive menu |
+
+In the box viewer, **Left** and **Right** turn the box, and **Up** and **Down** tilt it. Switching between the two goes back to the front or back first, then moves one step. **A** at any angle shows the most visible side as a full picture, and **A** again zooms in on the front or back, where the D-pad moves around. **B** goes back a step.
 
 In the manual viewer, Left and Right turn pages, **A** zooms in and **B** closes it. While zoomed in, the D-pad moves around the page, **Select** with Left or Right turns it, and **A** or **B** shows the whole page again.
 
 ## Settings and Themes
+
+### GBA cartridges
 
 - **Appearance:** Dark, Light, Time of day, Wood or a custom theme, and the console drawn under the shelf.
 - **Custom backgrounds:** run **Theme Studio.exe** from the slot. advance ZIP, choose an image and save it to the card, then set **Theme** to **Custom**.
 - **Start shelf:** press **A** on the setting to pin the current shelf.
 - **Footer name:** put up to 10 characters on the first line of `USERNAME.TXT` at the top of the card.
 - **Put in NOR (Mode B)**, Omega DE only: choose it in a game's options, switch off when told and move the switch to B. Afterwards, return to A and start the menu once to save progress to the card.
+
+### GB X7
+
+Press **Start** on a shelf. **A** changes a setting and **B** saves and goes back.
+
+- **Theme:** Dark is white on black, and Light is black on white. Game Boy Color also has Amber, Blue, Pink and Original, the EverDrive's green. An original Game Boy also has Standard, the EverDrive's own greys. Time of day is Light from 07:00 and Dark from 19:00.
+- **Console** (Game Boy Color): the colour of the console at the foot of the shelf: Grape, Berry, Kiwi, Dandelion or Teal.
+- **Font, Titles, Footer, Animation, Sounds, Wrap shelf:** each is a choice of two.
+- **Start:** the last game, the first shelf or the shelf you are on.
+- **Footer:** the time, and a name from `USERNAME.TXT` as above. The time changes when you move, not while you wait.
+- **Line colours** (Game Boy Color): many more colours in each cartridge label.
+- **Color games** (original Game Boy): off at first, which hides the `Games/GBC` folder and any favourites in it. Keep Game Boy Color games that also run on an original Game Boy in `Games/GB`.
+- **EverDrive menu:** the original menu, with its options, cheats, clock and recently played games.
+
+Settings and favourites are kept on the card, in `GBCSYS`. There is room for 32 favourites.
 
 ## Moving between cartridges
 

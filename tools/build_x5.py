@@ -6,7 +6,9 @@ makes work/x5/FRONTEND.BIN (goes to GBASYS/SLOT/) and, given a copy of the
 stock menu, work/x5/GBAOS.GBA with the loader patched in.
 """
 from pathlib import Path
-import hashlib, struct, subprocess, sys
+import hashlib, subprocess, sys
+
+from x5_patch import BROWSER, CALL, LIMIT, STOCK_SHA256, STUB, branch, runs
 
 root = Path(__file__).resolve().parents[1]
 sdk = Path(sys.argv[1])
@@ -16,10 +18,6 @@ here, common = root / 'platform/x5', root / 'common'
 fat = root / 'kernels/omega-de/source/ff15'
 binary = sdk / 'devkitARM/bin'
 gcc = binary / 'arm-none-eabi-gcc'
-# The stock menu this patch was written against.
-STOCK_SHA256 = 'c6a8494d7c13e9fef4f96a09958d27eec1a63ccdef836e6e09b9399af30b8b39'
-STUB, LIMIT, CALL, BROWSER = 0x847c, 0x8780, 0x439a, 0x30ec
-
 
 def run(*command):
     result = subprocess.run([str(x) for x in command], capture_output=True, text=True)
@@ -94,12 +92,8 @@ if len(sys.argv) > 2:
     if hashlib.sha256(menu).hexdigest() != STOCK_SHA256:
         sys.exit('not the stock menu this patch was written for')
 
-    def branch(at, to):
-        offset = to - (at + 4)
-        return struct.pack('<HH', 0xf000 | ((offset >> 12) & 0x7ff), 0xf800 | ((offset >> 1) & 0x7ff))
-
     assert bytes(menu[CALL:CALL + 4]) == branch(CALL, BROWSER)
-    menu[STUB:STUB + len(stub)] = stub
-    menu[CALL:CALL + 4] = branch(CALL, STUB)
+    for at, data in runs(stub):
+        menu[at:at + len(data)] = data
     (work / 'GBAOS.GBA').write_bytes(menu)
     print('patched menu', hashlib.sha256(menu).hexdigest())
