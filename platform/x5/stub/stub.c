@@ -42,14 +42,14 @@ int x5_main(void)
     unsigned i;
     int result;
     if(KEYS()&2) return BROWSER();
-    CLEAR();LINE(9);PRINT("slot."); /* over whatever the stock menu last showed */
+    CLEAR();LINE(9);PRINT("Amoleo OS"); /* over whatever the stock menu last showed */
     result=OPEN("GBASYS/SLOT/FRONTEND.BIN");
     if(!result){
         result=READ((void*)X5_FRONTEND_ADDRESS,0x100000);
         CLOSE();
     }
     if(result || *(volatile u32*)(X5_FRONTEND_ADDRESS+0xAC)!=X5_FRONTEND_CODE){
-        show("slot. not loaded",result);
+        show("Amoleo OS not loaded",result);
         return BROWSER();
     }
     STOP_READ();

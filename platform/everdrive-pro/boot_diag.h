@@ -21,7 +21,7 @@ static void SlotEd_DiagStage(unsigned stage,const char *text,unsigned detail)
     *(volatile unsigned*)SLOT_ED_DIAG_ADDRESS=stage;
     REG_DISPCNT=MODE_3|BG2_ENABLE;REG_BLDCNT=0;REG_BLDY=0;
     for(i=0;i<240*160;i++)screen[i]=0;
-    SlotEd_DiagText("slot. advance - boot test",12,24);SlotEd_DiagText(text,12,55);
+    SlotEd_DiagText("Amoleo OS - boot test",12,24);SlotEd_DiagText(text,12,55);
     for(i=0;i<8;i++)number[i]="0123456789ABCDEF"[(detail>>(28-i*4))&15];
     number[8]=0;
     SlotEd_DiagText(number,12,77);

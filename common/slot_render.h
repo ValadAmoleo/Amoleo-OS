@@ -477,10 +477,11 @@ static void Slot_About(void)
     uint16_t ink=Slot_Ink();Slot_BlankShelf();
     Slot_Centred(SLOT_DISPLAY_NAME,27,ink);
     Slot_Centred(SLOT_DISPLAY_VERSION,41,ink);
-    Slot_Centred("Art and design",59,ink);
-    Slot_Centred("Brandon Kowalski / Markus",72,ink);
-    Slot_Centred("GBA port by frankiet19",97,ink);
-    Slot_Centred("Built on DS Style",111,ink);
+    Slot_Centred("Based on slot. advance",59,ink);
+    Slot_Centred("by frankiet19",72,ink);
+    Slot_Centred("slot. art and design",92,ink);
+    Slot_Centred("Brandon Kowalski / Markus",105,ink);
+    Slot_Centred("Built on DS Style",125,ink);
     Slot_Clock();
 }
 static const char *Slot_KeyName(unsigned key)

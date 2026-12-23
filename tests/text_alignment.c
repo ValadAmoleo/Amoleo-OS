@@ -17,7 +17,7 @@ __declspec(dllexport) unsigned run_tests(void)
 {
     int left,top,right,bottom;unsigned i;char single[2]={0};
     const char *samples[]={"Settings","Game options","In-game hotkeys","Help 2/2 - In-game",
-        "slot. advance","Brandon Kowalski / Markus","III","gyp","  Player  ","?:;.,!"};
+        "Amoleo OS","Brandon Kowalski / Markus","III","gyp","  Player  ","?:;.,!"};
     const char *labels[]={"In-game hotkeys"},*values[]={"Select"};
     slot_frame=pixels;slot_chunky_font=1;slot_theme=2;slot_clock_visible=0;
     for(i=33;i<127;i++){
