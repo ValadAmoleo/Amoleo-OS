@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from patch_screen import build              # noqa: E402
 
-MOUNT, DISK_READ, DISK_WRITE, READ_CLOCK, KEY_WAIT = 0x2efa, 0x28e1, 0x2ac7, 0x5acd, 0x1fb5
+DISK_INIT, MOUNT, DISK_READ, DISK_WRITE, READ_CLOCK, KEY_WAIT = 0x2657, 0x2efa, 0x28e1, 0x2ac7, 0x5acd, 0x1fb5
 A, B, SELECT, START, RIGHT, LEFT, UP, DOWN = (1 << i for i in range(8))
 
 
@@ -146,6 +146,8 @@ class Cpu:
             self.vbk = v & 1
         elif 0x8000 <= a < 0xa000:
             self.vram[self.vbk][a - 0x8000] = v
+        elif a < 0x8000:
+            self.mem[a] = v                 # the OS keeps flags in its own first part
         elif a >= 0xa000:
             if a == 0xbd08 and v != self.mem[a]:
                 self.switch(v)
@@ -223,6 +225,10 @@ class Cpu:
                 self.r['e'] = 0
                 self.wait(self.card_time * count)
                 self.sp += moved
+                pc = self.pop()
+                continue
+            if pc == DISK_INIT:
+                self.r['e'] = 0
                 pc = self.pop()
                 continue
             if pc == DISK_WRITE:

@@ -33,7 +33,7 @@ A crossed-out feature symbol shows what the cartridge can't do: red on the motio
 
 ### EverDrive GB X7
 
-A separate patch to Krikzz's menu, with the same sliding shelf, scrolling titles, splitting cartridge, console, versions, favourites, tags, footer, start shelf, box art and manuals. What it does not have:
+A separate patch to Krikzz's menu, with the same sliding shelf, scrolling titles, splitting cartridge, console, versions, favourites, tags, footer, start shelf, box art, manuals and help line (in the Select menu too). What it does not have:
 
 - GBA games, per-game features and save types: the cartridge runs GB and GBC games directly.
 - Wood and Custom themes, and simple cartridges.

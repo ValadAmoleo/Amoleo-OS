@@ -7,7 +7,7 @@ Run from a folder outside the repo that holds the stock file as `out/GBCOS.BIN`
 (SHA-256 `c61824768584b01f7fabe290eccc5dd9e10d78c49cc948a9addba1fb86204635`);
 `<x7>` is this folder:
 
-    python <x7>/patch_screen.py                          # writes out/GBCOS-screen.BIN
+    python <x7>/patch_screen.py                          # writes out/GBCOS-screen.BIN and out/AMOLEOOS.BIN
     python <x7>/check_screen.py [scenario ...]           # every feature, both consoles, in about a minute
     python <x7>/emulate.py [stock|patched]               # real OS code on a fake card
     python <x7>/sm83.py out/GBCOS.BIN > out/gbcos.asm    # disassemble
@@ -29,8 +29,8 @@ its ROM, and one for each version folder); copy that folder to the card. The has
 ROM's file name, so a renamed ROM needs converting again. An original Game Boy shows the
 same cartridge in the file's four greys (see **Original Game Boy**).
 
-To install the menu, copy the result over `GBCSYS/GBCOS.BIN` after backing the original
-up. To undo, copy the original back.
+To install the menu, back up `GBCSYS/GBCOS.BIN`, copy `GBCOS-screen.BIN` over it and put
+`AMOLEOOS.BIN` beside it. They must be from the same build. To undo, copy the original back.
 
 ## Layout of the stock file
 - File 0000-7FFF is ROM at 0000-7FFF. From 0x8000 on: 8 KB overlays that each run at A000.
@@ -67,7 +67,8 @@ menu instead.
 
 On a shelf (`Games/<system>/<tier>`), **A** enters the game's folder, finds its ROM and starts it. **Select** opens the launch menu for the game's own
 ROM even when it has versions, as a tap of Select opens a game's options in slot. advance; elsewhere it does nothing. **Start** is our own menu, in
-place of running the last game, which is still under Recently Played in **EverDrive menu**. B still closes menus and leaves a game folder, but stops at
+place of running the last game, which is still under Recently Played in **EverDrive settings**,
+**Clock and tools**. B still closes menus and leaves a game folder, but stops at
 the shelf: the folders above are not browsed any more. On the shelf itself, **B** jumps
 to the next game starting with a different letter (digits count as one), wrapping round.
 
@@ -141,8 +142,21 @@ in blank space in the OS's own ROM (73E1-7CFF), which is now nearly full.
 
 ## Our menu, settings and favourites
 
-**Start** opens our menu; the stock main menu is its last line but one. **The stock menu is still
-left alone**: three ways of adding a line to it each gave an "SD IO error" on leaving it on a real
+**Start** opens our menu, laid out as the GBA one: six rows at a time, always the same size, with
+help for the chosen row under them. It is `menu.asm`, the first half of `GBCSYS/AMOLEOOS.BIN`, read
+into CE00-D3FF each time, as the OS file has no room for it. Both files carry the same 4-byte
+mark, made from the menu's code; if the file is missing or another build's, or the folder has 448
+entries or more (their list reaches CE00), Start opens the stock main menu.
+
+**EverDrive settings** changes the OS's own switches, C02D-C031 (1 = on: cheats, swap A/B, hide
+GBCSYS, Sys button, Pocket fix), the bytes its Options page changes. **Exit to stock OS** runs
+`leave.asm`, the file's second half: it writes the stock bytes back over ours in cartridge memory
+and jumps to 0280, where the OS starts. The OS writes its own flags at 01F0-01F2 in the same way;
+if a test byte does not stick, nothing is changed and the stock main menu opens. It comes up in the
+folder the shelf was in. Blank space we filled is left as it is. The stock bytes come from the
+user's own file when it is patched, so **never commit or publish `AMOLEOOS.BIN`**.
+
+**The stock menu is still left alone**: three ways of adding a line to it each gave an "SD IO error" on leaving it on a real
 cart (never in the simulator).
 
 - **Settings** are 16 bytes behind the OS's own, C135 on, and go to the card with them (OS routine
@@ -160,6 +174,16 @@ cart (never in the simulator).
   simulator can only guess at.
 - **Tags** are left out of titles by `plain`; the rules are `docs/TAGS.md`, the same as
   `x7_icons.plain_name`.
+
+- **Help line**: the bottom row of the Start and Select menus says what the picked line does, scrolling as
+  in the GBA menus (a second, a pixel every two frames, a second). The words are in `help_text.py`. Lines
+  that do what the GBA's do take theirs from `common/slot_help.h` when the menu is built; the others are
+  this menu's own, as are all of Select's, which has no help on the GBA. They are packed (pairs of
+  letters). Start's are at the end of the menu's half of `AMOLEOOS.BIN`, which has about 70 bytes left;
+  Select's are in stock routines that nothing calls (`HELP_ROOM` in `patch_screen.py`), with about 300.
+  A8B6 of part 4 is only unused once our patch is in: the stock browser's long names need it, so **Exit
+  to stock OS** puts it back. The code is in more such routines, with 0x7038 and 0x6F48, and BA56 and
+  BB13 of part 5. It wraps the stock line picker's wait (0x6991) when FFA7 is set.
 
 The code for these is in parts 6, 7 and 9 of the menu, called through `far6`, `far7` and `far9`
 (c = which routine). Each of those parts holds the address of its list of routines at BBFE.
@@ -303,6 +327,8 @@ $7F of bank 0).
   all nearly full.
 - Folder shelves work on a real X7 (22 Dec 2026).
 - The faster sort, the single load at power on and the block copies work on a real X7 (23 Dec 2026).
+- The Start menu from the card's own file and Exit to stock OS have only run in the simulator. It
+  does not model the SD card starting up again, or show that cartridge memory can be written.
 - Everything from 23 Dec 2026 has only run in the simulator: hiding Color games, favourites, our menu, themes, icons,
   footer, sounds, the cartridge animation, scrolling titles, the split, the console, the box's tilt, the slide and the 3D box on an
   original Game Boy and the line interrupt they rely on.

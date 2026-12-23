@@ -1,4 +1,5 @@
-"""Build the patched X7 menu: out/GBCOS.BIN (stock v1.06) -> out/GBCOS-screen.BIN.
+"""Build the patched X7 menu: out/GBCOS.BIN (stock v1.06) -> out/GBCOS-screen.BIN, and
+out/AMOLEOOS.BIN, which goes beside it on the card (as GBCOS.BIN) in GBCSYS.
 
 Run from a folder outside the repo. screen.asm goes in two places in the file
 browser overlay: over the stock row-drawing loop, and in the blank space after it."""
@@ -6,6 +7,7 @@ import hashlib
 import re
 from pathlib import Path
 
+import help_text
 from asm import assemble
 
 STOCK = 'c61824768584b01f7fabe290eccc5dd9e10d78c49cc948a9addba1fb86204635'
@@ -29,12 +31,27 @@ ROM, ROM_END = 0x73e1, 0x7d00           # blank in the OS's own ROM, mapped at a
 # needs after its code (the favourites, the loading screen's title)
 TAILS = 6, 7, 9                         # and from BC20, past the stock code's own variables there
 # part 8's own variables end at BC19 and part 5's before BC40
-LATER = (8, 0xbc20, 0xbd00), (5, 0xbb95, ROUTES), (5, 0xbc40, 0xbd00), (8, 0x6c69, 0x6d4c), (8, 0x3c40, 0x3d1c), (8, 0x6e6b, 0x6f48), (8, 0x6d8c, 0x6dca), (8, 0x2e9c, 0x2efa), (4, 0xb85b, 0xb89b), (4, 0xb82d, 0xb84b)
+LATER = (8, 0xbc20, 0xbd00), (5, 0xbb95, ROUTES), (5, 0xbc40, 0xbd00), (8, 0x6c69, 0x6d4c), (8, 0x3c40, 0x3d1c), (8, 0x6e6b, 0x6f48), (8, 0x6d8c, 0x6dca), (8, 0x2e9c, 0x2efa), (4, 0xb85b, 0xb89b), (4, 0xb82d, 0xb84b), (5, 0x7038, 0x7161), (5, 0xba56, 0xba83), (5, 0xbb13, 0xbb51), (5, 0x6f48, 0x6f8b)
 # those two of part 4 hold stock library routines that nothing calls: their SHA-256
 UNUSED = {0xb85b: '354d066c467a4b418483e55d4051724ace38375b77dc10c2725462206ae64004', 0xb82d: '43e2ac84e26a12f7faab3e113729d5127b0dc01137521a2d41027cbebb813609'}
+# and so do these, routines too; the help line's words fill what its code leaves
+UNUSED.update({
+    0x7038: 'bb0ca2fb97d02a882ce7995c710f107b81d0701158959bc3f556b6c5692c2ab4', 0xba56: 'b7959be79cba3e00aa19d34e6ae6bf215362ad55b70dc779cc0efb8e2889857c',
+    0xbb13: 'd51c88780845d7408990eda71acdc87aea1f2dded48308e2b450edf017adc24e', 0x6f48: 'c26edb6db6b626e7eb46c3bda8740daa3405fec248cb68c239014d7292c094ac',
+})
+HELP_ROOM = (4, 0xa8b6, 0xa9ba), (4, 0xb8db, 0xb91c), (0, 0x5729, 0x57a9), (0, 0x6e0e, 0x6e35)
+HELP_UNUSED = (
+    '4ca07f9643e31b46c065854f3d4fa451eab6d7f47b702c3b4b20b7d9ca1a2cb0',
+    '8d949290873cc05634eeb35ee691c1533658bb715d23256d4de5915c55e8c799',
+    '41c2214149a1d9b89948d4c3c0716e196dbfc22ee1b7594fa0f9a042147184f4',
+    '62ee0fed13ea5a18f9c5f15113f5a70cb008ab1392edf74b0b3b55ca19094746',
+)
+PICKER = 0x6991                         # the stock line picker draws, `call $09cc`, and waits, `call $1fb5`
 EXTRA = {6: (0xb30a, 512), 7: (0xb49d, 58), 9: (0xb663, 0)}
 # where our settings are kept, and flags in high memory, which the OS does not use
 FIXED = {'static': 0xc138, 'many': 0xff80}
+MENU, MENU_SIZE = 0xce00, 1536           # where the programs in the card's own file run, and room for each
+MENU_PATH = 'GBCSYS/AMOLEOOS.BIN'
 LAUNCH = 0xabc7                         # A on a file: `ld hl,$bc03`, then the launch menu
 
 
@@ -138,6 +155,8 @@ def build(stock: bytes):
     symbols = {name: LOOP for name in re.findall(r'^(\w+):', source, flags=re.M)}
     symbols.update(FIXED)
     symbols.update(favs_end_high=0, favs_end_low=0)
+    pairs, words, _ = help_text.pack()
+    symbols.update(help_pairs=HELP_ROOM[0][1], help_text=HELP_ROOM[0][1] + len(pairs))
     # The pieces call into each other, so assemble until the addresses settle.
     before = None
     while symbols != before:
@@ -175,11 +194,26 @@ def build(stock: bytes):
             number = number_of[n - 1]
             at = off(origin) if origin < 0x8000 else number * 0x2000 + origin - 0xa000
             there = stock[at:at + limit - origin]
-            assert origin < 0x8000 or set(there) == {0xff} or hashlib.sha256(there).hexdigest() == UNUSED.get(origin), f'part {number} is not free there'
+            assert (origin < 0x8000 and origin not in UNUSED) or set(there) == {0xff} or hashlib.sha256(there).hexdigest() == UNUSED.get(origin), f'part {number} is not free there'
         d[at:at + len(blob)] = blob
         if n == 14:
             d[at + len(blob):at + len(blob) + 512] = bytes(512)            # no favourites yet
     assert fits, 'some pieces are too big'
+    # the help line's words: after the pairs, then wherever there is room in part 4 and the ROM
+    room = []
+    for (number, start, end), known in zip(HELP_ROOM, HELP_UNUSED):
+        at = off(start)
+        assert hashlib.sha256(stock[at:at + end - start]).hexdigest() == known, f'{start:04x} is not the routine that nothing calls'
+        room.append((start, end - start))
+    d[off(HELP_ROOM[0][1]):off(symbols['help_text'])] = pairs
+    room[0] = symbols['help_text'], HELP_ROOM[0][2] - symbols['help_text']
+    room += [(origin + len(blob), limit - origin - len(blob)) for origin, blob, limit in code if origin == 0x7038]
+    spread = help_text.spread(words, room)
+    for start, part in spread:
+        d[off(start):off(start) + len(part)] = part
+    print(f'help: {len(pairs) + sum(len(part) for _, part in spread)} of {len(pairs) + sum(size for _, size in room)} bytes')
+    assert d[PICKER:PICKER + 6] == bytes.fromhex('cdcc09cdb51f')
+    d[PICKER:PICKER + 6] = bytes([0xcd]) + symbols['help_wait'].to_bytes(2, 'little') + bytes(3)
     for a, b in ((ROM, ROM_END), (0x0067, 0x0100), (0x0150, 0x01f0), (0x0048, 0x0066)):
         assert set(stock[a:b]) == {0xff}, 'the ROM space is not blank'
     assert set(stock[BANK8_AT:BANK8_AT + BANK8_END - BANK8]) == {0xff}, 'part 8 is not blank there'
@@ -253,9 +287,76 @@ def build(stock: bytes):
     d[head:head + 9] = b'AmoleoOS\0'       # runs into the "0" and " of " that follow it
     assert d[off(0xa567):off(0xa56a)] == bytes.fromhex('2103bc')
     d[off(0xa567):off(0xa56a)] = bytes([0xc3, 0x13, 0xa6])      # and print no page numbers
+    menu, leaving, _ = programs(symbols)
+    mark = hashlib.sha256(menu + leaving).digest()[:4]
+    at = 6 * 0x2000 + symbols['menu_mark'] - 0xa000
+    d[at:at + 4] = mark
     return bytes(d), symbols
 
 
+def programs(symbols):
+    """menu.asm and leave.asm, without the build's mark, and where leave.asm's records go."""
+    blobs = []
+    for name in ('menu.asm', 'leave.asm'):
+        source = (Path(__file__).parent / name).read_text(encoding='utf-8')
+        blob, labels = assemble(source, MENU, symbols)
+        own = set(re.findall(r'^(\w+):', source, flags=re.M))
+        for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', source, flags=re.M):
+            assert target in own or target in ('c', 'z', 'nc', 'nz', 'help_placed', 'help_off') or symbols[target] < 0x8000, f'{name}: {target} is not mapped'
+        blobs.append(blob + help_text.pack()[2] if name == 'menu.asm' else blob)
+    return *blobs, labels['records'] - MENU
+
+
+def restoring(stock, patched, symbols):
+    """[(offset, length)] of the stock bytes that turn the running OS back into the stock one.
+    Blank space we filled can stay, and so can code that is as good as what was there."""
+    ours = [(a, a + len(old) // 2) for a, (old, _) in UNSAFE.items()]
+    ours += [(a, end) if a < 0x8000 else (number * 0x2000 + a - 0xa000, number * 0x2000 + end - 0xa000) for number, a, end in (*LATER, *HELP_ROOM[1:])]
+    # the first of HELP_ROOM has no caller only in our patch: the stock browser's long names use it
+    found = []
+    for at in range(len(stock)):
+        if stock[at] in (patched[at], 0xff) or any(a <= at < end for a, end in ours):
+            continue
+        if found and at - sum(found[-1]) < 5 and at // 0x2000 == found[-1][0] // 0x2000 and at + 1 - found[-1][0] < 256:
+            found[-1] = found[-1][0], at + 1 - found[-1][0]
+        else:
+            found.append((at, 1))
+    return found
+
+
+def companion(stock, patched, symbols):
+    """The card's own file, GBCSYS/AMOLEOOS.BIN, with the stock bytes in it left blank, and
+    where they come from: (bytes, [(offset in it, offset in the stock file, length)])."""
+    menu, leaving, records = programs(symbols)
+    out, copies = bytearray(leaving), []
+
+    def record(at, length):
+        assert at < 0x8000 or at % 0x2000 + length <= 0x1d00, f'{at:05x} cannot be written: the cartridge is there'
+        part, address = (4, at) if at < 0x8000 else (at // 0x2000, 0xa000 + at % 0x2000)
+        out.extend((part, *address.to_bytes(2, 'little'), length))
+    assert len(leaving) == records and stock[0x60d] == patched[0x60d] == 0xff
+    for at, length in restoring(stock, patched, symbols):
+        record(at, length)
+        copies.append((MENU_SIZE + len(out), at, length))
+        out.extend(bytes(length))
+    out.append(0xff)
+    print(f'menu: {len(menu)} of {MENU_SIZE} bytes, stock OS: {len(out)} of {MENU_SIZE}')
+    assert len(menu) <= MENU_SIZE and len(out) <= MENU_SIZE, 'the menu file is too big'
+    whole = bytearray(menu.ljust(MENU_SIZE, b'\0') + bytes(out).ljust(MENU_SIZE, b'\0'))
+    at = 6 * 0x2000 + symbols['menu_mark'] - 0xa000
+    whole[:4] = whole[MENU_SIZE:MENU_SIZE + 4] = patched[at:at + 4]
+    return bytes(whole), copies
+
+
+def filled(blank, copies, stock):
+    whole = bytearray(blank)
+    for to, at, length in copies:
+        whole[to:to + length] = stock[at:at + length]
+    return bytes(whole)
+
+
 if __name__ == '__main__':
-    patched, _ = build(Path('out/GBCOS.BIN').read_bytes())
+    stock = Path('out/GBCOS.BIN').read_bytes()
+    patched, symbols = build(stock)
     Path('out/GBCOS-screen.BIN').write_bytes(patched)
+    Path('out/AMOLEOOS.BIN').write_bytes(filled(*companion(stock, patched, symbols), stock))

@@ -52,10 +52,15 @@ def encoded(runs):
 
 def x7(stock_path):
     stock = stock_path.read_bytes()
-    patched, _ = patch_screen.build(stock)
+    patched, symbols = patch_screen.build(stock)
+    blank, copies = patch_screen.companion(stock, patched, symbols)
+    assert all(not any(blank[to:to + length]) for to, _, length in copies)
     return {'input': {'name': 'GBCOS.BIN', 'size': len(stock), 'sha256': sha(stock)},
             'path': 'GBCSYS/GBCOS.BIN', 'sha256': sha(patched),
-            'runs': encoded(changed_runs(stock, patched)), 'files': []}
+            'runs': encoded(changed_runs(stock, patched)), 'files': [],
+            # the menu's own file: the page fills in the stock bytes from the user's copy
+            'made': [{'path': patch_screen.MENU_PATH, 'data': base64.b64encode(blank).decode(), 'copies': copies,
+                      'sha256': sha(patch_screen.filled(blank, copies, stock))}]}
 
 
 def x5(site):
