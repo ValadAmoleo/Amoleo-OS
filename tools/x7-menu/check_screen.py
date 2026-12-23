@@ -953,8 +953,53 @@ def starting(colour):
     assert down > 70, f'only went {down} lines down'
 
 
+def lettered(c):
+    """Every letter of the OS's text is there, white on black below the heading on a Color, and nothing else is."""
+    im = c.picture()
+    paper, ink = ((0, 0, 0), (255, 255, 255)) if c.colour else ((255, 255, 255), (0, 0, 0))
+    for y in range(3, 18):
+        for x in range(20):
+            letter = chr(c.mem[0xc145 + y * 20 + x])
+            found = {colour for _, colour in im.crop((x * 8, y * 8, x * 8 + 8, y * 8 + 8)).getcolors()}
+            assert found == ({paper} if letter == ' ' else {paper, ink}), f'{letter!r} at {x}, {y} is {found}'
+    heading = len(im.crop((0, 0, 160, 24)).getcolors())
+    assert heading == 2, f'{heading} colours in the heading'
+
+
+def messages(colour):
+    """From power on, with anything in memory: the OS's warnings of no settings and a flat battery are
+    whole, and then the shelf is as ever. A message after a shelf is whole too."""
+    import random
+    usual = []
+    go(tree(SHELF), [lambda c: usual.append(c.picture())], colour)
+    for seed in range(3):
+        c = Shown(ROM, Card(tree(SHELF)), [], colour)
+        noise = random.Random(seed)
+        for at in (*range(0xc000, 0xde00), *range(0xff80, 0xffff)):
+            c.mem[at] = noise.randrange(256)
+        for at in range(0xbfe0, 0xbff0):        # what the clock's memory should hold is 0 to 15
+            c.mem[at] = 0xff
+        c.mem[0xd7d6] = 0xff
+        after = []
+
+        c.pad = []
+        c.keys = [see(['WARNING', 'Settings reset', 'Press any key']), lettered, A,
+                  see(['WARNING', 'Battery has run dry', 'Press any key']), lettered, A, see('Tetris'), lambda c: after.append(c.picture())]
+        c.sp = 0xdfff
+        c.run(0x0a43)
+        assert not c.keys, f'{len(c.keys)} buttons were never asked for'
+        _same(after[0].tobytes() == usual[0].tobytes(), True)
+    c = go(tree(SHELF), [], colour)
+    c.sp = 0xdfff
+    c.run(SYM['take_down'])                     # as when a game is picked: the cartridge goes, and the ring is up
+    c.sp, c.keys = 0xdffe, [see(['ERROR:D4', 'disk write error']), lettered]
+    c.mem[c.sp] = 0xd4
+    c.run(0x1dfc)
+    assert not c.keys
+
+
 SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
-             sorting, cached, ring, holding, starting]
+             sorting, cached, ring, holding, starting, messages]
 
 
 def turning_box(presses, code, before=(), after=None):

@@ -134,9 +134,14 @@ card reads too, so nothing may leave live data below the stack pointer. Four sto
 interrupts are on, so any other code like that fails in the checks.
 
 A ring of dots turns while the card is read: after a button on a list, and at power on
-under "Amoleo OS" (with "Inspired by slot. advance" below), which stays up until the first shelf is drawn. It is driven by the OS's
+under "Amoleo OS", which stays up until the first shelf is drawn. It is driven by the OS's
 sector read (0x28E1), so it moves as data arrives and stops if nothing is being read. Its
 tiles are $7D-$7F of VRAM bank 1, its colours palette 2, its state byte D690.
+
+The OS's own messages ("Battery has run dry", card errors) go through 0x1DFC, which `patch_screen.py`
+rewrites (`MESSAGES`): the ring's and cartridges' marks are taken off the map first, or letters over them
+are lost, and the text is white on a black background. Memory holds anything at power on, so our variables at C135-C144 are
+cleared with the OS's, before the settings are read; without that the magenta square could show on a message.
 
 With the stock "Hide GBCSYS" option on, `SYSTEM` (where the art is) is hidden too.
 
