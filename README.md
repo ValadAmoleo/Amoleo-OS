@@ -1,254 +1,284 @@
-# slot. advance (fork)
+# Amoleo · OS
 
-> **This is a fork** of [FrankieT19/slot-advance](https://github.com/FrankieT19/slot-advance), based on v1.4, for the original Omega Definitive Edition, the EverDrive GBA Pro and the EverDrive GBA Mini / X5.
+> **Origins.** Amoleo · OS began as a fork of [slot. advance](https://github.com/FrankieT19/slot-advance) by [frankiet19](https://github.com/FrankieT19), and much of it remains their work. slot. advance is itself a port of [slot.](https://github.com/slot-cfw/slot) to the Game Boy Advance. Full credit is due to both projects.
 >
-> **This fork is not a complete installation.** Install the official v1.4 release first, then copy this fork's file over it: see [Install](#install).
+> **The new name.** The project no longer aims to be a port of the slot. front end. It is now developing independently across several flash cartridges, and has been renamed to reflect that.
 >
-> The changes are covered by computer-based tests. The Omega DE and X5 builds have been run on real cartridges, though not every feature on each; the GBA Pro build **has not been tested on a real cartridge**. Back up your SD card and saves first.
+> **The original EZ-FLASH Omega is no longer supported.** This is solely because no unit is available for testing. The Omega Definitive Edition is still supported, but not its newer DE B / EZODE-B revision. For the original Omega, use [slot. advance](https://github.com/FrankieT19/slot-advance/releases).
 
-## What this fork adds
+Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GBA Mini / X5 and EverDrive GB X7 flash cartridges.
 
-- A shelf for each folder of games, changed with Up/Down.
-- Other versions of a game (translations, hacks, other releases) kept with it: A splits the cartridge into one per version.
-- L/R jumps to the next letter, Select + L/R changes system, a Select tap opens the game's options, and holding Select opens a favourites menu.
-- Favourites on the Omega DE, as on the GBA Pro.
-- "Put in NOR (Mode B)" in the B menu (Omega DE).
-- Scrolling titles, and the title and version on the loading screen.
-- A star on the cartridge of each favourite, and a region flag from the game folder's tag file (such as `[Europe].txt` or `[USA, Europe].txt`).
-- Symbols for link cable, clock, rumble, motion and solar sensors, Game Boy Color, Advance and Game Boy Player features, from the same folder's tag files. **Help** explains them. A red cross means the game needs something this flash cartridge lacks (the motion and solar sensors on the Omega DE). An amber cross means it plays, but goes without (rumble on the GBA Pro).
-- The shelf's name and a spinner while a shelf is read.
-- A start shelf: choose which shelf opens at power on.
-- A scrolling description of the highlighted setting, also listed in Help.
-- The version split: A cuts the cartridge into one per version, each with its own label art, name and region flag.
-- Icons for where a copy came from (3DS, Wii U, Switch, Steam, Evercade and more) in place of the name tag.
-- **View box art** (Omega DE, GBA Pro, X5): the retail box in 3D, turned, tilted and zoomed, with flat close-ups of each side. See [box art](docs/BOX_ART.md).
-- **Read manual** (Omega DE, GBA Pro, X5): the instruction booklet, whole page or zoomed. See [manuals](docs/MANUALS.md).
-- An Appearance menu: a Time of day theme, and the console drawn at the foot of the shelf.
-- A spinner on the start screen while the card is read.
-- **EverDrive GBA Mini / X5** support: the same shelf in front of the stock menu.
+**This is not a complete installation** for the GBA cartridges: install the official slot. advance v1.4 release first, then copy this project's file over it (see [Install](#install)). Back up your SD card and saves first.
 
-No box scans or manuals are included: you make them for your own card with the tools in `tools/`.
+## Features
 
-The original EZ-FLASH Omega is untested with these changes: use the [upstream release](https://github.com/FrankieT19/slot-advance/releases) for it.
+| Feature | Omega DE | GBA Pro | GBA Mini / X5 | GB X7 (GB) | GB X7 (GBC) |
+| --- | :-- | :-- | :-- | :-- | :-- |
+| **The shelf** | | | | | |
+| Game Boy Advance games | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
+| Game Boy and Game Boy Color games | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
+| Cartridge carousel with label artwork and cartridge colours | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ✅ |
+| Cartridge insert animation and sound | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
+| Eject animation when returning from a game | ✅ \*1 | ✅ \*1 | ❌ | ❌ | ❌ |
+| A shelf for each folder of games | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Other versions of a game kept with it, each with its own cartridge | ✅ | ✅ | ✅ | ✅ | ✅ |
+| The cartridge splits apart to show its versions | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Jump to the next letter | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
+| Change system from the shelf | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
+| Favourites, with their own menu | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ❌ |
+| A star on each favourite | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Region flags from tag files | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Cartridge feature symbols from tag files | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Source icons (3DS, Wii U, Switch, Steam, Evercade and others) | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Remembers the last shelf | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
+| Choice of start shelf | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Optional game titles, Thin or Chunky fonts | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
+| Long titles scroll | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Title and version on the loading screen | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ❌ |
+| Loading spinner | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Clock and player name in the footer | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
+| **Game options and playing** | | | | | |
+| View box art: the retail box in 3D, with zoom | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Read manual: the instruction booklet, with zoom | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Per-game in-game features | ✅ \*2 | ✅ \*2 | ❌ | ❌ | ❌ |
+| Per-game save type | ✅ \*2 | ✅ \*2 | ❌ | ❌ | ❌ |
+| Put in NOR for Mode B | ✅ | ❌ | ❌ | ❌ | ❌ |
+| The cartridge's own game loader and save handling | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
+| In-game menu and hold to return, both rebindable | ✅ \*1 | ✅ \*1 | ❌ | ❌ | ❌ |
+| **Settings and appearance** | | | | | |
+| Wood, Dark, Light and Custom themes, with Theme Studio | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
+| Time of day theme | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Console drawn at the foot of the shelf | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ❌ |
+| Realistic or simple cartridges, animation, carousel wrap and sounds | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
+| Help and About, with a description of each setting | ✅ \*2 | ✅ \*2 | ✅ \*2 | ❌ | ❌ |
+| Boot mode, save states and sleep patch settings | ✅ \*1 | ❌ | ❌ | ❌ | ❌ |
+| Clock set from Settings | ✅ \*1 | ❌ | ❌ | ❌ | ❌ |
+| Menu option to open the original EverDrive menu | ❌ | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
+| $`\color{gray}\textsf{\footnotesize *1: from slot. advance, unchanged.}`$<br>$`\color{gray}\textsf{\footnotesize *2: from slot. advance, with changes.}`$ | | | | | |
 
-slot. advance is a port of [slot.](https://github.com/slot-cfw/slot) for the Game Boy Advance, using [DS Style](https://github.com/FrankieT19/omega-de-ds-style-kernel) as its underlying framework.
+Tools in `tools/` make cartridge artwork, box art and manual files for a card. No box scans or manuals are included.
 
-Cartridge carousels for GBA, GB and GBC, with label artwork, cartridge colours, and Dark, Light, Time of day, Wood and custom themes.
+## Screenshots
+
+| Feature | Omega DE<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | GBA Pro and GBA Mini / X5<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | GB X7 (GB)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; | GB X7 (GBC)<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; |
+| --- | :-: | :-: | :-: | :-: |
+| **Shelf** | <img src="docs/screenshots/de-plain.png" width="320" alt="Shelf"> | <img src="docs/screenshots/pro-shelf.png" width="320" alt="Shelf"> | <img src="docs/screenshots/x7-original.png" width="320" alt="Shelf"> | <img src="docs/screenshots/x7-gbc.png" width="320" alt="Shelf"> |
+| **Feature symbols** | <img src="docs/screenshots/de-shelf.png" width="320" alt="Feature symbols"> | <img src="docs/screenshots/pro-symbols.png" width="320" alt="Feature symbols"> |  |  |
+| **Favourites** | <img src="docs/screenshots/de-favourites.png" width="320" alt="Favourites"> | <img src="docs/screenshots/pro-favourites.png" width="320" alt="Favourites"> |  |  |
+| **Versions of a game** | <img src="docs/screenshots/de-versions.png" width="320" alt="Versions of a game"> | <img src="docs/screenshots/pro-versions.png" width="320" alt="Versions of a game"> | <img src="docs/screenshots/x7-original-version.png" width="320" alt="Versions of a game"> | <img src="docs/screenshots/x7-version.png" width="320" alt="Versions of a game"> |
+| **Game options** | <img src="docs/screenshots/de-options.png" width="320" alt="Game options"> | <img src="docs/screenshots/pro-options.png" width="320" alt="Game options"> |  |  |
+| **Box art** | <img src="docs/screenshots/de-box.png" width="320" alt="Box art"> | <img src="docs/screenshots/de-box.png" width="320" alt="Box art"> | <img src="docs/screenshots/x7-original-box.png" width="320" alt="Box art"> | <img src="docs/screenshots/x7-box-3d.png" width="320" alt="Box art"> |
+| **Manual** | <img src="docs/screenshots/manual-page.png" width="320" alt="Manual"> | <img src="docs/screenshots/manual-page.png" width="320" alt="Manual"> | <img src="docs/screenshots/x7-original-manual-page.png" width="320" alt="Manual"> | <img src="docs/screenshots/x7-manual-page.png" width="320" alt="Manual"> |
+| **Manual, zoomed in** | <img src="docs/screenshots/manual-zoom.png" width="320" alt="Manual, zoomed in"> | <img src="docs/screenshots/manual-zoom.png" width="320" alt="Manual, zoomed in"> | <img src="docs/screenshots/x7-original-manual-zoom.png" width="320" alt="Manual, zoomed in"> | <img src="docs/screenshots/x7-manual-zoom.png" width="320" alt="Manual, zoomed in"> |
 
 ## Install
 
-The newer DE B / EZODE-B is not supported. For the EverDrive GBA Mini / X5, see [its own steps](#everdrive-gba-mini--x5); the two steps below are for the Omega DE and GBA Pro.
+Back up the SD card first. Then follow the section for your cartridge.
 
-### 1. Install the official v1.4 release
-
-| Cartridge | Download (upstream, without this fork's changes) |
+| Cartridge | Section |
 | --- | --- |
-| Original Omega DE, Rev A / Rev B | [Omega DE ZIP](https://github.com/FrankieT19/slot-advance/releases/download/v1.4/slot-advance-v1.4-omega-de.zip) |
-| EverDrive GBA Pro | [EverDrive Pro ZIP](https://github.com/FrankieT19/slot-advance/releases/download/v1.4/slot-advance-v1.4-everdrive-pro.zip) |
+| EZ-FLASH Omega Definitive Edition | [Omega DE](#omega-de) |
+| EverDrive GBA Pro | [GBA Pro](#everdrive-gba-pro) |
+| EverDrive GBA Mini / X5 | [GBA Mini / X5](#everdrive-gba-mini--x5) |
+| EverDrive GB X7 | [GB X7](#everdrive-gb-x7) |
 
-1. Extract the ZIP on your computer and back up your SD card and saves.
-2. Copy everything inside the **`SD_CARD`** folder (not the folder itself) to the **top level of your SD card**. Keep your saves, `USERNAME.TXT` and, on the Pro, your existing `edgba` folder: add to it rather than replacing it.
-3. Follow the steps for your cartridge in the ZIP's README. On the Omega DE, turn on the GBA while holding **R**. On the Pro, select **`slot-advance-pro.efu`** in the original EverDrive file browser and choose **Install Firmware**.
+The [released files](https://github.com/ValadAmoleo/Amoleo-OS/releases/tag/v1.4-fork.1) are older than box art, manuals and other recent changes. [Build from source](#building-from-source) to get them.
 
-### 2. Copy this fork's file over it
+### Omega DE
 
-The released files are older than box art, manuals and the other recent changes: for those, [build it yourself](#building-it-yourself-optional).
-
-Download the file for your cartridge from [this fork's release](https://github.com/ValadAmoleo/slot-advance/releases/tag/v1.4-fork.1).
-
-| Cartridge | Download | Put it here on the card |
-| --- | --- | --- |
-| Original Omega DE | `ezkernelnew.bin` | Top level, replacing the official one |
-| EverDrive GBA Pro | `FRONTEND.BIN` | `SLOTADV/FRONTEND.BIN`, replacing the official one |
-
-**Omega DE:** put the card back, turn on the GBA while holding **R** and follow the on-screen instructions.
-
-**EverDrive GBA Pro:** this fork only changes the menu file, so install the official `slot-advance-pro.efu` from step 1 and leave it installed. There is nothing else to flash.
-
-If you later copy the official release onto the card again, it overwrites this fork's file: repeat this step.
-
-### Building it yourself (optional)
-
-Install devkitPro's `gba-dev` toolchain and Python 3.10 or newer, then see the [build instructions](docs/BUILD.md).
-
-```sh
-git clone https://github.com/ValadAmoleo/slot-advance.git
-cd slot-advance
-python tools/build.py --target omega-de --devkitpro C:/devkitPro
-```
-
-That writes `release/omega-de/ezkernelnew.bin`. The Pro build also needs the official EverDrive firmware `edgba-pro-fw-v26.1026.efu`, which is in the upstream ZIP's `RESTORE` folder:
-
-```powershell
-python tools/build_everdrive.py --firmware path/to/edgba-pro-fw-v26.1026.efu --output-dir work/pro-release
-```
-
-The menu file is then `work/pro-release/SD_CARD/SLOTADV/FRONTEND.BIN`.
-
-### EverDrive GBA Mini / X5
-
-There is no download: you patch your own copy of the stock menu. Only the stock menu with SHA-256 `c6a8494d7c13e9fef4f96a09958d27eec1a63ccdef836e6e09b9399af30b8b39` is accepted.
-
-1. Back up the card, above all the `GBASYS` folder. Copy `GBASYS/GBAOS.GBA` somewhere safe.
-2. Install devkitPro as below, then run `python tools/build_x5.py C:/devkitPro path/to/your/GBAOS.GBA`.
-3. Copy `work/x5/FRONTEND.BIN` to `GBASYS/SLOT/FRONTEND.BIN` on the card.
-4. Copy `work/x5/GBAOS.GBA` over `GBASYS/GBAOS.GBA`.
-5. Make the cartridge artwork as for the other cartridges (see [Artwork](#artwork)).
-
-Hold **B** while the cartridge starts to go to the stock menu instead; Settings also has **Exit to EverDrive menu**. To remove the fork, put your copy of `GBAOS.GBA` back.
-
-On the X5 there are no per-game features, save type or NOR options, and no in-game menu shortcuts.
-
-## Where to put games
-
-```
-Games/
-  GBA/
-    Backups/                          <- a shelf
-      Advance Wars/                   <- a game
-        Advance Wars.gba
-      Drill Dozer/
-        Drill Dozer.gba               <- A on the shelf plays this
-        English Translation/          <- a version, offered when you press A
-          Drill Dozer [English Translation].gba
-  GB/
-  GBC/
-```
-
-- Each folder directly inside `Games/GBA`, `Games/GB` or `Games/GBC` that holds games is a shelf. Up to 16 per system.
-- Inside a shelf, a game can be a single file, or a folder holding a file of the same name.
-- Sub-folders of a game's folder are its other versions, up to 16. The folder name is what the menu shows.
-- Games left directly in `Games/GBA` and so on still work, as their own shelf.
-
-## Artwork
-
-Add your games to the card before using [slot. Cart Studio](https://studio.slot-cfw.fyi/). It finds label artwork and lets you choose cartridge colours.
+1. Download the [slot. advance v1.4 Omega DE ZIP](https://github.com/FrankieT19/slot-advance/releases/download/v1.4/slot-advance-v1.4-omega-de.zip).
+2. Copy the contents of its `SD_CARD` folder to the top level of the card.
+3. Replace `ezkernelnew.bin` with the one from this project.
+4. Hold **R** while turning on the GBA, and follow the instructions.
 
 ### EverDrive GBA Pro
 
-Use Cart Studio to get the labels, then use the included Windows converter to prepare them for slot. advance:
+1. Download the [slot. advance v1.4 EverDrive Pro ZIP](https://github.com/FrankieT19/slot-advance/releases/download/v1.4/slot-advance-v1.4-everdrive-pro.zip).
+2. Copy the contents of its `SD_CARD` folder to the top level of the card, adding to the existing `edgba` folder.
+3. In the original EverDrive file browser, select `slot-advance-pro.efu` and choose **Install Firmware**.
+4. Copy this project's `FRONTEND.BIN` over `SLOTADV/FRONTEND.BIN`.
 
-1. Connect your SD card to your computer and open [Cart Studio](https://studio.slot-cfw.fyi/).
-2. Select the card's top-level folder in Cart Studio. Let it scan your games, then choose the labels and cartridge colours you want.
-3. Click **Write to card** and wait for it to finish. Leave the card connected; you do not need to eject it when Cart Studio tells you to.
-4. Open **Label Converter.exe** from the extracted slot. advance download. Click **Select SD card...** and select the same top-level folder.
-5. Click **Convert labels and shells** and wait for the **Done** message. The converter creates the cartridge artwork in `SYSTEM/SLOT` on your card.
-6. Safely eject the card, put it back into the EverDrive and turn on the GBA.
+### EverDrive GBA Mini / X5
 
-If Cart Studio downloads `labels.zip` instead of writing to the card, extract it and copy its **`Labels`** folder to the top level of the card before running Label Converter.
+This patches your own copy of the stock menu, which must have SHA-256 `c6a8494d7c13e9fef4f96a09958d27eec1a63ccdef836e6e09b9399af30b8b39`.
 
-### EZ-FLASH Omega / Omega DE
+1. Copy `GBASYS/GBAOS.GBA` from the card to somewhere safe.
+2. With [the source and devkitPro](#building-from-source), run `python tools/build_x5.py C:/devkitPro path/to/GBAOS.GBA`.
+3. Copy `work/x5/FRONTEND.BIN` to `GBASYS/SLOT/FRONTEND.BIN` on the card.
+4. Copy `work/x5/GBAOS.GBA` over `GBASYS/GBAOS.GBA`.
 
-1. Connect your SD card to your computer and open [Cart Studio](https://studio.slot-cfw.fyi/).
-2. Select the card's top-level folder. Let it scan your games, then choose the labels and cartridge colours you want.
-3. Click **Write to card** and wait for it to finish. Cart Studio recognises `ezkernel.bin` or `ezkernelnew.bin` on your card and automatically creates the artwork in `SYSTEM/SLOT`. You do not need Label Converter.
-4. Safely eject the card, put it back into the EZ-FLASH and turn on the GBA.
+Hold **B** at start-up for the stock menu. To uninstall, restore your copy of `GBAOS.GBA`.
 
-If Cart Studio offers **Download for slot. advance** instead, download and extract the ZIP, then copy its contents to the top level of your card, adding the files to the existing folders.
+### EverDrive GB X7
 
-**Converter fallback:** if Cart Studio only supplies ordinary labels, make sure its `Labels` folder is on your card. Open **Label Converter.exe**, click **Select SD card...**, select the card's top-level folder, then click **Convert labels and shells**. Wait for **Done** before safely ejecting the card. You do not need to eject it between using Cart Studio and running the converter.
+This patches your own copy of Krikzz's menu, OS v1.06, with SHA-256 `c61824768584b01f7fabe290eccc5dd9e10d78c49cc948a9addba1fb86204635`.
 
-Both cartridge families use the same converted artwork. To reuse it on another card, copy the whole `SYSTEM/SLOT` folder and keep the ROM filenames unchanged.
+1. Make a working folder outside the repository, and copy the card's `GBCSYS/GBCOS.BIN` to `out/GBCOS.BIN` inside it. Keep a second copy somewhere safe.
+2. From the working folder, run `python path/to/Amoleo-OS/tools/x7-menu/patch_screen.py`.
+3. Copy `out/GBCOS-screen.BIN` over `GBCSYS/GBCOS.BIN` on the card.
 
-## Box art and manuals
+To uninstall, restore your copy of `GBCOS.BIN`.
 
-Both appear in a game's options (tap **Select** on the shelf) when the card has a file for that game. They are made on your computer:
+### Building from source
+
+Needs Python 3.10 or newer and, for the GBA cartridges, devkitPro's `gba-dev` toolchain. See the [build instructions](docs/BUILD.md).
+
+```sh
+git clone https://github.com/ValadAmoleo/Amoleo-OS.git
+cd Amoleo-OS
+python tools/build.py --target omega-de --devkitpro C:/devkitPro
+python tools/build_everdrive.py --firmware path/to/edgba-pro-fw-v26.1026.efu --output-dir work/pro-release
+```
+
+The Omega DE file is `release/omega-de/ezkernelnew.bin`. The Pro file is `work/pro-release/SD_CARD/SLOTADV/FRONTEND.BIN`; its firmware input is in the upstream ZIP's `RESTORE` folder.
+
+## Game Organisation
+
+Amoleo · OS uses its own layout: games are grouped by system, then shelf, then game, then version. It is the same on every cartridge.
+
+```
+Games/
+  GBA/                                 <- system (GBA, GB or GBC)
+    Backups/                           <- shelf
+      Drill Dozer/                     <- game
+        Drill Dozer.gba                <- the original
+        [Europe].txt                   <- region flag
+        [Rumble Support].txt           <- feature symbol
+        English Translation/           <- version
+          Drill Dozer [English Translation].gba
+```
+
+- **Shelves:** any folder of games inside a system folder, up to 16 per system. Typical shelves separate backups, alternates and demos.
+- **Games:** a folder holding a file of the same name. The GB X7 needs the folder; the GBA menus also accept a loose file.
+- **Versions:** sub-folders of a game, up to 15 besides the original, shown by folder name. Keep file names unique within a system, as saves and artwork are matched by name.
+- **Tags:** names and small marker files set each cartridge's flag, symbols and source icon. See [tags](docs/TAGS.md).
+
+## Box Art
+
+There are two kinds: the **cartridge label** on the shelf, and the **retail box** under **View box art**. Add your games to the card first.
+
+### Omega DE
+
+**Cartridge labels**
+
+1. Open [slot. Cart Studio](https://studio.slot-cfw.fyi/) and select the card.
+2. Choose labels and cartridge colours, then click **Write to card**.
+
+**Retail boxes**
 
 ```powershell
 python tools/make_box_art.py --card E:/ --cache D:/boxcache
 ```
 
+### EverDrive GBA Pro and GBA Mini / X5
+
+**Cartridge labels**
+
+1. Open [slot. Cart Studio](https://studio.slot-cfw.fyi/) and select the card.
+2. Choose labels and cartridge colours, then click **Write to card**.
+3. Run **Label Converter.exe** from the slot. advance ZIP, select the card and click **Convert labels and shells**.
+
+**Retail boxes**
+
+```powershell
+python tools/make_box_art.py --card E:/ --cache D:/boxcache
+```
+
+### EverDrive GB X7
+
+**Cartridge labels**
+
+1. In [slot. Cart Studio](https://studio.slot-cfw.fyi/), choose the labels and save the `Labels` folder.
+2. Convert them, then copy `SYSTEM` from the output folder to the card:
+
+```powershell
+python tools/convert_labels.py --target x7 --input D:/Labels --roms E:/ --output D:/x7-art
+```
+
+**Retail boxes**
+
+1. Put your own flat images of the box in a folder, named `front`, `back`, `left`, `right`, `top` and `bottom`. Front and back are required.
+2. Convert them, then copy `SYSTEM` from the output folder to the card:
+
+```powershell
+python tools/make_x7_box.py --faces D:/scans/game --title "Game" --roms E:/Games --output D:/x7-box
+```
+
+Artwork is matched by file name, so convert a renamed game again. See [box art](docs/BOX_ART.md) for scan sources and options.
+
+## Manuals
+
+Put each booklet's pages in a folder, named in reading order (`01.jpg`, `02.jpg` and so on).
+
+### Omega DE, GBA Pro and GBA Mini / X5
+
+Two-page scans are split automatically. Run:
+
 ```powershell
 python tools/make_manual.py --card E:/ --pages D:/scans/manual --only "Game"
 ```
 
-Both need Python with Pillow; the box art tool also needs curl. Add `--dry` to the first to see what it would match. See [box art](docs/BOX_ART.md) and [manuals](docs/MANUALS.md). What each cartridge has is listed in [versions](docs/VERSIONS.md).
+**Read manual** then appears in the game's options.
 
-The 3D box, its close-ups and the manual share their controls:
+### EverDrive GB X7
 
-| Button | 3D box | Box close-up | Manual |
-| --- | --- | --- | --- |
-| D-pad | Turn and tilt; move when zoomed | Scroll | Whole page: Left / Right turn pages. Zoomed: scroll |
-| R or A | Zoom in; on past the limit for the close-up | | Zoom in |
-| L | Zoom out | Back to the box | Show the whole page |
-| B | Zoom out fully, then leave | Back to the box | Show the whole page, then leave |
-| Select + D-pad | Turn and tilt while zoomed | Next side of the box | Left / Right: turn the page while zoomed |
-| L + R | Opening view | | |
+1. Save one picture per page.
+2. Convert them, then copy `SYSTEM` from the output folder to the card:
 
-## Appearance
+```powershell
+python tools/make_x7_manual.py --pages D:/scans/manual --title "Game" --roms E:/Games --output D:/x7-manual
+```
 
-**Settings → Appearance** sets the theme and the console drawn at the foot of the shelf.
-
-- **Theme:** Dark, Light, Time of day (Light from 07:00 to 19:00 by the cartridge's clock, Dark otherwise), Wood or Custom. A custom theme keeps its own slot artwork.
-- **GBA model and colour:** GBA, GBA SP, GBA Micro or Analogue Pocket. Software can't tell these apart, so you pick.
-- **DS model and colour:** DS or DS Lite, used when the cartridge finds it is in a DS.
-- **Game Boy Player:** turn it on yourself when you use one, and pick its colour.
-
-The drawings are made by `tools/console_strips.py`.
-
-## Custom backgrounds
-
-The Windows **Theme Studio** is included in every download. Install slot. advance v1.4 first, then:
-
-1. Open the extracted **THEME_STUDIO** folder and run **Theme Studio.exe**.
-2. Click **Choose image** and select your background. Leave **Keep image proportions** on for a centred crop, or turn it off to stretch the whole image across the screen.
-3. Choose a black, white or custom slot colour. Use the preview to check both cartridge styles and the Home and Settings screens.
-4. Select your cartridge, click **Select SD card...** and choose the card's top-level folder. Click **Save to SD card** and wait for confirmation.
-5. Safely eject the card and restart the GBA. Open Settings, then **Appearance**, and change **Theme** to **Custom**.
-
-Theme Studio resizes the image and saves `SYSTEM/SLOT/THEME.BIN`. It does not install firmware. To change your background later, save a new theme and restart the GBA. The same theme file works on all three cartridges.
+**Read manual** then appears in the game's **Select** menu. See [manuals](docs/MANUALS.md).
 
 ## Controls
 
+The Omega DE, GBA Pro and GBA Mini / X5 menus have **built-in help**: open **Settings → Help** for every button, symbol and setting.
+
+### GBA cartridges
+
 | Button | Action |
 | --- | --- |
-| Left / Right | Choose a game; hold to scroll |
-| L / R | Jump to the previous or next letter, when you let go |
-| Hold L / R for 1 second | Change system, when you let go |
-| Select + L / R | Change system, including Favourites |
-| Select | Game options, when you let go |
-| Hold Select for 1 second | Favourites menu: add or remove a favourite, or go to Favourites |
-| Up / Down | Change folder shelf |
-| A | Play. A game with other versions splits into one cartridge per version: Left / Right to choose, A or Down to play, Up or B to go back, Select for that version's options |
-| B | Back. On the Favourites shelf, back to the system you came from |
+| Left / Right | Choose a game |
+| L / R | Previous or next letter; hold to change system |
+| Select + L / R | Change system |
+| Up / Down | Change shelf |
+| A | Play, or open a game's versions |
+| B | Back |
+| Select | Game options; hold for Favourites |
 | Start | Settings |
+| Start + Select, in a game | In-game menu |
+| Hold Select, in a game | Return to the shelf |
 
-In Settings, press **Up / Down** to choose an item, **A** to open or change it, and **B** to return to the previous menu. The bottom row describes the highlighted item, in Settings and its sub-menus, and **Help** lists all the descriptions.
+In-game shortcuts can be changed under **In-game hotkeys** (Omega DE and GBA Pro).
 
-To open a particular shelf at power on, go to it, open Settings and press **A** on **Start shelf** so it shows **This shelf**. Press **A** again to return to **Last used**.
+In the box and manual viewers, the D-pad moves, **R** or **A** zooms in, **L** zooms out and **B** goes back.
 
-By default, **Start + Select** opens the in-game menu. Hold **Select for three seconds** to return to the shelf with the eject animation. To change the shortcuts, open Settings and choose **In-game hotkeys**. On the Omega DE, set **Boot mode** to **Addons** in Settings to use the GBA shortcuts; this is the default. On EverDrive Pro, the GBA shortcuts work in games supported by its original in-game menu.
+### GB X7
 
-### Tags in names
+| Button | Action |
+| --- | --- |
+| Left / Right | Choose a game |
+| Up / Down | Change shelf |
+| A | Play, or open a game's versions |
+| B | Next letter; inside a game, back |
+| Select | Launch menu, box art and manual |
+| Select + Start | Line colours off and on; a magenta dot in the top right corner shows they are off |
+| Start | Main menu |
 
-A `[tag]` in a game's name that says where the copy came from (3DS eShop, Wii U eShop, Switch, Steam, Evercade, itch.io or a compilation) is shown as an icon on the cartridge instead. In the version split, a version that differs only by region is called Original and flies its flag. Files and folders are never renamed.
+In the manual viewer, Left and Right turn pages, **A** zooms in and **B** closes it. While zoomed in, the D-pad moves around the page, **Select** with Left or Right turns it, and **A** or **B** shows the whole page again.
 
-### Game options
+## Settings and Themes
 
-Select on the shelf opens the options for the original. For another version, press A to split the cartridge, choose it, then press Select. **Add to favourites** or **Remove favourite** is the last row, on every game.
-
-- **In-game features** and **Save type** (GBA games): press **A** or **Left / Right** to change. Choices are saved separately for each version. **Default** follows your usual boot mode. **Off** uses Clean boot on the Omega DE or Safe boot on the Pro. Leave **Save type** on **Auto** unless a game needs a specific type.
-- **Put in NOR (Mode B)** (Omega DE, GBA games): press **A** and confirm. This replaces whatever is in NOR. When the screen says it is ready, switch off and move the switch to B. Afterwards, move the switch back to A and start slot. advance once so the save is written back to the SD card.
-
-### Favourites
-
-Favourites is its own shelf, sorted by name, mixing GBA, GB and GBC. Each favourite has a star on its cartridge. On the Omega DE it also picks up favourites saved by the original DS Style menu.
-
-GB/GBC borders are disabled by default. To hide the clock, open Settings and set **Show clock** to **Off**. To add your name to the footer, open `USERNAME.TXT` at the top level of the card in a text editor, enter your name on the first line and save the file. slot. advance displays up to 10 characters. Leave the file empty if you do not want a name.
-
-**Omega DE:** use **Set date and time** and **Cartridge settings** for the clock and EZ-FLASH options. **EverDrive Pro:** use **EverDrive menu** for the clock and cartridge options. The original EverDrive menu is reached through Settings.
-
-Settings also offers **Thin / Chunky** fonts and optional game titles.
+- **Appearance:** Dark, Light, Time of day, Wood or a custom theme, and the console drawn under the shelf.
+- **Custom backgrounds:** run **Theme Studio.exe** from the slot. advance ZIP, choose an image and save it to the card, then set **Theme** to **Custom**.
+- **Start shelf:** press **A** on the setting to pin the current shelf.
+- **Footer name:** put up to 10 characters on the first line of `USERNAME.TXT` at the top of the card.
+- **Put in NOR (Mode B)**, Omega DE only: choose it in a game's options, switch off when told and move the switch to B. Afterwards, return to A and start the menu once to save progress to the card.
 
 ## Moving between cartridges
 
-`Games`, `SYSTEM/SLOT` and `USERNAME.TXT` can be copied between cards. Saves keep each cartridge's native folders and formats, so transferring progress is manual. See [moving games, artwork and saves](docs/MOVING_CARDS.md).
-
-## Showcase and discussion
-
-[Watch the v1.0 showcase](https://www.youtube.com/watch?v=XQxO3N3EVzI). Later versions add return-to-shelf ejection, rebindable in-game shortcuts and a clock toggle; v1.3 adds EverDrive Pro support.
-
-[Discuss slot. advance on GBAtemp](https://gbatemp.net/threads/slot-advance-a-modern-frontend-for-the-game-boy-advance.686336/).
+`Games`, `SYSTEM/SLOT` and `USERNAME.TXT` copy straight between cards. Saves do not: each cartridge keeps its own folders and formats. See [moving games, artwork and saves](docs/MOVING_CARDS.md).
 
 ## Credits
 
