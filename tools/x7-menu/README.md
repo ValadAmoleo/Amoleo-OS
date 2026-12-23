@@ -73,10 +73,6 @@ place of running the last game, which is still under Recently Played in **EverDr
 the shelf: the folders above are not browsed any more. On the shelf itself a tap
 of **B** does nothing, and holding it for a second opens the list of letters.
 
-**A shelf holds at most 300 games.** That is a rule for whoever builds the card, not something the menu checks:
-it still opens a fuller shelf, but does not sort one of more than 332 games, and from 448 Start opens
-the stock menu and the list of letters does not open.
-
 **The list of letters** is `letters.asm`, the last part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like the
 Start menu, so it is not there on a shelf of 448 games or more. It covers up to five columns at the left of the
 map and puts back what was under them. `held_b` opens it. The sort notes which letters a folder has in

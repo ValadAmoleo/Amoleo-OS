@@ -9,7 +9,7 @@ The two front ends have the same features. The only thing one has and the other 
 | Feature | Omega / Omega DE | EverDrive Pro |
 | --- | --- | --- |
 | GBA, GB and GBC carousels; skip empty shelves | Yes | Yes |
-| Folder shelves: a shelf per folder inside `Games/<system>` (up to 16, with at most 300 games each); Up/Down | Yes | Yes |
+| Folder shelves: a shelf per folder inside `Games/<system>` (up to 16); Up/Down | Yes | Yes |
 | Other versions of a game in sub-folders (up to 16), chosen in the B menu | Yes | Yes |
 | Cartridge labels, shell colours, realistic/simple design | Same converted artwork | Same converted artwork |
 | Wood, Dark, Light and Custom themes; UI sounds | Yes | Yes |
