@@ -957,7 +957,7 @@ SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favo
              sorting, cached, ring, holding, starting]
 
 
-def turning_box(presses, code):
+def turning_box(presses, code, before=(), after=None):
     """Each of `presses` in the box viewer, as what the pad says at each look, on a Color: for each of
     the machine's waits (side, angle, picture, what was filmed on the way there)."""
     sizes = dict(F=(280, 280), R=(48, 280), B=(280, 280), L=(48, 280), T=(280, 48), U=(280, 48))
@@ -980,7 +980,7 @@ def turning_box(presses, code):
     data = tree(SHELF)
     data['SYSTEM']['SLOT']['BOXES'] = boxes(made, code)
     try:
-        go(data, [SELECT] + [DOWN] * 4 + [A, see('Tetris'), RIGHT, see('Wario Land')], True, [0], 0)
+        go(data, [*before, SELECT, *[DOWN] * 4, A, see('Tetris'), *(after or [RIGHT, see('Wario Land')])], True, [0], 0)
     finally:
         Shown.step = step
     assert not presses, f'{len(presses)} were never pressed'
@@ -1034,8 +1034,35 @@ def smooth_file(colour):
         _same([(face, angle, run) for face, angle, _, _, run in seen], [(0, 0, False), (0, 1, False)])
 
 
+def together(colour):
+    """The art cache, the Start menu, the Pocket, the help line and the smooth turn share memory: after each, the
+    shelf looks as it did, and what the cache holds is still the art."""
+    from PIL import ImageChops
+    files = {bytes.fromhex(name[:8]): data for folder in tree(SHELF)['SYSTEM']['SLOT']['CARTS']['X7'].values() for name, data in folder.items()}
+    seen, held = {}, []
+
+    def look(c):
+        name, now = c.text()[14].strip(), c.picture()
+        first = seen.setdefault(name, now)
+        assert first.tobytes() == now.tobytes(), f'{name} changed, in {ImageChops.difference(first, now).getbbox()}'
+        for slot in range(4):
+            hashed = bytes(c.mem[0xffac + slot * 4:0xffb0 + slot * 4])
+            data = files.get(hashed, files.get(hashed[::-1]))
+            if data:
+                kept = b''.join(c.wrams[2 + (n >> 3)][(n & 7) * 512:(n & 7) * 512 + 512] for n in range(slot * 12, slot * 12 + 11))
+                assert kept[:len(data)] == data, f'the art kept in place {slot} is not the file'
+                held.append(hashed)
+    around = [RIGHT, look, LEFT, look]
+    pocket = [*menu('Appearance', colour), DOWN, *[RIGHT] * 5, see('Case' + 'Pocket Black'.rjust(14)), B, B]
+    before = [*pocket, look, *around, *menu('Favourites', colour), B, B, look, *around, SELECT, says(help_text.SELECT[0]), B, look]
+    after = [look, *around, *menu('Help', colour), B, B, look, *menu('EverDrive', colour), B, B, look, *around, DOWN, see('Extras'), UP, see('Backups'), look]
+    turned = turning_box([[PAD['R']], [PAD['R']] * 3, [PAD['L']]], SPIN, before, after)
+    assert all(run for *_, run in turned), 'it is not the file that turns it'
+    assert len(seen) == 2 and held, (sorted(seen), len(held))
+
+
 box_stepped, box_crossing_stepped, box_nearest_stepped = map(stepped, (box, box_crossing, box_nearest))
-COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file]
+COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file, together]
 SCENARIOS += COLOR_ONLY         # an original Game Boy never uses the file
 
 
