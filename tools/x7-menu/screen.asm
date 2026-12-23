@@ -354,14 +354,14 @@ fail:
 
 art_show:                   ; the loaded picture onto the screen
     call numbers
-    ld de,$9840             ; straight to the screen, each cell's two halves together
+    ld de,$9820             ; straight to the screen, each cell's two halves together
     ld b,5
     call place
     ld c,12
-    jp far9                 ; and the icons over it
+    jp far9                 ; and the icons under it
 numbers:
     ; tile numbers into the menu's text buffer, then let it draw them
-    ld hl,$c145+45          ; row 2, column 5
+    ld hl,$c145+25          ; row 1, column 5
     ld de,10
     ld a,$80
     ld b,11
@@ -444,7 +444,7 @@ press_a:
     ld e,1                  ; A
 waited:
     push de
-    ld c,6                  ; a tick, and the icons over the cartridge go
+    ld c,6                  ; a tick, and the icons under the cartridge go
     call far9
     pop de
     push de
@@ -551,11 +551,11 @@ slide_failed:
     ld a,c
     ret
 plain_centre:               ; spaces, and the menu's own attributes
-    ld hl,$c145+45
+    ld hl,$c145+25
     ld d,10
     ld a,$20
     call box
-    ld hl,$9845             ; each cell's two halves together, so nothing flashes
+    ld hl,$9825             ; each cell's two halves together, so nothing flashes
     call grey_system
     ld a,$20
     ld d,22
@@ -2490,7 +2490,7 @@ no_slide:
     ret
 
 incoming:                   ; b = first column: the new picture into the other map
-    ld de,$9c40             ; row 2
+    ld de,$9c20             ; row 1
 place:
     ld a,$80
     ld [$d693],a
@@ -2535,7 +2535,7 @@ other_map:                  ; 9C00 = the screen as it is, both banks, rows 0-17
     call via_ram
     jp leave
 grey_cells:                 ; the picture's cells -> the grey tiles
-    ld hl,$c145+45
+    ld hl,$c145+25
     ld de,$2c00             ; d: columns 0-3, e: columns 6-9
     ld bc,$5863             ; b: column 4, c: column 5
 cells_row:
@@ -2584,7 +2584,7 @@ old_grey:                   ; the showing picture turns grey, the neighbours go
     call grey_cells
     ld a,1
     ldh [$4f],a
-    ld hl,$9845
+    ld hl,$9825
     ld d,22
     ld a,$0b
     call box
@@ -2906,13 +2906,14 @@ paint_blank:
     and 1
     jr z,paint_blank
     call top_colours
-    call store_in
     call tick8
-    call store_out          ; in place of line 16, which is in the top state already
-    ld hl,$d228
-    ld b,91
+    ld e,7
+    call line_e
+    ld hl,$d228             ; line 8 is in the top state already
+    ld b,87
     ld e,$a8
-    jp stream
+    call stream
+    jp paint_end
 
 top_colours:                ; all four palettes, during vertical blank
     ld hl,$d200
@@ -2966,7 +2967,7 @@ same_round:
     jr nz,stream
     ret
 
-slide_rows:                 ; rows 2-12 slide 88 pixels, the text above and below stays
+slide_rows:                 ; rows 1-11 slide 88 pixels, the text above and below stays
     ld a,[$d692]
     cp 1
     ld c,8
@@ -2987,7 +2988,7 @@ scroll_frame:
     pop de
 top_line:
     ldh a,[$44]
-    cp 15
+    cp 7
     jr nz,top_line
 top_blank:
     ldh a,[$41]
@@ -2998,14 +2999,14 @@ top_blank:
     call lines_on
     jr nz,unpainted
     push de
-    ld hl,$d228             ; line 16 is in the top state already
+    ld hl,$d228             ; line 8 is in the top state already
     ld b,87
     ld e,$a8
     call stream
     pop de
 unpainted:
     ldh a,[$44]
-    cp 104
+    cp 96
     jr nz,unpainted
     ldh a,[$de]
     or a
@@ -3052,17 +3053,16 @@ moving:                     ; z when animation is on and there is a picture to m
 insert:                     ; 14
     call moving
     ret nz
-    call grey_system
-    ld c,8
-    call z,far9             ; the neighbours go
-    call store_sink         ; and stops_off: `band` watches the lines itself
+    ld c,13
+    call far9               ; the icons go, and an original Game Boy's neighbours
+    call stops_off          ; `band` watches the lines itself
     ld d,6
 sinking:
     call band
     ld a,d
     add 6
     ld d,a
-    cp 90
+    cp 96
     jr c,sinking
     call vblank_line
     call grey_system
@@ -3081,12 +3081,12 @@ rise:                       ; 15: once, after switching on
     call moving
     ld a,0
     ldh [$86],a
-    ret nz
+    jr nz,rise_icons
     ld e,3
     ld c,5
     call far7
     call stop_greys
-    ld d,84
+    ld d,90
 rising:
     call band
     ld a,d
@@ -3095,9 +3095,12 @@ rising:
     jr nz,rising
     call vblank_line
     call grey_system
-    ret z
+    jr z,rise_icons
     ld hl,$d4e0             ; the wait for a button puts the lines' colours back
-    jp four_palettes
+    call four_palettes
+rise_icons:                 ; they waited for it
+    ld c,12
+    jp far9
 band:                       ; one frame with the picture d lines down; keeps d
     call grey_system
     jr z,band_number
@@ -3119,10 +3122,10 @@ band_greys:
     push af
     call grey_system
     jr nz,band_above
-    ld e,14
+    ld e,6
     call line_e
 band_above:
-    ld e,15
+    ld e,7
     call line_e
     call grey_system
     jr nz,band_from
@@ -3134,10 +3137,10 @@ band_above:
     ld a,[$d3dc]
     ldh [$43],a
 band_from:
-    ld a,176                ; line 16 shows line 192 of the map
+    ld a,184                ; line 8 shows line 192 of the map
     ldh [$42],a
     ld a,d
-    cp 57
+    cp 65
     jr c,band_picture
     ld e,71                 ; and so does line 72: the map has 8 rows to spare
     call line_e
@@ -3145,7 +3148,7 @@ band_from:
     ldh [$42],a
 band_picture:
     ld a,d
-    add 15
+    add 7
     ld e,a
     call line_e
     xor a
@@ -3155,7 +3158,7 @@ band_picture:
     jr z,band_foot
     call lines_on
     jr nz,band_foot
-    ld a,87
+    ld a,95                 ; to line 102: it is cut off there
     sub d
     ld b,a
     ld hl,$d228
@@ -3189,11 +3192,6 @@ band_foot:
     ldh a,[$db]
     ldh [$47],a
     ret
-line_e:                     ; the end of line e
-    ldh a,[$44]
-    cp e
-    jr nz,line_e
-    jp hblank_next
 blank_below:                ; 17: rows 24 to 31 of the map, once: nothing else uses them
     call grey_system
     ld e,$20
@@ -5520,7 +5518,7 @@ title_cell:
     ret
 ; High memory: fff2 the title's length, f3 where it has scrolled to, f4 every other frame, f5
 ; frames to wait, f6 at its end, f7 its last letter; ffeb-fff0 the last stop, fff1 a console.
-; The lines the screen stops at: 7 the icons' row, 15 the picture's, 103 the title's, 114 a
+; The lines the screen stops at: 7 the picture's rows, 95 the icons', 103 the title's, 114 a
 ; blank row, 119 the console, 144 the top again. On Color only from the title on.
 stops_on:
     ld a,[$d43c]
@@ -5556,7 +5554,7 @@ stops_picture:
     ldh [$c0],a
     ldh [$c6],a
     ld hl,$ffce
-    ld [hl],$18
+    ld [hl],8
     ld l,$ef
     ld [hl],7
     inc l
@@ -5606,7 +5604,7 @@ stops_copy:
     jr nz,stops_copy
     ret
 stops:
-    db 0,0,$08,$1b,15,$c6
+    db 0,0,$18,$1b,95,$c6
     db 0,0,$10,$1b,103,$cc
     db 0,5,0,0,114,$d2
     db 0,$f5,0,0,119,$d8
@@ -6167,7 +6165,7 @@ show_sides6:
     ret z
     and 1
     jr z,no_left_text
-    ld hl,$c145+40
+    ld hl,$c145+20
     ld de,$0001
     ld c,16
     call block
@@ -6175,7 +6173,7 @@ no_left_text:
     ldh a,[$e1]
     and 2
     jr z,no_right_text
-    ld hl,$c145+56
+    ld hl,$c145+36
     ld de,$2c01
     ld c,16
     call block
@@ -6194,14 +6192,14 @@ no_black:
     ldh a,[$e1]
     and 1
     jr z,no_left_attr
-    ld hl,$9840
+    ld hl,$9820
     ld de,$0b00             ; bank 1, palette 3
     call block28
 no_left_attr:
     ldh a,[$e1]
     and 2
     jr z,no_right_attr
-    ld hl,$9850
+    ld hl,$9830
     ld de,$0b00
     call block28
 no_right_attr:
@@ -6303,22 +6301,22 @@ clear_sides6:               ; not by a flush: the text buffer may be the next sc
     or a
     ret z
     call black              ; so neither half of the change can be seen
-    ld hl,$c145+40
+    ld hl,$c145+20
     ld de,$2000
     ld c,16
     call block
-    ld hl,$c145+56          ; a side that isn't up is blank already
+    ld hl,$c145+36          ; a side that isn't up is blank already
     call block
-    ld hl,$9840
+    ld hl,$9820
     call block28
-    ld hl,$9850
+    ld hl,$9830
     call block
     ld a,1
     ldh [$4f],a
-    ld hl,$9840             ; blank cells use palette 0 again
+    ld hl,$9820             ; blank cells use palette 0 again
     ld de,0
     call block28
-    ld hl,$9850
+    ld hl,$9830
     call block
     xor a
     ldh [$4f],a
@@ -6774,7 +6772,7 @@ split_draw:                 ; a = tile, e = step, d = attribute, c = column of t
     and 31
     ld h,$9c
 split_at:
-    add $40
+    add $20
     ld l,a
     ld c,11
 split_cell:
@@ -6908,7 +6906,7 @@ noises:
     db $20,$c1,$63,$c0
     db $10,$1b,$44,$c0
 
-; Tags such as [3DS eShop] have an icon above the cartridge, so titles leave them out, and
+; Tags such as [3DS eShop] have an icon under the cartridge, so titles leave them out, and
 ; a version's [Japan] too. docs/TAGS.md has the rules.
 plain:                      ; 9: de = a name -> hl = the text to show
     ld h,d
@@ -7200,12 +7198,12 @@ title:
     db 0
 
 ; ---------------------------------------------------------------- part 9 of the file
-; The spinner, the start screen, the icons over a cartridge, the title and top line, and
+; The spinner, the start screen, the icons under a cartridge, the title and top line, and
 ; everything an original Game Boy does for its shelf.
 piece18:
 part9:
     dw part9,turn,start_words,grey_new,sort_sector,grey_up,button,grey_half9,grey_alone,columns
-    dw console_tiles,grey_off,icons
+    dw console_tiles,grey_off,icons,sink_alone
 turn:
     ldh a,[$4f]
     ld c,a
@@ -7447,34 +7445,35 @@ console_tile:               ; b bytes from hl to de
     jr nz,console_tile
     ret
 ; Up to 16 tiles of icons sit in the spare ends of the art file's tiles, so they are in video
-; memory with the picture; ff89 has their palette, ff91 how many. They go in row 1.
+; memory with the picture; ff89 has their palette, ff91 how many. They go in row 12, under the
+; cartridge, from its left edge; 16 start a column sooner, to end with the screen.
 icon_place:                 ; b = how many, c = 0; hl in the text, de on the screen; z when none
     ldh a,[$91]
     ld b,a
     dec a
     cp 16
     jr c,some_icons
+no_icons:
     xor a
     ret
 some_icons:
-    ld a,20
-    sub b
-    srl a
+    ldh a,[$86]             ; nor while the cartridge is still to come up
+    or a
+    jr nz,no_icons
+    ld hl,$c145+245
+    ld de,$9985
     ld c,a
-    add $20
-    ld e,a
-    ld d,$98
-    ld a,c
-    add $59
-    ld l,a
-    ld h,$c1
-    ld c,0
+    bit 4,b
+    jr z,icons_from
+    dec l
+    dec e
+icons_from:
     or 1
     ret
-icons:                      ; 12: Color, tiles ee-fd of bank 1 in palette 2
+icons:                      ; 12: on Color tiles ee-fd of bank 1 in palette 2
     ldh a,[$4f]
     inc a
-    ret z
+    jp z,grey_icons
     call icon_place
     ret z
     push hl
@@ -7835,7 +7834,7 @@ map_column:
     ld c,1
 column_from:
     ld a,l
-    add $40                 ; row 2
+    add $20                 ; row 1
     ld e,a
     ld d,$9c
 column_cell:
@@ -7854,7 +7853,7 @@ column_low:
     cp $9d
     jr nz,column_cell
     ld a,e
-    cp $a0
+    cp $80
     jr c,column_cell
     inc l
     bit 5,l
@@ -7876,9 +7875,7 @@ paper:
     ld c,a
     ld hl,$8fd0
     call paper_tile
-    ld hl,$8100
-    call paper_tile
-    ld hl,$9da0             ; all of the map but the picture's rows and the icons'
+    ld hl,$9d80             ; all of the map below the picture's rows
     ld b,$fd
 map_paper:
     call vwait
@@ -7887,7 +7884,6 @@ map_paper:
     ld a,h
     cp $a0
     jr nz,map_paper
-    call grey_no_icons
     call columns
     call grey_icons
     ld a,$5a
@@ -8023,13 +8019,13 @@ vblank_start:
     cp 144
     jr nz,vblank_start
     ret
-grey_no_icons:              ; row 1 of the picture's map: the paper, by the text's numbering
-    ld hl,$9c00
+grey_no_icons:              ; row 12 of the picture's map: the paper, whose number is the same either way
+    ld hl,$9d80
 no_icon:
     call vwait
-    ld [hl],$10
+    ld [hl],$fd
     inc l
-    bit 6,l
+    bit 5,l
     jr z,no_icon
     ret
 grey_icons:
@@ -8045,9 +8041,9 @@ grey_icons:
 grey_icon:
     ld a,e
     and 31
-    add $20
+    add $80
     ld l,a
-    ld h,$9c
+    ld h,$9d
     call vwait
     ld [hl],c
     inc e
@@ -8055,6 +8051,10 @@ grey_icon:
     dec b
     jr nz,grey_icon
     ret
+sink_alone:                 ; 13: as it goes into the slot
+    call icons_away
+    call grey_system
+    ret nz
 grey_alone:                 ; 8: only the middle cartridge
     call across_from
     ld b,4
@@ -9162,14 +9162,11 @@ pocket_map:                 ; what the Pocket's front has in other places
     ret
 
 ; ---------------------------------------------------------------- a store's icon, in its colours
-; It is on lines 8 to 15 in palette 3, which is the neighbours' greys from line 16 on. So its
-; colours go in as the screen starts, and the greys come back in the blank after line 15.
+; It is on lines 96 to 103 in palette 3, which is the neighbours' greys above it. So its colours
+; go in as line 95's drawing ends, and the greys come back below.
 ; They are at D508, behind the line colours, with $49 at D501. In the OS's own ROM, for parts
 ; 8 and 9. Nothing else needs what was in palette 3.
 piece33:
-store_sink:                 ; the neighbours have gone, so its colours can stay
-    call stops_off
-    jr store_in
 store_first:                ; as the icons go up: now, unless something on screen is in greys
     ldh a,[$e1]
     or a
@@ -9177,26 +9174,34 @@ store_first:                ; as the icons go up: now, unless something on scree
     ldh a,[$40]
     bit 3,a
     ret nz
-store_in:                   ; z when there are any
+    call store_known
+    ret nz
+    jp set_colours
+store_known:                ; z when there are any, at hl
     ld hl,$d500
     ld a,[hl+]
     cp $53
     ret nz
     ld a,[hl]
     cp $49
-    ret nz
     ld l,8
-    jp set_colours
+    ret
 paint_store:                ; a frame without line colours
     call blank_tick
-store_only:                 ; from the vertical blank
-    call store_in
+store_only:                 ; before line 95
+    call store_known
     ret nz
+store_wait:
+    ldh a,[$44]
+    cp 95
+    jr nz,store_wait
+    call store_line
 store_out:
     ldh a,[$44]
-    cp 15
+    cp 103
     jr nz,store_out
     ld hl,store_greys
+store_line:
     ld b,1
     ld e,$98
     jp stream
@@ -9440,3 +9445,18 @@ help_letters:               ; c of them from hl to de
     dec c
     jr nz,help_letters
     ret
+piece38:
+; ---------------------------------------------------------------- the last of a frame's colours
+; For part 8, in a routine of the OS's ROM that nothing calls.
+paint_end:
+    push hl
+    call store_only         ; the icons' row
+    pop hl
+    ld b,4
+    ld e,$a0
+    jp stream
+line_e:                     ; the end of line e
+    ldh a,[$44]
+    cp e
+    jr nz,line_e
+    jp hblank_next

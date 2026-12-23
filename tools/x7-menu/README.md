@@ -83,7 +83,7 @@ parks in bank 1 9000, out of sight. Flags D690-D692; the OS itself uses D696.
 The code is scattered over many pieces (`patch_screen.py` lists them) and almost every spare byte is used. Among them are
 BC20-BCFF of parts 6, 7, 8 and 9 and the ends of part 5, which the stock code leaves alone, and five stock
 library routines below 8000 that nothing calls (2E9C, 3C40, 6C69, 6D8C and 6E6B). Those five hold part 8's
-code, and only part 8 may call them. A sixth (05A0) holds part 9's `pocket_map`. The FF bytes from 060D to
+code, and only part 8 may call them. So does 6E0E. Another (05A0) holds part 9's `pocket_map`. The FF bytes from 060D to
 066F are not spare: the in-game menu keeps the stack pointer and more there. More of them in part 4 (B81E-B8B4) and part 5 (BA83-BAD2) hold those parts' own.
 
 **The title** is under the cartridge, and scrolls when it is too long. **A game with versions** splits:
@@ -216,17 +216,20 @@ The code for these is in parts 6, 7 and 9 of the menu, called through `far6`, `f
 and older art still works: sector 0 has the strip's palette at 142 (8 bytes) and its length in tiles
 at 150 (0 to 16), then the length of the original's strip plus 1 at 151 (0 in older art: the same); Color tiles are at 4320; the original's grey tiles, eight each, at 1392 and 2416.
 
-A store's icon has a palette of its own on Color: palette 3, which the neighbours are grey in from
-line 16 on. The strip is lines 8 to 15, so while the menu waits for a button the store's colours go
-in during the vertical blank, and the greys come back in the blank after line 15. That was a
-rewrite of palette 4 with what it already held, so there are no more writes
-between lines than before.
+The strip is row 12 of the map, lines 96 to 103, straight under the cartridge (rows 1 to 11) and from its
+left edge. Sixteen tiles start a column sooner, to end with the screen. It goes before the cartridge
+sinks into the console, and waits until one that comes up has arrived.
+
+A store's icon has a palette of its own on Color: palette 3, which the neighbours are grey in above it.
+So while the menu waits for a button the store's colours go in as line 95's drawing ends, and the greys
+come back after line 103.
 
 - Bit 15 of the strip's n'th colour is set if tile n (0 to 3) is part of the store's icon.
 - Its palette is 8 bytes at 5384 of the file, with a `$49` mark at 5377. They are behind the line
   colours, so they load with them, to D508 and D501. A folder of 512 or more does without.
 - It works with the line colours off too. While the neighbours load, the icon is in the greys.
-- The code is at 70FB (`piece32`), in a stock routine that nothing calls. The menu needs art from this
+- The code is at 70FB (`piece33`), in a stock routine that nothing calls, and the end of a frame's
+  colours at 6E0E (`piece38`), in another. The menu needs art from this
   version of `x7_icons.py`, and an older menu shows this art's store icons in the wrong colours.
 
 ## Colours line by line

@@ -2,7 +2,7 @@
 
 Tags tell the menu where a copy came from, which region it is for and what it can do. Names on the card are never changed; the menu shows a picture in place of a tag.
 
-The Omega DE, GBA Pro and GBA Mini / X5 menus read tags. The GB X7 menu shows the icons in a strip above the cartridge. They are made with its artwork, so [convert it again or run `x7_icons.py`](../README.md#everdrive-gb-x7-1) after changing a tag. Its source icons are simpler versions of the ones below, in colour on a Game Boy Color and white on an original Game Boy.
+The Omega DE, GBA Pro and GBA Mini / X5 menus read tags. The GB X7 menu shows the icons in a strip under the cartridge, from its left edge. They are made with its artwork, so [convert it again or run `x7_icons.py`](../README.md#everdrive-gb-x7-1) after changing a tag. Its source icons are simpler versions of the ones below, in colour on a Game Boy Color and white on an original Game Boy.
 
 ## Tags in file and folder names
 

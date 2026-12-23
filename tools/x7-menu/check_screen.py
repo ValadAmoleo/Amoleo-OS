@@ -230,43 +230,50 @@ def tags(colour):
     def icons(n):
         def check(c):
             _same(c.mem[0xff91], n)
-            colours((40, 8, 120, 16), 2)(c)
+            colours((40, 96, 120, 104), 2)(c)
             if colour:                          # in their own palette, not the letters'
-                _same(sum(cell in (0x0a, 0x0b) for cell in c.vram[1][0x1820:0x1834]), n)
+                _same(sum(cell in (0x0a, 0x0b) for cell in c.vram[1][0x1980:0x1994]), n)
         return check
     # what an original Game Boy has no use for is left out of its strip
     mixed = tree({'GB': {'Backups': ['Both', 'Only Color']}}, None, {'Both': ((2,), None, ('link', 'colour')), 'Only Color': ((), None, ('colour',))})
     alone = tree({'GB': {'Backups': ['Both']}}, None, {'Both': ((2,), None, ('link',))})
     strips = []
-    go(mixed, [lambda c: strips.append(c.picture().crop((0, 8, 160, 16))), icons(5 if colour else 3), RIGHT, see('Only Color'),
+    go(mixed, [lambda c: strips.append(c.picture().crop((0, 96, 160, 104))), icons(5 if colour else 3), RIGHT, see('Only Color'),
                lambda c: _same(c.mem[0xff91], 2 if colour else 0)], colour)
-    go(alone, [lambda c: strips.append(c.picture().crop((0, 8, 160, 16))), icons(3)], colour)
+    go(alone, [lambda c: strips.append(c.picture().crop((0, 96, 160, 104))), icons(3)], colour)
     _same(strips[0].tobytes() == strips[1].tobytes(), not colour)
     go(tree({'GB': {'Backups': games}}, {games[1]: ['[Japan]', 'Rev A [USA]']}, marks),
        [see('Adventure Island', '3DS'), icons(3), SELECT, *[DOWN] * 4, A, *menu('Favourites', colour), see('Adventure Island', '['), B, B,
         RIGHT, see('Pinball'), icons(5), A, see(['Pinball', 'Original'], 'Pinball.gb'), RIGHT, see('Rev A', 'USA'), RIGHT, see('Original', 'Japan'),
         B, see('Pinball')], colour)
+    # sixteen tiles end with the screen
+    full = tree({'GB': {'Backups': ['Full']}}, None, {'Full': ((2, 3), 'EVER', ('link', 'clock', 'rumble', 'motion', 'colour'))})
+    for folder in full['SYSTEM']['SLOT']['CARTS']['X7'].values():
+        for name in folder:
+            folder[name] = folder[name][:x7_icons.COUNT] + bytes([16, 17]) + folder[name][x7_icons.COUNT + 2:]
+    go(full, [see('Full'), lambda c: _same(c.vram[1][0x1980:0x1994], bytes(4) + bytes(c.vram[1][0x1984:0x1994])) if colour else None,
+              lambda c: _same(0 in c.vram[1][0x1984:0x1994], False) if colour else None], colour)
 
 
 def stores(colour):
-    """A store's icon has its own colours, from the palette the neighbours are grey in just below it."""
+    """A store's icon has its own colours, from the palette the neighbours are grey in just above it."""
     games = {'Alpha [3DS eShop]': ((2,), '3DS', ('link',)), 'Beta [Steam]': ((), 'STEAM', ()), 'Gamma': ((2,), None, ('clock',))}
     greys = bytes.fromhex('0000a5144a29ef3d')
 
-    def shown(store, first, wide):
+    def shown(store, first, wide, top=8):      # with nothing in greys, they may be in from the start
         def check(c):
             if not colour:
                 return
             words = [r | g << 5 | b << 10 for r, g, b in map(gbc_art._five, ((0, 0, 0), *x7_icons.COLOURED[store][0]))] if store else []
             own = b''.join(w.to_bytes(2, 'little') for w in words) or greys
-            _same([c.last[y][5][24:32] for y in range(8, 17)], [own] * 8 + [greys])
-            cells = [cell for cell in c.vram[1][0x1820:0x1834] if cell]
+            _same([c.last[y][5][24:32] for y in range(top, 104)], [greys] * (96 - top) + [own] * 8)
+            cells = c.vram[1][0x1985:0x1994]                # from the cartridge's left edge
             _same([n for n, cell in enumerate(cells) if cell == 0x0b], list(range(first, first + wide)))
         return check
     look = [see('Alpha'), shown('3DS', 2, 1), RIGHT, see('Beta'), shown('STEAM', 0, 2), RIGHT, see('Gamma'), shown(None, 0, 0), LEFT, see('Beta'), shown('STEAM', 0, 2)]
     go(tree({'GB': {'Backups': list(games)}}, None, games), look, colour)
     go(tree({'GB': {'Backups': list(games)}}, None, games), [*menu('Appearance', colour), A, see('Theme' + 'Light'.rjust(13)), B, B, *look], colour)
-    go(tree({'GB': {'Backups': list(games)[:1]}}, None, games), [shown('3DS', 2, 1)], colour)
+    go(tree({'GB': {'Backups': list(games)[:1]}}, None, games), [shown('3DS', 2, 1, 96)], colour)
     # and with the line colours off
     go(tree({'GB': {'Backups': list(games)}}, None, games), [SELECT, RIGHT, see('Beta'), shown('STEAM', 0, 2)], colour, [4, 4, 4, 12, 12, 12, 0, 0, 0])
 
@@ -934,7 +941,7 @@ def starting(colour):
         return step(self, pc)
     Shown.step = watch
     try:
-        go(tree(SHELF), [RIGHT, film, A], colour)
+        go(tree(SHELF, None, {'Wario Land': ((2,), '3DS', ('link',))}), [RIGHT, film, A], colour)
     except Loaded:
         pass
     finally:
@@ -944,16 +951,51 @@ def starting(colour):
     still, frames = films[0]
     down = 0
     for n, now in enumerate(frames):            # the same cartridge all the way down, into a console that stays put
-        if len(now.crop((40, 16, 120, 104)).getcolors()) == 1:
+        if len(now.crop((40, 8, 120, 104)).getcolors()) == 1 or down >= 90:      # the ring may be up by now
             break
-        lower = next((d for d in range(down, 88) if not ImageChops.difference(now.crop((40, 16 + d, 120, 104)), still.crop((40, 16, 120, 104 - d))).getbbox()), None)
+        lower = next((d for d in range(down, 96) if not ImageChops.difference(now.crop((40, 8 + d, 120, min(104, 96 + d))), still.crop((40, 8, 120, min(96, 104 - d)))).getbbox()), None)
         assert lower is not None, f'frame {n}: not the cartridge, {down} lines down or more'
         assert not ImageChops.difference(now.crop((0, 120, 160, 144)), still.crop((0, 120, 160, 144))).getbbox(), f'frame {n}: the console changed'
+        assert not lower or len(now.crop((40, 96 + lower, 120, 104)).getcolors() if lower < 8 else [1]) == 1, f'frame {n}: the icons are still there'
         down = lower
     assert down > 70, f'only went {down} lines down'
 
 
-SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
+def rising(colour):
+    """After switching on, the last game's cartridge comes up, and then its icons."""
+    data = tree(SHELF, None, {'Wario Land': ((2,), '3DS', ('link',))}, registry=True)
+    data['GBCSYS'].update({'favourites.bin': bytes(512), 'recentlist.bin': bytes(1024)})
+    found = []
+
+    def here(c):
+        at = 0xc6f3 + c.mem[0xbc84] * 4
+        found.append((bytes(c.mem[0xbca0:0xbcac]) + bytes(c.mem[at:at + 4]), c.picture()))
+    go(Card(data), [RIGHT, see('Wario Land'), here], colour)
+    data['GBCSYS']['recentlist.bin'] = (bytes(0xc8) + b'\x5a\xa5' + found[0][0]).ljust(1024, b'\0')
+    frames, inside = [], Shown.step
+
+    def step(self, pc):
+        if self.mem[0xff86] and self.film is None:      # from when it is known to come up
+            self.film = frames
+        return inside(self, pc)
+    Shown.step = step
+    try:
+        go(Card(data), [see('Wario Land'), lambda c: frames.append(c.picture())], colour)
+    finally:
+        Shown.step = inside
+    still, cart = found[0][1], (40, 8, 120, 104)
+    _same(frames[-1].crop(cart).tobytes(), still.crop(cart).tobytes())
+    from PIL import ImageChops
+    ups, blank = [], still.getpixel((36, 100))
+    for now in frames:
+        up = next((d for d in range(0, 96, 6) if not ImageChops.difference(now.crop((40, 8 + d, 120, min(104, 96 + d))), still.crop((40, 8, 120, min(96, 104 - d)))).getbbox()), None)
+        if up is not None:
+            ups.append(up)
+            assert up not in range(1, 8) or set(now.crop((40, 96 + up, 120, 104)).getdata()) == {blank}, f'its icons are there {up} lines too soon'
+    assert ups == sorted(ups, reverse=True) and len(set(ups)) > 12, f'it came up by way of {ups}'
+
+
+SCENARIOS = [shelf, rising, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
              sorting, cached, ring, holding, starting]
 
 
