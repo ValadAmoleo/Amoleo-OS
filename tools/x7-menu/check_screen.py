@@ -213,20 +213,43 @@ def tags(colour):
             _same(c.mem[0xff91], n)
             colours((40, 8, 120, 16), 2)(c)
             if colour:                          # in their own palette, not the letters'
-                _same(sum(cell == 0x0a for cell in c.vram[1][0x1820:0x1834]), n)
+                _same(sum(cell in (0x0a, 0x0b) for cell in c.vram[1][0x1820:0x1834]), n)
         return check
     # what an original Game Boy has no use for is left out of its strip
-    mixed = tree({'GB': {'Backups': ['Both', 'Only Color']}}, None, {'Both': ((2,), None, ('link', 'colour', 'advance')), 'Only Color': ((), None, ('colour', 'player'))})
+    mixed = tree({'GB': {'Backups': ['Both', 'Only Color']}}, None, {'Both': ((2,), None, ('link', 'colour')), 'Only Color': ((), None, ('colour',))})
     alone = tree({'GB': {'Backups': ['Both']}}, None, {'Both': ((2,), None, ('link',))})
     strips = []
-    go(mixed, [lambda c: strips.append(c.picture().crop((0, 8, 160, 16))), icons(6 if colour else 3), RIGHT, see('Only Color'),
-               lambda c: _same(c.mem[0xff91], 3 if colour else 0)], colour)
+    go(mixed, [lambda c: strips.append(c.picture().crop((0, 8, 160, 16))), icons(5 if colour else 3), RIGHT, see('Only Color'),
+               lambda c: _same(c.mem[0xff91], 2 if colour else 0)], colour)
     go(alone, [lambda c: strips.append(c.picture().crop((0, 8, 160, 16))), icons(3)], colour)
     _same(strips[0].tobytes() == strips[1].tobytes(), not colour)
     go(tree({'GB': {'Backups': games}}, {games[1]: ['[Japan]', 'Rev A [USA]']}, marks),
-       [see('Adventure Island', '3DS'), icons(4), SELECT, *[DOWN] * 4, A, START, A, see('Adventure Island', '['), B, B,
+       [see('Adventure Island', '3DS'), icons(3), SELECT, *[DOWN] * 4, A, START, A, see('Adventure Island', '['), B, B,
         RIGHT, see('Pinball'), icons(5), A, see(['Pinball', 'Original'], 'Pinball.gb'), RIGHT, see('Rev A', 'USA'), RIGHT, see('Original', 'Japan'),
         B, see('Pinball')], colour)
+
+
+def stores(colour):
+    """A store's icon has its own colours, from the palette the neighbours are grey in just below it."""
+    games = {'Alpha [3DS eShop]': ((2,), '3DS', ('link',)), 'Beta [Steam]': ((), 'STEAM', ()), 'Gamma': ((2,), None, ('clock',))}
+    greys = bytes.fromhex('0000a5144a29ef3d')
+
+    def shown(store, first, wide):
+        def check(c):
+            if not colour:
+                return
+            words = [r | g << 5 | b << 10 for r, g, b in map(gbc_art._five, ((0, 0, 0), *x7_icons.COLOURED[store][0]))] if store else []
+            own = b''.join(w.to_bytes(2, 'little') for w in words) or greys
+            _same([c.last[y][5][24:32] for y in range(8, 17)], [own] * 8 + [greys])
+            cells = [cell for cell in c.vram[1][0x1820:0x1834] if cell]
+            _same([n for n, cell in enumerate(cells) if cell == 0x0b], list(range(first, first + wide)))
+        return check
+    look = [see('Alpha'), shown('3DS', 2, 1), RIGHT, see('Beta'), shown('STEAM', 0, 2), RIGHT, see('Gamma'), shown(None, 0, 0), LEFT, see('Beta'), shown('STEAM', 0, 2)]
+    go(tree({'GB': {'Backups': list(games)}}, None, games), look, colour)
+    go(tree({'GB': {'Backups': list(games)}}, None, games), [START, DOWN, A, see('Theme: Light'), B, *look], colour)
+    go(tree({'GB': {'Backups': list(games)[:1]}}, None, games), [shown('3DS', 2, 1)], colour)
+    # and with the line colours off
+    go(tree({'GB': {'Backups': list(games)}}, None, games), [SELECT, RIGHT, see('Beta'), shown('STEAM', 0, 2)], colour, [4, 4, 4, 12, 12, 12, 0, 0, 0])
 
 
 def _same(got, want):
@@ -713,7 +736,7 @@ def starting(colour):
     assert down > 70, f'only went {down} lines down'
 
 
-SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, settings, pinned, themes, consoles, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
+SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, pinned, themes, consoles, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
              sorting, ring, holding, starting]
 
 
