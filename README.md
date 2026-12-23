@@ -155,7 +155,7 @@ Games/
           Drill Dozer [English Translation].gba
 ```
 
-- **Shelves:** any folder of games inside a system folder, up to 16 per system. Typical shelves separate backups, alternates and demos.
+- **Shelves:** any folder of games inside a system folder, up to 16 per system and **300 games on each**. Other versions of a game don't count. Split a bigger set into several shelves. Typical shelves separate backups, alternates and demos.
 - **Games:** a folder holding a file of the same name. The GB X7 needs the folder; the GBA menus also accept a loose file.
 - **Versions:** sub-folders of a game, up to 15 besides the original, shown by folder name. Keep file names unique within a system, as saves and artwork are matched by name.
 - **Tags:** names and small marker files set each cartridge's flag, symbols and source icon. See [tags](docs/TAGS.md).
@@ -275,7 +275,7 @@ In the box and manual viewers, the D-pad moves, **R** or **A** zooms in, **L** z
 | Select + Start | Line colours off and on (Game Boy Color); a small magenta square in the top right corner shows they are off |
 | Start | Settings, favourites, help and the EverDrive's settings |
 
-The **list of letters** works as on the GBA cartridges. It does not open on a shelf of 448 games or more.
+The **list of letters** works as on the GBA cartridges.
 
 In the box viewer, **Left** and **Right** turn the box (smoothly on a Game Boy Color, for as long as you hold them), and **Up** and **Down** tilt it. Switching between the two goes back to the front or back first, then moves one step. **A** at any angle shows the most visible side as a full picture, and **A** again zooms in on the front or back, where the D-pad moves around. **B** goes back a step.
 
