@@ -7,7 +7,7 @@ Run from a folder outside the repo that holds the stock file as `out/GBCOS.BIN`
 (SHA-256 `c61824768584b01f7fabe290eccc5dd9e10d78c49cc948a9addba1fb86204635`);
 `<x7>` is this folder:
 
-    python <x7>/patch_screen.py                          # writes out/GBCOS-screen.BIN
+    python <x7>/patch_screen.py                          # writes out/GBCOS-screen.BIN and out/TURNCODE.BIN
     python <x7>/check_screen.py [scenario ...]           # every feature, both consoles, in about a minute
     python <x7>/emulate.py [stock|patched]               # real OS code on a fake card
     python <x7>/sm83.py out/GBCOS.BIN > out/gbcos.asm    # disassemble
@@ -30,7 +30,9 @@ ROM's file name, so a renamed ROM needs converting again. An original Game Boy s
 same cartridge in the file's four greys (see **Original Game Boy**).
 
 To install the menu, copy the result over `GBCSYS/GBCOS.BIN` after backing the original
-up. To undo, copy the original back.
+up, and `TURNCODE.BIN` to `SYSTEM/SLOT/BOXES/X7/` for the smooth box (Color only; see
+**Turning smoothly**). Copy both each time: they must be from the same build. To undo, copy the
+original back.
 
 ## Layout of the stock file
 - File 0000-7FFF is ROM at 0000-7FFF. From 0x8000 on: 8 KB overlays that each run at A000.
@@ -200,7 +202,8 @@ too busy to do this (mostly while the neighbouring carts load).
 On a shelf, press **Select** and choose **View box art**. The line only shows for a game
 with box files.
 
-- **Left/Right** turn the box, a step a press: a face, then six angles to the next.
+- **Left/Right** turn the box, a step a press: a face, then six angles to the next. On Color it turns
+  smoothly, and on and on while held.
 - **Up/Down** tilt it from the front or back, 15 degrees a press or on and on while held, to the
   top or the underside.
 - A press across the way it has moved goes back to the face and takes one step that way: **Left/Right**
@@ -242,6 +245,22 @@ of the next step stops every few lines to do it (`turn_poll`). In the simulator,
 timed screen at normal speed, about 3 box lines in 10,000 are a frame late; none at double
 speed. A step is about 0.55 million machine cycles. Without
 `TURNDATA.BIN`, the arrows go from picture to picture.
+
+**Turning smoothly** (Color) is `spin.asm`, in `SYSTEM/SLOT/BOXES/X7/TURNCODE.BIN`: one file for every
+game, all our own code. The OS file has no room for it, so `turn_colour` reads it to work RAM when the
+viewer opens. It has a sum of part 8's code, and does nothing in another build. Without it, or on an
+original Game Boy, the box turns in the steps described above. The box files are the same.
+
+It draws two pictures for each of those angles, so 14 from side to side, at about 18 a second (2 to 4 frames
+each, in the simulator). It holds the faces by rows, not columns, so a tile's 8 pixels are 8 reads from one page,
+at places written into the code, and it block-copies each column of tiles while it draws the next. The edge between
+the faces is always between two tiles, and SCX keeps the box in the middle, so widths go a pixel at a
+time. The two pictures are in rows 3-14 and 19-30 of the map; it always stops with the first showing,
+as tilting needs, and blanks the second before a tilt.
+
+It uses C800-CFFF, so it leaves a folder of 68 entries or more to the stepped turn (a game's folder never
+has that many), all of work RAM banks 2-7 with the faces (what else is kept there is at the top of `spin.asm`), and
+`$40` in D5B4 to say it is in place. `draw_step` and `tilt_start` jump to it at CA80 and CA83.
 
 **Tilting** redraws nothing. The box stays in the map as it was drawn face on, with the top's two
 rows of tiles above it and the underside's below, and SCY is changed before every line to choose
@@ -307,4 +326,5 @@ $7F of bank 0).
   footer, sounds, the cartridge animation, scrolling titles, the split, the console, the box's tilt, the slide and the 3D box on an
   original Game Boy and the line interrupt they rely on.
 - The clock in the footer is read when the shelf is drawn, not while it waits.
+- The smooth turn has only run in the simulator.
 - Not done: back of cartridge.

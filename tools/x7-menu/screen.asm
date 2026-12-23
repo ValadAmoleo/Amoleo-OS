@@ -2441,6 +2441,11 @@ cross:
     call $b7ae              ; up to Games; the same direction moves to the next system
     jp $a30d
 
+is_plain:                   ; nz when the line colours are switched off
+    ld a,[static]
+    or a
+    ret
+
 piece11:
 sliding:                    ; e = the button; nz when it starts a slide
     ld a,[$d43c]
@@ -2670,8 +2675,7 @@ lines_gone:                 ; 3
 ; A magenta dot, 4 pixels square, near the top right corner while the line colours are
 ; switched off: sprite 0, showing tile $7f of bank 0, which no picture uses. Color only.
 dot:                        ; 8: once a frame while a button is waited for
-    ld a,[static]
-    or a
+    call is_plain
     jr z,dot_paint
     ldh a,[$4f]
     inc a
@@ -2693,8 +2697,7 @@ mark:                       ; show or hide the dot
     ld b,a
     inc a
     ret z
-    ld a,[static]
-    or a
+    call is_plain
     jr nz,mark_on
     ldh a,[$40]
     and $fd
@@ -2812,8 +2815,7 @@ roomy:                      ; carry when the list leaves D200-D5FF alone
 lines_on:                   ; z when there are line colours to show
     call roomy
     jr nc,lines_off
-    ld a,[static]
-    or a
+    call is_plain
     ret nz
     ld a,[$d500]
     cp $53
@@ -3746,6 +3748,11 @@ font_byte:
     or c
     jr nz,font_byte
     ret
+top_pals:                   ; a flat face's colours at the top
+    call vblank_line
+    ld hl,$d550
+    ld a,$80
+    ld b,64
 put_pal:                    ; a = first index, b = bytes, from hl
     ldh [$68],a
 put_byte:
@@ -3797,11 +3804,7 @@ turned_frame:
     jr nz,turned_frame
     ret
 flat_frame:
-    call vblank_line
-    ld hl,$d550             ; the colours at the top
-    ld a,$80
-    ld b,64
-    call put_pal
+    call top_pals
     ld a,$88                ; line 1 rewrites palette 1, and round the eight from there
     ldh [$68],a
 line_top:
@@ -3999,6 +4002,13 @@ face_picture:
     ld a,1
     ld [$d436],a
     jp read_box
+open_13:                    ; open the file whose name's last 13 letters are at hl, and read a sector
+    ld b,13
+    call copy_b
+    call open_file
+    ret nz
+    ld de,$d200
+    jp read_one
 open_box:                   ; z when the file for d430-d433 is open
     call box_path
     ld hl,box_file
@@ -4007,8 +4017,7 @@ open_box:                   ; z when the file for d430-d433 is open
     jr nz,colour_file
     ld hl,grey_file
 colour_file:
-    ld a,[static]
-    or a
+    call is_plain
     jr z,named_file
     ldh a,[$4f]
     inc a
@@ -4206,8 +4215,7 @@ no_carry:
     ld c,4
     call tile_sectors
     ret nz
-    ld a,[static]
-    or a
+    call is_plain
     jr nz,no_lines          ; the plain picture's file ends here
     ld c,3                  ; then the palettes for lines 1 to 143, to banks 3 to 5
 line_sector:
@@ -4227,11 +4235,7 @@ no_lines:
     ldh [$4f],a
     ldh [$42],a
     ldh [$43],a
-    call vblank_line
-    ld hl,$d550
-    ld a,$80
-    ld b,64
-    call put_pal
+    call top_pals
     ldh a,[$40]
     or $08
     ldh [$40],a
@@ -4414,20 +4418,21 @@ load_turn:
     ld [$d5b2],a
     ld [$d5b5],a
     ret
-turn_colour:
+turn_colour:                ; spin.asm turns it smoothly, if the card has the file
+    call box_path
+    ld hl,turn_code
+    ld de,$d415
+    call open_13
+    call z,$d200
+    ret z
+turn_steps:
     call box_path
     ld hl,turn_file
-    ld a,[static]
-    or a
+    call is_plain
     jr z,turn_named
     ld hl,flat_turn_file
 turn_named:
-    ld b,13
-    call copy_b
-    call open_file
-    ret nz
-    ld de,$d200
-    call read_one
+    call open_13
     ret nz
     ld c,2                  ; the faces' palettes, 96 bytes each
     ld de,$de00
@@ -4515,6 +4520,9 @@ banked:
     ret
 
 draw_step:
+    ld a,[$d5b4]            ; set by spin.asm
+    cp $40
+    jp z,spin_go
     ld a,[$d5b1]
     or a
     call z,set_up
@@ -4612,8 +4620,7 @@ thin_is_q:
     call copy_b
     xor a
     ld [$d43a],a
-    ld a,[static]
-    or a
+    call is_plain
     ret nz
     ld a,2
     ld [$d437],a            ; from now the lower rows' palettes go in every frame
@@ -4694,41 +4701,28 @@ poll_due:
     jr z,put_back
     dec a
     swap a                  ; 16 bytes a time
-    ld e,a
-    ld d,0
-    ld hl,$d200
-    add hl,de
+    ld l,a
+    ld h,$d2
     or $80
     ld c,2
-    jr poll_write
+    call pal_lines
+    jr poll_again
 put_back:
+    call upper_pals
+    jr poll_again
+upper_pals:                 ; the upper rows' six
     ld hl,$d550
     ld a,$80
     ld c,6
-poll_write:
+pal_lines:                  ; c palettes from hl to index a, one as each line ends
     ldh [$68],a
-poll_palette:
+pal_line:
     call hblank_next
-    ld a,[hl+]
-    ldh [$69],a
-    ld a,[hl+]
-    ldh [$69],a
-    ld a,[hl+]
-    ldh [$69],a
-    ld a,[hl+]
-    ldh [$69],a
-    ld a,[hl+]
-    ldh [$69],a
-    ld a,[hl+]
-    ldh [$69],a
-    ld a,[hl+]
-    ldh [$69],a
-    ld a,[hl+]
-    ldh [$69],a
+    call pal8
     dec c
-    jr nz,poll_palette
-    jr poll_again
-pal8:                       ; one palette; the turning, with less time, has its own
+    jr nz,pal_line
+    ret
+pal8:                       ; one palette
     ld a,[hl+]
     ldh [$69],a
     ld a,[hl+]
@@ -5106,8 +5100,7 @@ attr_row:
     cp 2
     ld a,c
     jr z,thin_pal
-    ld a,[static]
-    or a
+    call is_plain
     ld a,c
     jr z,banded
     srl a                   ; plain: a palette for every two rows
@@ -5164,6 +5157,8 @@ grey_turn_file:
     db "/TURNGREYBIN",0
 turn_file:
     db "/TURNDATABIN",0
+turn_code:
+    db "/TURNCODEBIN",0
 ; ---------------------------------------------------------------- the manual viewer
 ; "Read manual" in the same menu. A page is one file of screens in the box viewer's
 ; layout (see make_x7_manual.py): the whole page, then the zoomed grid, three across.
@@ -5187,12 +5182,7 @@ man_path:                   ; /SYSTEM/SLOT/MANUALS/X7/<hash> at d400; de = its e
 man_rows:                   ; page d5bc's last row to d5bb; nz when there is no manual
     call man_path
     ld hl,man_index
-    ld b,13
-    call copy_b
-    call open_file
-    ret nz
-    ld de,$d200
-    call read_one
+    call open_13
     ret nz
     ld hl,$d200
     ld a,[hl+]
@@ -5255,8 +5245,7 @@ man_show:                   ; the screen for d5bc and d431-d433; nz when it will
     inc a
     ld bc,$470c             ; "G", 12 sectors a screen: an original Game Boy
     jr z,man_kind
-    ld a,[static]
-    or a
+    call is_plain
     ld bc,$4310             ; "C", 16
     jr z,man_kind
     ld bc,$530d             ; "S", 13
@@ -8466,8 +8455,7 @@ tilt_foot:
     xor a
     ld [de],a
     pop bc
-    ld a,[static]
-    or a
+    call is_plain
     ret nz                  ; plain colours: one set of palettes
     ld a,[$d43e]            ; palette n goes in before the first line of row n + 1
     ld l,a
@@ -8641,6 +8629,12 @@ tilt_start:                 ; the end's tiles, palettes and map cells; nz when t
     ld a,[$d5b7]
     add 6
     ld c,a
+    ld a,[$d5b4]
+    cp $40
+    jr nz,end_steps
+    call spin_ends
+    jr end_there
+end_steps:
     ld hl,$de00
     call end_half
     call end_half
@@ -8707,17 +8701,6 @@ end_half:                   ; 192 bytes at hl in bank c to video memory at de
     call end_bytes
     pop bc
     pop hl
-    ret
-end_bytes:
-    ld a,e
-    and 15
-    call z,turn_poll
-    call vwait
-    ld a,[hl+]
-    ld [de],a
-    inc de
-    dec b
-    jr nz,end_bytes
     ret
 tilt_cells:                 ; two rows: tile c, b more each cell; attribute e, d more each row
     ld hl,$9c24
@@ -8946,18 +8929,19 @@ tilt_blank:
 tilt_next:
     dec b
     jr nz,tilt_drawing
-    ld a,[static]
-    or a
+    call is_plain
     ret nz
-    ld hl,$d550             ; the upper rows' palettes back
-    ld a,$80
-    ldh [$68],a
-    ld b,6
-tilt_back:
-    call hblank_next
-    call pal8
+    jp upper_pals
+end_bytes:
+    ld a,e
+    and 15
+    call z,turn_poll
+    call vwait
+    ld a,[hl+]
+    ld [de],a
+    inc de
     dec b
-    jr nz,tilt_back
+    jr nz,end_bytes
     ret
 tilt_end:                   ; upright again
     call vblank_line
@@ -8968,8 +8952,7 @@ tilt_end:                   ; upright again
     ldh [$42],a
     ld [$d43a],a
     ld [$d437],a
-    ld a,[static]
-    or a
+    call is_plain
     ret nz
     call grey_system
     ret z
