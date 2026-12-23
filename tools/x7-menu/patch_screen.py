@@ -48,10 +48,10 @@ HELP_UNUSED = (
 PICKER = 0x6991                         # the stock line picker draws, `call $09cc`, and waits, `call $1fb5`
 EXTRA = {6: (0xb30a, 512), 7: (0xb49d, 58), 9: (0xb663, 0)}
 # where our settings are kept, and flags in high memory, which the OS does not use
-FIXED = {'static': 0xc138, 'many': 0xff80}
+FIXED = {'static': 0xc138}
 MENU, MENU_SIZE = 0xce00, 1536           # where the programs in the card's own file run, and room for each
 # letters.asm's working memory, behind its code: the name being read is at d200, 233 bytes
-LETTERS = {'shown': 0xd152, 'starts': 0xd16e, 'panel': 0xd1a6, 'under': 0xd2f0, 'under_attrs': 0xd34a}
+LETTERS = {'shown': 0xd152, 'panel': 0xd1a6, 'under': 0xd2f0, 'under_attrs': 0xd34a}
 MENU_PATH = 'GBCSYS/AMOLEOOS.BIN'
 # spin.asm, in work RAM: its parts, where each runs and where its room ends. The first is read to D200
 # and reads the rest to C800-CFFF. `go` and `ends` are at the start of the last.
@@ -65,6 +65,9 @@ LAUNCH = 0xabc7                         # A on a file: `ld hl,$bc03`, then the l
 def off(address):
     return address if address < 0x8000 else CHUNK + address - 0xa000
 
+SHELF_GAMES = 300                       # the most entries the browser reads of a folder
+OS_ENTRIES = 1000                       # and the OS, of any other: 4 bytes each from c6f3
+LISTING, LISTING_END = 0x344f, 0x347f   # the end of its loop that lists a folder
 # Four stock routines pop their arguments and then move the stack back down over them. With
 # the line interrupt on, that would lose the address they return to: these read in place.
 UNSAFE = {
@@ -277,6 +280,7 @@ def build(stock: bytes):
     for address in (0x0dad, 0x0e28):
         assert d[address:address + 3] == b'\xcd' + MESSAGE.to_bytes(2, 'little')
         d[address + 1:address + 3] = labels['starting_message'].to_bytes(2, 'little')
+    symbols['shelf_limit'] = limit_shelves(d)
     # the wait for a button gets the colours rewritten in its pause
     assert d[0x1fd8:0x1fdb] == bytes.fromhex('cdc109')
     d[0x1fd8:0x1fdb] = bytes([0xcd]) + symbols['frame'].to_bytes(2, 'little')
@@ -362,10 +366,56 @@ def programs(symbols):
     return *blobs, records - MENU
 
 
+def limit_shelves(d):
+    """The browser reads no more than SHELF_GAMES entries of a folder. The end of the OS's loop that
+    lists one, which stops at 1000, stops there instead when A000-BFFF called: the browser. Opening
+    a file lists each folder on its path with the same loop, and those must still be found."""
+    assert hashlib.sha256(d[LISTING:LISTING_END]).hexdigest() == '58a68cf94db6c2d5fe6c2f30f7e07622f173e8d449bd69ba4c6b8d61c97343e8', 'not the loop that lists a folder'
+    blob, labels = assemble(f"""
+    jr nz,counted           ; its long name gave the id already
+    ld hl,sp+$12            ; the id, to its place in the list
+    ld a,[hl+]
+    ld [bc],a
+    inc bc
+    ld a,[hl+]
+    ld [bc],a
+    inc bc
+    ld a,[hl+]
+    ld [bc],a
+    inc bc
+    ld a,[hl]
+    ld [bc],a
+counted:
+    ld hl,sp+$02            ; no long name under way
+    ld [hl],0
+    ld hl,$c2f0             ; one more
+    ld e,[hl]
+    inc hl
+    ld d,[hl]
+    inc de
+    ld [hl],d
+    dec hl
+    ld [hl],e
+    ld hl,sp+$1b            ; who called
+    bit 7,[hl]
+    ld hl,{0x10000 - OS_ENTRIES}
+    jr z,full
+    ld hl,{0x10000 - SHELF_GAMES}
+full:
+    add hl,de
+    ld a,l                  ; 0 then
+    jp c,$3385              ; as much as there may be: done, with e = a
+    """, LISTING)
+    assert len(blob) <= LISTING_END - LISTING, f'the listing loop is {len(blob)} of {LISTING_END - LISTING} bytes'
+    d[LISTING:LISTING_END] = blob.ljust(LISTING_END - LISTING, b'\0')
+    return labels['full'] - 2               # where SHELF_GAMES is in it
+
+
 def restoring(stock, patched, symbols):
     """[(offset, length)] of the stock bytes that turn the running OS back into the stock one.
     Blank space we filled can stay, and so can code that is as good as what was there."""
     ours = [(a, a + len(old) // 2) for a, (old, _) in UNSAFE.items()]
+    ours.append((LISTING, LISTING_END))     # with the stock limit put back: see `companion`
     ours += [(a, end) if a < 0x8000 else (number * 0x2000 + a - 0xa000, number * 0x2000 + end - 0xa000) for number, a, end in (*LATER, *HELP_ROOM[1:])]
     # the first of HELP_ROOM has no caller only in our patch: the stock browser's long names use it
     found = []
@@ -394,6 +444,8 @@ def companion(stock, patched, symbols):
         record(at, length)
         copies.append((MENU_SIZE + len(out), at, length))
         out.extend(bytes(length))
+    record(symbols['shelf_limit'], 2)       # the stock browser lists up to 1000
+    out.extend((0x10000 - OS_ENTRIES).to_bytes(2, 'little'))
     out.append(0xff)
     print(f'menu: {len(menu)} of {MENU_SIZE} bytes, stock OS: {len(out)} of {MENU_SIZE}, letters: {len(letters)} of {LETTERS["shown"] - MENU}')
     assert len(menu) <= MENU_SIZE and len(out) <= MENU_SIZE, 'the menu file is too big'

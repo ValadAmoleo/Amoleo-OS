@@ -2,8 +2,8 @@
 ; GBCSYS/AMOLEOOS.BIN, in work RAM like menu.asm. A selects the first game with the chosen
 ; letter and B leaves the shelf as it was; either way the shelf is drawn again after this.
 ; A letter is a number here: 0 for what sorts before A, 1 to 26, and 27 for what sorts after Z.
-; The sort leaves the ones it saw in `initials` (bit 0 of the first byte is 0). A folder too full to
-; sort has none there, so its names are read here instead.
+; The sort leaves the ones it saw in `initials` (bit 0 of the first byte is 0). A shelf of one game is
+; not sorted, so its letter is read here.
     db 0,0,0,0
     ld a,4                  ; the browser's variables, and `get`
     ld [$bd08],a
@@ -29,37 +29,12 @@ no_colour:
     inc hl
     or [hl]
     jr nz,known
-    ld hl,0
-scan:
-    push hl
+    ld h,a                  ; none noted: one game
+    ld l,a
     call letter_at
-    ld [now],a
     ld hl,here
     call bit_of
-    ld b,a
-    and [hl]
-    jr nz,seen
-    ld a,b
-    or [hl]
     ld [hl],a
-    ld a,[now]
-    call start_of
-    pop de
-    push de
-    ld [hl],e
-    inc hl
-    ld [hl],d
-seen:
-    pop hl
-    inc hl
-    ld a,[$bc8c]
-    cp l
-    jr nz,scan
-    ld a,[$bc8d]
-    cp h
-    jr nz,scan
-    ld a,1
-    ld [scanned],a
 known:
     ld de,shown
     ld c,0
@@ -217,16 +192,7 @@ go:                         ; the first game with it
     add hl,bc
     ld a,[hl]
     ld [now],a
-    ld a,[scanned]
-    or a
-    jr z,search
-    ld a,[now]
-    call start_of
-    ld a,[hl+]
-    ld h,[hl]
-    ld l,a
-    jr found_it
-search:                     ; the names are in order: halve what is left until it is one
+                            ; the names are in order: halve what is left until it is one
     ld hl,0
     ld a,[$bc8c]
     ld e,a
@@ -300,13 +266,6 @@ letter_at:                  ; a = the letter of game hl
     sub 32
 big:
     jp letter_of
-start_of:                   ; hl = where letter a's first game is kept
-    add a
-    ld c,a
-    ld b,0
-    ld hl,starts
-    add hl,bc
-    ret
 row_of:                     ; hl + 5 * a
     ld c,a
     add a
@@ -495,8 +454,6 @@ put_next:
     ret
 
 colour:
-    db 0
-scanned:
     db 0
 now:
     db 0
