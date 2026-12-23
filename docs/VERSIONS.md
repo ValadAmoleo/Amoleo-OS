@@ -20,7 +20,7 @@ table** — including the ones it has not reached yet.
 | Save type in a game's options | Yes | Yes | No |
 | Hold Select to return | Yes | Yes | No |
 | In-game menu shortcuts | Yes | Yes | No |
-| Set the clock from our Settings | Yes | No: EverDrive menu | No: stock menu |
+| Set the clock from our Settings | Yes | No: EverDrive menu | Yes |
 | Shared saves ([save sync](SAVE_SYNC.md)) | Not yet | Not yet | Not yet |
 
 The original EZ-FLASH Omega is not a version of this fork: use the upstream
