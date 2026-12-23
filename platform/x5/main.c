@@ -75,7 +75,7 @@ static void Sort_file(unsigned count)
 /* The cartridge clock: the usual GPIO one, once the EverDrive switches it on. */
 void ed_rtc_on(void);void ed_rtc_off(void);
 void rtc_gpio_enable(void);void rtc_gpio_disenable(void);
-int rtc_get(u8 *data);int rtc_gettime(u8 *data);
+int rtc_get(u8 *data);int rtc_gettime(u8 *data);void rtc_set(u8 *data);
 static void rtc_enable(void){ed_rtc_on();rtc_gpio_enable();}
 static void rtc_disenable(void){rtc_gpio_disenable();ed_rtc_off();}
 
