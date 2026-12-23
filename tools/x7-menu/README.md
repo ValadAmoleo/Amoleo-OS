@@ -73,12 +73,18 @@ place of running the last game, which is still under Recently Played in **EverDr
 the shelf: the folders above are not browsed any more. On the shelf itself a tap
 of **B** does nothing, and holding it for a second opens the list of letters.
 
+**A shelf stops at 300 games** (`SHELF_GAMES` and `limit_shelves` in `patch_screen.py`). The OS's own loop that lists
+a folder, at 344F, stops at 1000. Ours stops at 300 when the browser called it, for any folder it lists. The games kept
+are the first 300 in the order the card holds them, which are then sorted; the rest are left out without a message.
+Finding a file lists each folder on its path with the same loop, and there it still reads 1000. The list then ends at
+CBA3 at most, so CE00-D5FF is always free for the menu, the letters and the line colours, and there is always room to
+sort. **Exit to stock OS** puts the 1000 back.
+
 **The list of letters** is `letters.asm`, the last part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like the
-Start menu, so it is not there on a shelf of 448 games or more. It covers up to five columns at the left of the
+Start menu. It covers up to five columns at the left of the
 map and puts back what was under them. `held_b` opens it. The sort notes which letters a folder has in
 `initials`, so opening it reads no more names than the current game's, and **A** finds the first game by halving
-the list (up to nine names). A folder of more than 332 games is not sorted, so there every name is read when the
-list opens. On Color the cartridges stay up behind it, without line colours, title or console. On an original
+the list (up to nine names). On Color the cartridges stay up behind it, without line colours, title or console. On an original
 Game Boy they go, as their picture and the letters use the same tile numbers. The shelf is drawn again
 afterwards. It has only run in the simulator.
 
@@ -124,8 +130,7 @@ room each. The hashes are at FFAC-FFBB, FFAB is the sector to come and FFFC the 
 `open_art` looks there first, and `sector_at` then takes each sector from there, or keeps what it
 reads from the card. A file always has to be read to its end, so a game at the side is too: it is
 the next one in the middle. A failed read spoils the hash. The box and manual viewers use the same
-banks and clear the hashes. None of it is used in a folder of 512 or more, whose list covers the
-line colours, so those two sectors would never be read.
+banks and clear the hashes.
 
 The stack is in bank 1 at the same addresses, so `cache_sector` copies two bytes at a time with
 interrupts off, about 5 ms a sector. In the simulator, which has no card delay, a step back to a
@@ -181,8 +186,7 @@ in blank space in the OS's own ROM (73E1-7CFF), which is now nearly full.
 **Start** opens our menu, laid out as the GBA one: six rows at a time, always the same size, with
 help for the chosen row under them. It is `menu.asm`, the first of three parts of `GBCSYS/AMOLEOOS.BIN`, read
 into CE00-D3FF each time, as the OS file has no room for it. Both files carry the same 4-byte
-mark, made from the menu's code; if the file is missing or another build's, or the folder has 448
-entries or more (their list reaches CE00), Start opens the stock main menu.
+mark, made from the menu's code; if the file is missing or another build's, Start opens the stock main menu.
 
 **EverDrive settings** changes the OS's own switches, C02D-C031 (1 = on: cheats, swap A/B, hide
 GBCSYS, Sys button, Pocket fix), the bytes its Options page changes. **Exit to stock OS** runs
@@ -240,7 +244,7 @@ come back after line 103.
 
 - Bit 15 of the strip's n'th colour is set if tile n (0 to 3) is part of the store's icon.
 - Its palette is 8 bytes at 5384 of the file, with a `$49` mark at 5377. They are behind the line
-  colours, so they load with them, to D508 and D501. A folder of 512 or more does without.
+  colours, so they load with them, to D508 and D501.
 - It works with the line colours off too. While the neighbours load, the icon is in the greys.
 - The code is at 70FB (`piece33`), in a stock routine that nothing calls, and the end of a frame's
   colours at 6E0E (`piece38`), in another. The menu needs art from this
@@ -265,8 +269,6 @@ too busy to do this (mostly while the neighbouring carts load).
   88 palettes, the 32 plain palette bytes, and a `$53` mark. They load into D200.
 - The code is in blank space in another 8 KB part of the menu (`piece15`, file 0x10768 on),
   reached from ROM through `far`, which maps part 8 with `$BD08` as the stock menu does.
-- The list of games (c6f3, 4 bytes each) shares that memory, so folders of 512 or more get
-  no line colours.
 - The slide rewrites the colours in every frame too.
 - The simulator does not model timing closely. Whether every write lands in the horizontal
   blank can only be judged on the cartridge.

@@ -1053,8 +1053,6 @@ stepped:
 ; A game folder is a shelf of its versions: versions_only trims its list to them, the
 ; plain ROM first as "Original", and the ordinary cartridge shelf draws it.
 pre:
-    ld a,[$bc8d]            ; for `roomy`, which cannot see it
-    ldh [$80],a
     ld a,[$bc9a]            ; something is waiting for this folder's list
     or a
     jp nz,waiting
@@ -1445,10 +1443,6 @@ kept:                       ; the same cartridge with other neighbours
     ret
 
 grey_others:                ; an original Game Boy
-    ldh a,[$80]
-    cp 2
-    ld a,1
-    ret nc                  ; the list of games is where its pictures are put together
     ld a,[$d692]
     or a
     jr nz,grey_move
@@ -1681,7 +1675,8 @@ no_high:
 ; The stock menu lists a folder in the order the card holds it. After it has counted
 ; the entries, sort their ids by name. The sort works inside the list's own memory
 ; (1000 ids, 4000 bytes): each id grows into a record of the id and the start of the
-; name, R bytes (12-44), then shrinks back. bc9c-bc9d n, bcbd R, bc9e-bc9f its end. A folder too big for 12-byte records stays in card order.
+; name, R bytes (13-44), then shrinks back. bc9c-bc9d n, bcbd R, bc9e-bc9f its end. The OS stops listing at
+; 300 entries (SHELF_GAMES in patch_screen.py), so there is room for 13 bytes each.
 count_sort:                 ; in place of the call that counts the folder
     call $b81d
     push de
@@ -1744,8 +1739,6 @@ size:
     jr c,size
 sized:
     ld a,b
-    cp 12
-    ret c
     ld [$bcbd],a
     add sp,$80              ; 230 bytes for one entry
     add sp,$9a
@@ -2363,9 +2356,6 @@ loading_again:              ; both print the name under the stock line
     call far7
     jp $09cc
 start_key:                  ; Start: our menu
-    ld a,[$bc8d]
-    cp 2
-    jr nc,stock_menu        ; a folder this full has taken the memory ours needs
     ld c,1
     call far6               ; e: 0 back to the shelf, 1 the EverDrive's menu, 2 a favourite
     ld a,1
@@ -2661,8 +2651,7 @@ box_cell:
 ; Blank space at A768 of another 8 KB part, reached through `far`. Nothing here may touch
 ; bc00-bcff, which belongs to whichever part is mapped. Line colours are at D200: 32 bytes
 ; of the top state, 88 palettes (one a line, palettes 4-7 in turn), 4 averages, a mark.
-; The list of games (c6f3, 4 bytes each) shares that memory, so none of this is used, and
-; D500 is never written, in a folder of 512 or more.
+; The list of games (c6f3, 4 bytes each) would reach it from 451 on, but the OS stops listing at 300.
 piece15:
 far5:                       ; the same for part 5
     ld a,5
@@ -2672,8 +2661,6 @@ bank8:                      ; what `far` runs, by number
     dw dot,file_open,read_one,save_list,name_get,save_settings,insert,rise,mirror_in
     dw blank_below,title_set,tick8,title_off,stops_off,help_stops
 lines_gone:                 ; 3
-    call roomy
-    ret nc
     xor a
     ld [$d500],a
     ldh a,[$4f]
@@ -2787,8 +2774,6 @@ switch:
     ld a,[static]
     xor 1
     ld [static],a
-    call roomy
-    jr nc,let_go
     ld a,[$d500]
     cp $53
     jr nz,let_go
@@ -2816,20 +2801,11 @@ pad:                        ; a = A, B, Select, Start held (bits 0-3)
     ldh [$00],a
     ld a,b
     ret
-roomy:                      ; carry when the list leaves D200-D5FF alone
-    ld a,[many]
-    cp 2
-    ret
 lines_on:                   ; z when there are line colours to show
-    call roomy
-    jr nc,lines_off
     call is_plain
     ret nz
     ld a,[$d500]
     cp $53
-    ret
-lines_off:
-    or 1
     ret
 
 load_lines:                 ; the next two sectors of the open art file -> D200
@@ -2837,8 +2813,6 @@ load_lines:                 ; the next two sectors of the open art file -> D200
     inc a
     ld c,5
     jp z,far9               ; an original Game Boy has its picture by now: up it goes
-    call roomy
-    ret nc
     xor a
     ld [$d500],a
     ld hl,$d200
@@ -3036,8 +3010,6 @@ moving:                     ; z when animation is on and there is a picture to m
     ld a,[$c136]
     and 2
     ret nz
-    call roomy
-    jp nc,lines_off
     ld a,[$d500]
     cp $53
     ret nz
@@ -3215,14 +3187,12 @@ below_byte:
 ; variables are swapped out with part 4), so this works from a copy at d5e0, and the OS's
 ; file calls run with part 4 mapped, as they do for the cartridge art. Both are done by
 ; a few bytes that run from work memory, where no part switch can reach them.
-; Working memory, all inside the D200 block that `roomy` guards:
+; Working memory:
 ; d200 sector, d400 path, d430 face, d431 zoom, d432 column, d433 row, d434 screen being
 ; built, d440 the OS's file, d530 guard's copy, d550 the view's palettes, d590 the menu's.
 offer:                      ; c = 5, from the launch menu: hl = its window, kept
     xor a
     ld [$d690],a
-    call roomy
-    ret nc
     push hl
     xor a                   ; upright: the last box may have been left tilted
     ld [$d5b6],a
@@ -5773,13 +5743,6 @@ our_menu:                   ; e: 0 back to the shelf, 1 the EverDrive's menu, 2 
     ld e,a
     ret
 menu_again:                 ; the menu itself is in menu.asm
-    ld a,[$d5e8]
-    add $40
-    ld a,[$d5e9]
-    adc 0
-    cp 2
-    ld e,1
-    ret nc                  ; the list of 448 games or more is where it would go
     ld b,3
     call load_menu
     ld e,1
@@ -7046,9 +7009,6 @@ noises:
 plain:                      ; 9: de = a name -> hl = the text to show
     ld h,d
     ld l,e
-    ldh a,[$80]
-    cp 2
-    ret nc                  ; a long list is in the way
     ld hl,$d600             ; d200 has the colours of the picture that is still up
 plain_to:
     ld b,60                 ; three lines
@@ -7685,9 +7645,6 @@ icon_plain:
 grey_new:                   ; 3: a new picture, unless this is a move along the shelf
     call grey_system
     ret nz
-    ldh a,[$80]
-    cp 2
-    ret nc
     ld a,[$d692]
     or a
     ret nz
@@ -7987,9 +7944,6 @@ column_low:
     jr z,map_column
     ret
 grey_up:                    ; 5: the picture is in: show it, or scroll to it
-    ldh a,[$80]
-    cp 2
-    ret nc
     ld a,[$d692]
     or a
     jr nz,grey_scroll
@@ -9155,9 +9109,6 @@ open_art:                   ; hl = where its path goes, the FIL before it; z whe
     ldh [$ab],a
     call grey_system
     jr z,from_card
-    ldh a,[many]
-    cp 2                    ; its last two sectors are never read in so big a folder
-    jr nc,from_card
     push hl
     ld c,15
     call far6
@@ -9564,13 +9515,6 @@ held_b:                     ; e = 2 -> on a shelf 0, for no button, if it is let
     ld a,[$bc86]
     cp 3
     ret nz
-    ld a,[$bc8c]
-    add $40
-    ld a,[$bc8d]
-    adc 0
-    cp 2
-    ld e,0
-    ret nc                  ; the list of 448 games or more is where the letters would go
     ld b,60
 held_frame:
     push bc

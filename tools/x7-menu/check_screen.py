@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 from emulate import A, B, DISK_WRITE, DOWN, LEFT, MOUNT, RIGHT, SELECT, START, UP, Card, Console    # noqa: E402,F401
-from patch_screen import build, companion, filled, restoring, spin                                                                  # noqa: E402
+from patch_screen import OS_ENTRIES, SHELF_GAMES, build, companion, filled, restoring, spin                              # noqa: E402
 import help_text                                                                                # noqa: E402
 import gbc_art                                                                                  # noqa: E402
 import make_x7_box                                                                              # noqa: E402
@@ -525,6 +525,7 @@ def stock_os(colour):
         for at, length in restoring(STOCK, ROM, SYM):
             now = c.mem[at:at + length] if at < 0x8000 else parts[at // 0x2000][at % 0x2000:at % 0x2000 + length]
             assert now == STOCK[at:at + length], f'{at:05x} is still ours'
+        _same(bytes(c.mem[SYM['shelf_limit']:SYM['shelf_limit'] + 2]), (0x10000 - OS_ENTRIES).to_bytes(2, 'little'))
         _same(c.mem[0xffff], 0)
         _same(bytes(c.mem[SETTINGS:SETTINGS + 16]), kept[0])
     keep = lambda c: kept.append(bytes(c.mem[SETTINGS:SETTINGS + 16]))
@@ -917,28 +918,6 @@ def letter_single(colour):
     go(tree({'GB': {'Backups': ['Tetris']}}), [B, lists(['T'], 'T'), A, see('Tetris')], colour, HELD)
 
 
-def letter_unsorted(colour):
-    """A folder of more than 332 is too full to sort: it is in the card's order, with no letters noted, and
-    they are read when they are asked for. So many games take minutes here, so a few are left like that."""
-    def unsort(c):
-        at = 0xc6f3
-        ids = [bytes(c.mem[at + n * 4:at + n * 4 + 4]) for n in range(5)]
-        c.mem[at:at + 20] = b''.join(ids[n] for n in (3, 0, 4, 1, 2))
-        assert bytes(c.mem[SYM['initials']:SYM['initials'] + 4]) == bytes([0b1110, 0, 0b1, 0]), 'the letters were not noted'
-        c.mem[SYM['initials']:SYM['initials'] + 4] = bytes(4)
-    go(tree({'GB': {'Backups': ['Able', 'Bat', 'Bell', 'Cat', 'Pat']}}), [see('Able'), unsort, B, lists(['ABCP'], 'C'), DOWN, A, see('Pat'), RIGHT, see('Bat'),
-       B, lists(['ABCP'], 'B'), UP, A, see('Able')], colour, HELD * 2)
-
-
-def letter_too_many(colour):
-    """The list of 448 games is where the letters would go, so holding B does nothing. Only the count is so many here."""
-    def count(n):
-        def put(c):
-            c.mem[0xbc8c], c.mem[0xbc8d] = n & 255, n >> 8
-        return put
-    go(tree(SHELF), [see('Tetris'), count(448), B, lambda c: _same(panel(c)[2], 0), count(447), count(3), B, lists(['TWZ'], 'T'), B, see('Tetris')], colour, HELD)
-
-
 def letters_missing(colour):
     """No file of ours on the card, or another build's: the shelf is only drawn again."""
     data = tree(SHELF)
@@ -947,10 +926,40 @@ def letters_missing(colour):
 
 
 def crowd(colour):
-    games = [f'Game {chr(65 + i // 26)}{chr(65 + i % 26)}' for i in range(520)]
+    """A shelf stops at 300 games: the first the card holds, sorted, with room to spare for the menus and letters."""
+    name = lambda i: f'Game {chr(65 + i // 26)}{chr(65 + i % 26)}'
+    games = [name(i) for i in (*range(309, 9, -1), *range(10))]
     data = tree({'GB': {'Backups': []}})
     data['Games']['GB']['Backups'] = {g: {g + '.gb': bytes(512)} for g in games}
-    go(data, [see('Game AA'), RIGHT, see('Game AB'), LEFT, LEFT, see('Game TZ'), SELECT, see('Select And Start'), B, see('Game TZ')], colour)
+
+    def counted(c):
+        _same(c.mem[0xbc8c] | c.mem[0xbc8d] << 8, 300)
+    go(data, [see(name(10)), counted, RIGHT, see(name(11)), LEFT, LEFT, see(name(309)), B, lists(['G'], 'G'), A, see(name(10)), LEFT, see(name(309)),
+              SELECT, see('Select And Start'), B, see(name(309)), START, see('Settings'), B, see(name(309))], colour, HELD)
+
+
+def limit(colour):
+    """The same stop, at 5 so that it is quick: only for what the browser lists. A file is found past it."""
+    global ROM
+    whole, at = ROM, SYM['shelf_limit']
+    _same(whole[at:at + 2], (0x10000 - SHELF_GAMES).to_bytes(2, 'little'))
+    ROM = whole[:at] + (0x10000 - 5).to_bytes(2, 'little') + whole[at + 2:]
+    games = ['Zelda', 'Boxxle', 'Tetris', 'Asterix', 'Mario', 'Contra', 'Alleyway']
+    try:
+        for n in (4, 5, 6, 7):
+            data = tree({'GB': {'Backups': games[:n], 'Extras': ['Homebrew One']}}, {'Zelda': [f'Rev {c}' for c in 'ABCDEFG']})
+            x7 = data['SYSTEM']['SLOT']['CARTS']['X7']
+            data['SYSTEM']['SLOT']['CARTS']['X7'] = {**{f'Z{i}': {} for i in range(12)}, **x7}      # the art is past the twelfth
+            shown = sorted(games[:min(n, 5)])
+            keys = [lambda c, n=n: _same(c.mem[0xbc8c], min(n, 5))]
+            for game in shown:
+                keys += [see(game, *(g for g in games if g != game)), colours(CART, 3), RIGHT]
+            go(data, [*keys, see(shown[0]), B, lists([''.join(g[0] for g in shown)], 'A'), UP, A, see('Zelda'), DOWN, see('Homebrew One')], colour, HELD)
+        # the stock browser, once it is back, lists them all
+        go(data, [*menu('EverDrive', colour), UP, see('Exit to stock OS'), A, see('Settings reset'), A, see('Battery'), A,
+                  see(['Alleyway', 'Contra', 'Zelda']), lambda c: _same(bytes(c.mem[at:at + 2]), (0x10000 - OS_ENTRIES).to_bytes(2, 'little'))], colour)
+    finally:
+        ROM = whole
 
 
 def sorting(colour):
@@ -1142,10 +1151,10 @@ def messages(colour):
     assert not c.keys
 
 
-SCENARIOS = [shelf, rising, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
-             sorting, cached, ring, holding, starting, letter_list, letter_columns, letter_single, letter_unsorted, letter_too_many, letters_missing, messages]
+SCENARIOS = [shelf, rising, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd, limit,
+             sorting, cached, ring, holding, starting, letter_list, letter_columns, letter_single, letters_missing, messages]
 # the longest, which go first so that nothing long is left running alone at the end
-SLOW = 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
+SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 
 
 def turning_box(presses, code, before=(), after=None):
