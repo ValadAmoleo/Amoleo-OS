@@ -3,7 +3,7 @@
 
     python make_x7_box.py --faces DIR --title "Pokemon Red Version" --roms J:/Games --output OUT
 
-DIR holds front, back, left, right, top and bottom as .png or .jpg. Every game folder under
+DIR holds front, back, left, right, top and bottom as .png or .jpg. Only the front is needed. Every game folder under
 --roms whose name, without [tags], is --title gets its own copy, named by the djb2 hash of
 the folder name as the cartridge art is:
 
@@ -16,15 +16,19 @@ Each file is 16 sectors: 8 palettes of 4 colours (64 bytes) and 360 attribute by
 360 tiles (0-255 go in VRAM bank 1 at 8000, the rest in bank 0 at 8800), then the colours
 the cart writes line by line (see `encode`), which allow far more than 32 on a screen.
 
-SHADES<face><position>.BIN is the same screen for an original Game Boy, which has the flat
-faces and the zoom but no turning box (see `encode_grey`).
+SHADES<face><position>.BIN is the same screen for an original Game Boy (see `encode_grey`).
 
 STEADY<face><position>.BIN and TURNFLAT.BIN are what the cart shows with the line colours
 switched off (Select+Start): plain palettes, nothing rewritten while the screen is drawn.
 
 TURNDATA.BIN is what the cart turns the box from: a sector of palettes (for each of front,
 right, back and left, 96 bytes: see `turn_data`), then the four faces as 96 pixel tall columns, one byte
-a pixel, 37 columns to each block of 7 sectors (one block to each spare WRAM bank).
+a pixel, 37 columns to each block of 7 sectors (one block to each spare WRAM bank), then
+a sector each for the top and the underside (see `end_tiles`), which show as it tilts.
+
+TURNGREY.BIN is the same for an original Game Boy: the top and underside first, then the
+columns packed four pixels to a byte, 21 to a sector, in the order they are needed. The
+cart reads the ones it wants each time, having no memory to keep them in.
 Copyright 2026. GPL-3.0-or-later.
 """
 from __future__ import annotations
@@ -45,6 +49,7 @@ WEIGHT = np.array([2.0, 4.0, 1.0])
 TURN_HEIGHT = 96
 TURN_WIDTHS = {"F": 93, "R": 16, "B": 93, "L": 16}     # in this order in TURNDATA.BIN
 TURN_BANKS, BANK_COLUMNS = 6, 37
+ENDS, END_SIZE = "TU", (96, 16)
 
 
 def _four(pixels: np.ndarray) -> np.ndarray:
@@ -155,19 +160,24 @@ def encode_plain(picture: Image.Image) -> bytes:
     return bytes(head).ljust(512, b"\0") + data.ljust(12 * 512, b"\0")
 
 
+def _greys(picture: Image.Image) -> np.ndarray:
+    """Dithered to the four shades, 0 white to 3 black."""
+    shades = Image.new("P", (1, 1))
+    shades.putpalette([v for level in (255, 170, 85, 0) for v in (level,) * 3] + [0] * 756)
+    dithered = picture.convert("L").convert("RGB").quantize(palette=shades, dither=Image.Dither.FLOYDSTEINBERG)
+    return np.asarray(dithered) & 3
+
+
 def encode_grey(picture: Image.Image) -> tuple[bytes, Image.Image]:
     """The same screen for an original Game Boy: 360 tiles in four shades, dithered.
 
     0 is white and 3 black. 12 sectors; the tiles are in screen order, which is also the
     order they are loaded in (see `grey_box` in screen.asm)."""
-    shades = Image.new("P", (1, 1))
-    shades.putpalette([v for level in (255, 170, 85, 0) for v in (level,) * 3] + [0] * 756)
-    dithered = picture.convert("L").convert("RGB").quantize(palette=shades, dither=Image.Dither.FLOYDSTEINBERG)
-    pixels = np.asarray(dithered) & 3
+    pixels = _greys(picture)
     rows = pixels.reshape(18, 8, 20, 8).swapaxes(1, 2).reshape(TILES, 8, 8)
     bits = 1 << np.arange(7, -1, -1)
     data = np.stack([((rows >> bit) & 1) @ bits for bit in (0, 1)], axis=2).astype(np.uint8).tobytes()
-    return data.ljust(12 * 512, b"\0"), dithered.convert("RGB")
+    return data.ljust(12 * 512, b"\0"), Image.fromarray((255 - 85 * pixels).astype(np.uint8)).convert("RGB")
 
 
 def screens(faces: dict[str, Image.Image]):
@@ -229,17 +239,52 @@ def turn_data(faces: dict[str, Image.Image], rows: int = 8) -> bytes:
     body = bytearray()
     for bank in range(TURN_BANKS):
         body += b"".join(columns[bank * BANK_COLUMNS:(bank + 1) * BANK_COLUMNS]).ljust(7 * 512, b"\0")
+    for letter in ENDS:
+        body += end_tiles(faces[letter])
     return bytes(head).ljust(512, b"\0") + bytes(body)
 
 
+def _tiles(shades: np.ndarray) -> bytes:
+    """Pixels of 0 to 3 as Game Boy tiles, left to right and then down."""
+    rows, columns = shades.shape[0] // 8, shades.shape[1] // 8
+    cells = shades.reshape(rows, 8, columns, 8).swapaxes(1, 2).reshape(-1, 8)
+    return np.packbits(np.stack([cells & 1, cells >> 1], 1).astype(np.uint8), axis=2).tobytes()
+
+
+def end_tiles(face: Image.Image) -> bytes:
+    """The top or underside, 96 by 16: 24 tiles, then a palette for each 8 rows."""
+    small = np.asarray(face.resize(END_SIZE, Image.Resampling.LANCZOS), dtype=float)
+    shades, palettes = np.zeros(small.shape[:2], np.uint8), bytearray()
+    for top in range(0, END_SIZE[1], 8):
+        levels, nearest = _with_black(small[top:top + 8].reshape(-1, 3))
+        shades[top:top + 8] = nearest.reshape(8, -1)
+        for r, g, b in levels:
+            palettes += int(r | g << 5 | b << 10).to_bytes(2, "little")
+    return (_tiles(shades) + bytes(palettes)).ljust(512, b"\0")
+
+
+def turn_grey(faces: dict[str, Image.Image]) -> bytes:
+    """TURNGREY.BIN. 0 is black and 3 white, the other way round from SHADES."""
+    def greys(letter, size):
+        return 3 - _greys(faces[letter].resize(size, Image.Resampling.LANCZOS))
+    made = b"".join(_tiles(greys(letter, END_SIZE)).ljust(512, b"\0") for letter in ENDS)
+    columns = []
+    for letter in "LFRBL":
+        shades = greys(letter, (TURN_WIDTHS[letter], TURN_HEIGHT)).T.reshape(-1, TURN_HEIGHT // 4, 4)
+        columns += [bytes(column) for column in (shades @ np.array([64, 16, 4, 1])).astype(np.uint8)]
+    for at in range(0, len(columns), 21):
+        made += b"".join(columns[at:at + 21]).ljust(512, b"\0")
+    return made
+
+
 def load_faces(folder: Path) -> dict[str, Image.Image]:
-    """The six faces. A front and a back are needed; any other that is missing is plain grey."""
+    """The six faces. Only a front is needed; any other that is missing is plain grey."""
     faces = {}
     for letter, name in FACES.items():
         found = next((p for p in (folder / f"{name}.png", folder / f"{name}.jpg") if p.is_file()), None)
         if found:
             faces[letter] = Image.open(found).convert("RGB")
-        elif letter in ZOOMED:
+        elif letter == "F":
             sys.exit(f"no {name} in {folder}")
     front = faces["F"]
     # how deep the box is, at the front's scale, from whichever thin face there is
@@ -248,7 +293,7 @@ def load_faces(folder: Path) -> dict[str, Image.Image]:
     depth = scaled[0] if scaled else front.height * 25 // 144
     for letter in FACES:
         if letter not in faces:
-            size = (depth, front.height) if letter in "RL" else (front.width, depth)
+            size = front.size if letter == "B" else (depth, front.height) if letter in "RL" else (front.width, depth)
             faces[letter] = Image.new("RGB", size, (128, 128, 128))
     return {letter: faces[letter] for letter in FACES}
 
@@ -273,6 +318,7 @@ def main() -> None:
         made[f"SHADES{name}"] = encode_grey(picture)[0]
         made[f"STEADY{name}"] = encode_plain(picture)
     made["TURNDATA"] = turn_data(faces)
+    made["TURNGREY"] = turn_grey(faces)
     made["TURNFLAT"] = turn_data(faces, 16)          # for when the line colours are off
     for game in games:
         folder = args.output / "SYSTEM/SLOT/BOXES/X7" / gbc_art.file_name(game)[:8]

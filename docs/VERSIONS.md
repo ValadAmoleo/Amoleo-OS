@@ -26,7 +26,7 @@ table** — including the ones it has not reached yet.
 The original EZ-FLASH Omega is not a version of this fork: use the upstream
 release. Its build (`tools/build.py --target omega`) does not currently link.
 
-The EverDrive GB X7 is a separate project that patches Krikzz's own menu. It
+The EverDrive GB X7 build (`tools/x7-menu/`) patches Krikzz's own menu. It
 shares no code with this one, so it follows this table by hand. Other cartridges
 are added here as they are started.
 

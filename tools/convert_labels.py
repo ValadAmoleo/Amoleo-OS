@@ -20,6 +20,7 @@ import zipfile
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from simple_cartridge import shell_face
 import gbc_art
+import x7_icons
 
 ROOT = Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parents[1]))
 ASSETS = ROOT / 'assets' / 'slot'
@@ -469,7 +470,7 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
         labels = incoming.labels()
         shells = layered_shells(incoming.optional('Config/cart_shell.txt', 'System/cart_shell.txt'),
                                 incoming.optional('Labels/cart_shell.txt', 'cart_shell.txt'))
-        written, unlabelled, seen = [], [], {}
+        written, unlabelled, seen, owned = [], [], {}, set()
         for rom in sorted(rom_root.resolve().rglob('*')):
             platform = rom.suffix[1:].upper()
             if platform not in ('GB', 'GBC') or not rom.is_file() or rom.name.startswith('.'):
@@ -491,14 +492,21 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
                 shell = Shell(automatic_shell(platform, rom).outline, shell.colour, shell.finish)
             flat, _ = compose(platform, stem, label, shell, fit, skeuomorphic=False)
             data, picture = gbc_art.encode(flat)
-            atomic(carts / art_name[0] / art_name, data)
+            own = x7_icons.own_game(rom)
+            tags = x7_icons.tags_of(rom.parent, rom.stem, rom.parent.name) if own else x7_icons.tags_of(rom.parent, rom.stem)
+            # Versions often share the game's file name: the game's own picture is the one to keep.
+            if own or art_name not in owned:
+                atomic(carts / art_name[0] / art_name, x7_icons.add(data, *tags))
+            if own:
+                owned.add(art_name)
             # A folder named after its game (<Game>/<Game>.gb) shows the same cartridge.
-            if rom.parent.name == rom.stem:
-                atomic(carts / gbc_art.file_name(rom.parent.name)[0] / gbc_art.file_name(rom.parent.name), data)
+            if own:
+                atomic(carts / gbc_art.file_name(rom.parent.name)[0] / gbc_art.file_name(rom.parent.name), x7_icons.add(data, *tags))
             # A version's folder (<Game>/<Version>/<rom>) is looked up as "<Game>/<Version>".
-            if rom.parent.name != rom.stem:
+            if not own:
                 version = gbc_art.file_name(f'{rom.parent.parent.name}/{rom.parent.name}')
-                atomic(carts / version[0] / version, data)
+                tags = x7_icons.tags_of(rom.parent.parent, rom.parent.parent.name, rom.parent.name)
+                atomic(carts / version[0] / version, x7_icons.add(data, *tags))
             if previews:
                 (output / 'PREVIEWS').mkdir(parents=True, exist_ok=True)
                 picture.save(output / 'PREVIEWS' / (rom.stem + '.png'))

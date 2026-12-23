@@ -8,7 +8,7 @@ Run from a folder outside the repo that holds the stock file as `out/GBCOS.BIN`
 `<x7>` is this folder:
 
     python <x7>/patch_screen.py                          # writes out/GBCOS-screen.BIN
-    python <x7>/check_screen.py [file.ART "Rom.gbc"]     # offline check, OS calls faked
+    python <x7>/check_screen.py [scenario ...]           # every feature, both consoles, in about 40 s
     python <x7>/emulate.py [stock|patched]               # real OS code on a fake card
     python <x7>/sm83.py out/GBCOS.BIN > out/gbcos.asm    # disassemble
     python <x7>/annotate.py 08000 b81d                   # browser overlay, OS calls named
@@ -46,7 +46,9 @@ The OS opens a path by loading each folder on it into the same entry list the br
 shows. `guard`/`unguard` in screen.asm park the list in VRAM while the art is opened
 (without them, folders came up empty and A launched the wrong entry), and the art is
 split into 16 small folders so each lookup is quick. `emulate.py` runs the real
-browser and OS code against a fake card; use it after any change to the patch.
+browser and OS code against a fake card, and `check_screen.py` drives every feature in it on
+both consoles; run that after any change to the patch. Its `Console` keeps screen time with the
+code, and fails a scenario that writes to video memory when a real console would not take it.
 
 ## Shelves and buttons
 Up/Down move to the previous or next folder beside the current one, so inside
@@ -64,18 +66,38 @@ opens that list first, and **A** there starts the one picked. **Select** shows t
 menu instead.
 
 On a shelf (`Games/<system>/<tier>`), **A** enters the game's folder, finds its ROM and starts it. **Select** opens the launch menu for the game's own
-ROM even when it has versions, as a tap of Select opens a game's options in slot. advance; elsewhere it does nothing. **Start** is the main menu everywhere, in
-place of running the last game, which is still under Recently Played. B still closes menus and leaves a game folder, but stops at
+ROM even when it has versions, as a tap of Select opens a game's options in slot. advance; elsewhere it does nothing. **Start** is our own menu, in
+place of running the last game, which is still under Recently Played in **EverDrive menu**. B still closes menus and leaves a game folder, but stops at
 the shelf: the folders above are not browsed any more. On the shelf itself, **B** jumps
 to the next game starting with a different letter (digits count as one), wrapping round.
 
-Left/Right along a shelf slide: the old cartridge turns grey (its greys are already in
+Left/Right along a shelf slide, on both consoles (**Original Game Boy** says how it differs there).
+On Color the old cartridge turns grey (its greys are already in
 VRAM bank 0 9000, kept from when it was drawn), the next loads in colour, and the two
 middle bands of the screen scroll 88 pixels (SCX changed at lines 15 and 104) on the
 second tile map while the real one is rebuilt. The greys are stored as columns 6-9, 4,
 0-3, 5, so the old game becomes a side piece without another read. The folder list now
 parks in bank 1 9000, out of sight. Flags D690-D692; the OS itself uses D696.
-The code is scattered over thirteen pieces and almost every spare byte is used.
+The code is scattered over many pieces (`patch_screen.py` lists them) and almost every spare byte is used. Among them are
+BC20-BCFF of parts 6, 7, 8 and 9 and the ends of part 5, which the stock code leaves alone, and five stock
+library routines below 8000 that nothing calls (2E9C, 3C40, 6C69, 6D8C and 6E6B). Those five hold part 8's
+code, and only part 8 may call them. Two more in part 4 (B82D and B85B) hold part 4's.
+
+**The title** is under the cartridge, and scrolls when it is too long. **A game with versions** splits:
+its cartridge stays while the folder is read, and the versions come out from behind it. Going back
+closes them again (D692: 1 right, 2 left, 3 kept while opening, 4 kept while closing).
+
+**The console** at the foot is tiles 11-19 (Color also 1B and 1C), rows 15 to 17 of the map. On Color
+it has background palette 1, from the `shells` table; the original changes BGP at line 119.
+
+## Changes part way down the screen
+
+While a shelf is up, the LCD line interrupt makes up to six changes a frame. Each is six bytes in
+high memory: SCX, SCY, LCDC bits to flip, BGP, the next line and the next change. It runs during
+card reads too, so nothing may leave live data below the stack pointer. Four stock routines did
+(05B5 and 05D3, which read and write the card; 09EF copy; 0A02 fill). `patch_screen.py` rewrites them
+(`UNSAFE`), and `emulate.py` overwrites the bytes below the stack at every instruction while
+interrupts are on, so any other code like that fails in the checks.
 
 A ring of dots turns while the card is read: after a button on a list, and at power on
 under "Amoleo OS" (with "Inspired by slot. advance" below), which stays up until the first shelf is drawn. It is driven by the OS's
@@ -100,7 +122,38 @@ Switching on goes straight to the shelf of the last game played, with that game
 selected; with none recorded, to the first shelf (the first system under `Games`). The launch menu writes the path (folder entry ids) behind the file name in
 the entry the menu already saves to `recentlist.bin`, so nothing extra is written to
 the card. If the folders have moved since, it stops as far as it got. This code lives
-in blank space in the OS's own ROM (73E1-7CFF), which has about 2 KB still free.
+in blank space in the OS's own ROM (73E1-7CFF), which is now nearly full.
+
+## Our menu, settings and favourites
+
+**Start** opens our menu; the stock main menu is its last line but one. **The stock menu is still
+left alone**: three ways of adding a line to it each gave an "SD IO error" on leaving it on a real
+cart (never in the simulator).
+
+- **Settings** are 16 bytes behind the OS's own, C135 on, and go to the card with them (OS routine
+  105F writes C02B's 512 bytes to `GBCSYS/REGISTRY.BIN`, which must exist): C135 `$A7`, or `$A6` with **Color games** on; C136 flags,
+  1 = off (bit 0 wrap, 1 animation, 2 sounds, 3 titles, 4 footer), bit 5 thin font, bits 6-7 start
+  (0 last game, 1 first shelf, 2 pinned); C137 theme (low half) and console colour (high half); C138 line colours; C139-C144 the pinned path.
+- **Favourites**: `GBCSYS/favourites.bin`, 32 entries of 16 bytes, each the ids of the four folders
+  down to a game, as in `recentlist.bin`. Moving a folder on the card loses its favourite.
+- **Our flags in high memory**: FF80-FFFB, cleared at power on. Nothing in the OS uses them.
+- **Animation**: the picture goes down on A and comes up when the last game is shown at power on.
+  It is the background scroll changed part way down the frame; nothing is redrawn.
+- **Themes** set palette 0 (Color) or BGP (original). On Color: Dark (white on black, the default),
+  Light, Amber, Blue, Pink, Original (the stock green) and Time of day. On the original: Standard,
+  Light, Dark and Time of day; Standard puts back what the cartridge's loader left there, which the
+  simulator can only guess at.
+- **Tags** are left out of titles by `plain`; the rules are `docs/TAGS.md`, the same as
+  `x7_icons.plain_name`.
+
+The code for these is in parts 6, 7 and 9 of the menu, called through `far6`, `far7` and `far9`
+(c = which routine). Each of those parts holds the address of its list of routines at BBFE.
+
+## Icons in the art file
+
+`tools/x7_icons.py` writes these into bytes the picture leaves spare, so the file is the same size
+and older art still works: sector 0 has the strip's palette at 142 (8 bytes) and its length in tiles
+at 150 (0 to 16), then the length of the original's strip plus 1 at 151 (0 in older art: the same); Color tiles are at 4320; the original's grey tiles, eight each, at 1392 and 2416.
 
 ## Colours line by line
 
@@ -132,23 +185,29 @@ too busy to do this (mostly while the neighbouring carts load).
 On a shelf, press **Select** and choose **View box art**. The line only shows for a game
 with box files.
 
-- **Left/Right** turn the box, a step a press: a face flat, then six angles to the next.
-  **Up** and **Down** show the top and the underside; any arrow goes back to the front.
-- **A** on the front or back zooms in, and the d-pad then moves over a 5 by 5 grid.
-  **A** or **B** zooms out. **B** on a whole face goes back to the shelf.
+- **Left/Right** turn the box, a step a press: a face, then six angles to the next.
+- **Up/Down** tilt it from the front or back, 15 degrees a press or on and on while held, to the
+  top or the underside.
+- A press across the way it has moved goes back to the face and takes one step that way: **Left/Right**
+  stand it up and turn it, **Up/Down** face it to the front or back it was turned from (from a spine,
+  the front) and tilt it.
+- **A** at any angle or tilt shows the side that shows the most as a whole picture (a spine from the
+  last angle before it to the first after, the top or underside only when right over). **A** again,
+  on the front or back, zooms in,
+  and the d-pad then moves over a 5 by 5 grid. **A** or **B** zooms out.
+- **B** goes from the picture to the box, that side on, and from the box to the shelf. The arrows do
+  nothing to a picture that is not zoomed.
 
 On real hardware the part switch (`$BD08`) swaps the whole A000-BFFF window, including
 `$BC00`. So the viewer, which runs from part 8, works from a copy of the browser's
 variables, and opens files through a short routine in work memory that maps part 4 first.
 The menu's lettering (tiles `$80`-`$FF`) is saved and put back.
 
-**The Start menu is left alone.** Three ways of adding a line to it each gave an "SD IO
-error" on leaving the menu on a real cart (never in the simulator). The colour switch is
-**Select+Start**, on a shelf or in the viewer. With them off the viewer loads the plain pictures (`STEADY*.BIN`, `TURNFLAT.BIN`).
+The colour switch is **Select+Start**, on a shelf or in the viewer, or a line in our menu. With them off the viewer loads the plain pictures (`STEADY*.BIN`, `TURNFLAT.BIN`).
 
 The flat views are not scaled or packed on the cart: `tools/make_x7_box.py` makes a ready-made
-screen for each, one for Color (`SCREEN…`) and one for the original (`SHADES…`), 113 files
-and about 900 KB a game, in `SYSTEM/SLOT/BOXES/X7/<hash>/`, named by the same hash as the
+screen for each, one for Color (`SCREEN…`) and one for the original (`SHADES…`), 171 files
+and about 1.2 MB a game, in `SYSTEM/SLOT/BOXES/X7/<hash>/`, named by the same hash as the
 cartridge art. A Color view is 16 sectors, drawn into the second tile map while the screen
 is black, so the menu's own map and font are left alone. Leaving redraws the shelf.
 
@@ -167,9 +226,17 @@ are written over rows 0-5 part way down each frame and put back below the box; t
 of the next step stops every few lines to do it (`turn_poll`). In the simulator, with a
 timed screen at normal speed, about 3 box lines in 10,000 are a frame late; none at double
 speed. A step is about 0.55 million machine cycles. Without
-`TURNDATA.BIN`, Left and Right go from face to face.
+`TURNDATA.BIN`, the arrows go from picture to picture.
 
-The converter needs a front and a back; any other face that is missing is plain grey. So far the faces are cut by hand from flat scans
+**Tilting** redraws nothing. The box stays in the map as it was drawn face on, with the top's two
+rows of tiles above it and the underside's below, and SCY is changed before every line to choose
+the row of the box that line shows, so each face squashes as the box goes over. The palettes for
+rows 6-11 are swapped in where row 6 now starts. The lines for the next frame are worked out below
+the box, with 5 lines or more to spare in the simulator. The width does not change, so there is no
+perspective. The top and underside are the last 2 sectors of `TURNDATA.BIN`; without them the box
+turns but does not tilt.
+
+The converter needs a front; any other face that is missing is plain grey. So far the faces are cut by hand from flat scans
 of the unfolded box.
 
 ## Manual viewer
@@ -195,22 +262,33 @@ cartridge.
 
 ## Original Game Boy
 
-- **The cartridge** is the middle one only, in the four greys already in the art file, with
-  no neighbours, slide or line colours. The menu's lettering leaves too few tiles free, so
-  the tiles sit at 9000 and the tile numbering (LCDC bit 4) and palette are changed for the
-  picture's rows in every frame. It goes at any button and comes back with the shelf.
-- **View box art** has the flat faces and the zoom, dithered to four greys; Left and Right
-  go from face to face. A whole screen is 360 tiles, so the numbering changes at line 72.
+- **Color games are left out.** `trim` takes `GBC` out of the list of `Games`, unless it is the only
+  system there or **Color games** in our menu is on. It goes by the folder alone: a game that runs on
+  both consoles belongs in `Games/GB`. The folder's id is kept at FFF8, so favourites in it are not
+  listed. A last game or pinned shelf in it opens the first shelf instead.
+- **What only Color needs is skipped:** palettes, the loading ring's colours, redrawing its dots at
+  every read, and Select + Start. The list of games is copied without waiting for the screen.
+- **Icons:** the Color, Advance and Game Boy Player symbols are left out of the grey strip.
+- **The shelf** is laid out and slides as Color's does, in the four greys already in the art file. The
+  tiles sit at 9000 and the tile numbering (LCDC bit 4) and palette are changed for the picture's
+  rows in every frame, as the menu's lettering leaves too few tiles free. There are no line colours.
+- **View box art** turns and tilts as on Color, dithered to four greys. The faces are in
+  `TURNGREY.BIN`, and the columns wanted are read from the card at each step, as there is no memory
+  to keep them in. Without that file the arrows go from picture to picture. A whole screen is 360 tiles, so the numbering changes at line 72.
   Leaving blanks the tiles used and remakes the lettering from the ROM (`$7D00`).
 - Neither has been run on a real original Game Boy.
 
-While the line colours are switched off, a single magenta pixel shows in the top right
+While the line colours are switched off, a magenta square of 4 by 4 pixels shows in the top right
 corner of every screen that is waiting for a button (Game Boy Color only; sprite 39, tile
 $7F of bank 0).
 
 ## State
 - Cartridge art and folder browsing work on a real X7 (22 Dec 2026).
-- The art code sits in the blank 675 bytes at B95D-BBFF of the file browser overlay,
-  about 60 bytes spare; the screen code has about 140 spare.
+- `patch_screen.py` lists how full each piece of blank space is. They are
+  all nearly full.
 - Folder shelves work on a real X7 (22 Dec 2026).
+- Everything from 23 Dec 2026 has only run in the simulator: hiding Color games, favourites, our menu, themes, icons,
+  footer, sounds, the cartridge animation, scrolling titles, the split, the console, the box's tilt, the slide and the 3D box on an
+  original Game Boy and the line interrupt they rely on.
+- The clock in the footer is read when the shelf is drawn, not while it waits.
 - Not done: back of cartridge.

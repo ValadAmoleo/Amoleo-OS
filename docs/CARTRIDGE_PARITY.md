@@ -31,6 +31,15 @@ The two front ends have the same features. The only thing one has and the other 
 
 A crossed-out feature symbol shows what the cartridge can't do: red on the motion and solar symbols on the Omega, which has no sensors, and amber on the rumble symbol on the EverDrive Pro, which has no motor.
 
+### EverDrive GB X7
+
+A separate patch to Krikzz's menu, with the same sliding shelf, scrolling titles, splitting cartridge, console, versions, favourites, tags, footer, start shelf, box art and manuals. What it does not have:
+
+- GBA games, per-game features and save types: the cartridge runs GB and GBC games directly.
+- Wood and Custom themes, and simple cartridges.
+- Box art turns and tilts, but not both at once: it tilts from the front or back only, up to the top or underside.
+- On an original Game Boy: colour, so no line colours and no choice of console colour.
+
 ## Cartridge-specific functions
 
 | Function | Omega / Omega DE | EverDrive Pro |

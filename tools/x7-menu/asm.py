@@ -1,7 +1,8 @@
 """A very small SM83 assembler: the inverse of sm83.decode, plus labels.
 
 Source is one instruction per line, `;` comments, `name:` labels. Operands may be
-numbers ($hex or decimal) or label expressions such as `buf+4`. `db "text",0` works."""
+numbers ($hex or decimal) or label expressions such as `buf+4`. `db "text",0` and
+`dw label,$1234` work. Jumps are made `jr`, or `jp` when that is too far."""
 import re
 
 from sm83 import decode
@@ -57,7 +58,7 @@ def _match(line):
         head, tail = text.split('#')
         if line.startswith(head) and line.endswith(tail) and len(line) > len(head) + len(tail):
             expr = line[len(head):len(line) - len(tail)]
-            if ',' in expr or '[' in expr or expr in ('a', 'b', 'c', 'd', 'e', 'h', 'l', 'hl', 'de', 'bc', 'sp') or expr.startswith('sp'):
+            if ',' in expr or '[' in expr or expr in ('a', 'b', 'c', 'd', 'e', 'h', 'l', 'hl', 'de', 'bc', 'sp') or expr.startswith('sp+'):
                 continue
             return opcode, kind, expr
     raise ValueError(f'cannot assemble: {line}')
@@ -68,9 +69,12 @@ def assemble(source, origin, symbols=None):
     lines = [line.split(';')[0].strip() for line in source.splitlines()]
     labels = None
     known = dict(symbols or {})
-    for _ in range(2):                       # first pass finds the labels
+    far = set()                              # lines whose jr has to be a jp
+    settled = False
+    while not settled:                       # the first pass finds the labels
+        settled = labels is not None
         code, found = bytearray(), dict(known)
-        for line in lines:
+        for number, line in enumerate(lines):
             if not line:
                 continue
             if line.endswith(':'):
@@ -84,6 +88,13 @@ def assemble(source, origin, symbols=None):
                     elif part:
                         code.append(_value(part, labels) & 0xff)
                 continue
+            if line.startswith('dw '):
+                for part in line[3:].split(','):
+                    code += (_value(part.strip(), labels) & 0xffff).to_bytes(2, 'little')
+                continue
+            jump = re.match(r'j[pr] ((?:n?[zc],)?[a-z_]\w*(?:[+-]\d+)?)$', line)
+            if jump and jump[1] != 'hl':
+                line = ('jp ' if number in far else 'jr ') + jump[1]
             opcode, kind, expr = _match(line)
             code += opcode
             if kind is None:
@@ -94,11 +105,13 @@ def assemble(source, origin, symbols=None):
             elif kind == 'rel':
                 offset = value - (origin + len(code) + 1) if labels is not None else 0
                 if not -128 <= offset <= 127:
-                    raise ValueError(f'jump too far: {line}')
+                    far.add(number)
+                    settled = False
                 code.append(offset & 0xff)
             elif kind == 'high':
                 code.append(value & 0xff)
             else:
                 code.append(value & 0xff)
+        settled = settled and labels == found
         labels = found
     return bytes(code), labels

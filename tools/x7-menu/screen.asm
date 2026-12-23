@@ -10,17 +10,14 @@ normal:
     ld a,[$bc86]            ; depth: below Games/<system>, name the shelf on top
     cp 2
     call nc,header
-    ld hl,sp+4              ; name buffer in the stock routine's frame
-    ld d,h
-    ld e,l
-    call selected
+    call read_name          ; into the stock routine's frame
     ld a,e
     or a
     jp nz,$a88f             ; stock error exit
 
     xor a
     call attr
-    ld hl,$0d14             ; clear rows 1-13: height 13, width 20
+    ld hl,$1114             ; clear rows 1-17: height 17, width 20
     push hl
     ld hl,$0100             ; x 0, y 1
     push hl
@@ -29,12 +26,7 @@ normal:
     call os_fill
     add sp,6
 
-    ld a,$80                ; full name along the bottom, as the stock menu does
-    call attr
-    call long_name
-    add sp,2
-    xor a
-    call attr
+    call long_name          ; under the cartridge
 
     ld hl,sp+4
     ld d,h
@@ -42,8 +34,7 @@ normal:
     call draw_art           ; a = 0 when the picture is up
     or a
     jr z,done
-    ld hl,sp+18             ; no picture: cut the name to 14 characters
-    ld [hl],0
+    call short_name         ; no picture
     ld hl,$0703             ; x 3, y 7
     push hl
     call os_cursor
@@ -67,6 +58,9 @@ guard:
     call move
     ld hl,$c6f3
     ld de,$9000
+    call grey_system
+    jr nz,list
+    ld d,$cf                ; an original Game Boy: work RAM, room for 256
     jr list
 unguard:                    ; keeps e, the result of open
     push de
@@ -75,6 +69,10 @@ unguard:                    ; keeps e, the result of open
     ld b,20
     call move
     ld hl,$9000
+    call grey_system
+    jr nz,list_from
+    ld h,$cf
+list_from:
     ld de,$c6f3
     call list
     pop de
@@ -86,10 +84,26 @@ list:                       ; 4 bytes for each of the folder's entries, hl to de
     ld c,a
     ld a,[$bc8d]
     ld b,a
+    call grey_system
+    jr nz,list_all
+    ld a,b
+    or a
+    jr z,list_all
+    ld bc,$0100
+list_all:
     sla c
     rl b
     sla c
     rl b
+    ld a,h
+    and d
+    cp $c0
+    jr c,copylist           ; to or from video memory
+    push bc                 ; an original Game Boy: from work RAM to work RAM, with no waiting
+    ld b,d
+    ld c,e
+    pop de
+    jp copy_left
 copylist:
     ld a,b
     or c
@@ -107,21 +121,6 @@ listed:
     xor a
     ldh [$4f],a
     ret
-move:                       ; b bytes from hl to de
-    ld a,[hl+]
-    ld [de],a
-    inc de
-    dec b
-    jr nz,move
-    ret
-
-attr:
-    push af
-    inc sp
-    call os_attr
-    inc sp
-    ret
-
 os_entry:
     ld hl,$024e
     jr os_go
@@ -153,7 +152,7 @@ waiting:
     cp 2
     jp z,find
     cp 3
-    jp z,normal             ; draw it; the button hook presses A
+    jp z,quiet              ; the button hook presses A
     cp 4
     jp nz,starting
     xor a                   ; launch menu closed: back to the shelf
@@ -192,12 +191,8 @@ enter:                      ; stock enter-folder, remembering which entry it was
     ld a,[$bc86]
     cp 8
     jr nc,go
-    add a
-    add a
-    ld c,a
-    ld b,0
     ld hl,$bca0
-    add hl,bc
+    call at_level
     ld d,h
     ld e,l
     call selected_ptr
@@ -206,31 +201,28 @@ enter:                      ; stock enter-folder, remembering which entry it was
 go:
     jp $b75a
 
-part:                       ; a = level, b = most characters, c = column, de = buffer
+part:                       ; a = level, b = most characters: another name for the top line
     push bc
+    ld hl,sp+10             ; the name buffer
+    ld d,h
+    ld e,l
     push de
-    add a
-    add a
-    ld c,a
-    ld b,0
     ld hl,$bca0
-    add hl,bc
+    call at_level
     call get
+    pop de
+    push de
+    ld c,12
+    call far7               ; without its tags
     pop de
     pop bc
     ld l,b
     ld h,0
     add hl,de
     ld [hl],0
-    push de
-    ld l,c
-    ld h,0
-    push hl
-    call os_cursor
-    add sp,2
-    call os_put             ; print where the cursor is, without moving down first
-    add sp,2
-    ret
+    ld h,d
+    ld l,e
+    jp top_add
 
 ; ---------------------------------------------------------------- piece 2: B95D
 ; stack frame: sector buffer 0-511, FIL 512-740, path 741-771
@@ -240,9 +232,9 @@ draw_art:
     cp 2
     jr c,walking            ; still walking to the first shelf: keep the start screen
     call shelf_art
-    push af
+    ldh [$df],a
     call end_spin
-    pop af
+    ldh a,[$df]
     ret
 walking:
     jp start_screen         ; returns 0: nothing more to draw
@@ -283,7 +275,8 @@ art:                        ; de = the game's file name
     add hl,sp
     ld b,32
 palette:
-    call vwait
+    call grey_system        ; an original Game Boy has none to wait for
+    call nz,vwait
     ld a,[hl+]
     ldh [$69],a
     dec b
@@ -297,6 +290,17 @@ keep:
     inc de
     dec b
     jr nz,keep
+    ld de,$ff89             ; the icons' palette and how many tiles they take
+    ld b,10
+    call move
+    call grey_system
+    jr nz,icons_known
+    ldh a,[$92]             ; one more than an original Game Boy shows, or 0 in older art
+    dec a
+    cp $ff
+    jr z,icons_known
+    ldh [$91],a
+icons_known:
 
     ld de,$9000             ; the cartridge in greys, kept out of sight in bank 0
     ld c,4
@@ -312,13 +316,23 @@ greys_in:
     ld hl,0
     add hl,sp
     push bc
+    call grey_system
+    jr nz,greys_colour
+    ld c,4                  ; an original Game Boy sorts them into columns
+    push de
+    call far9
+    pop de
+    inc d
+    inc d
+    jr greys_next
+greys_colour:
     ld bc,512
     call to_vram0
+greys_next:
     pop bc
     dec c
     jr nz,greys_in
-    ldh a,[$4f]             ; reads $ff on an original Game Boy, which stops at the greys
-    inc a
+    call grey_system
     jr z,no_tiles
     ld de,$8800             ; four sectors of tiles into VRAM bank 1
     ld c,4
@@ -369,6 +383,13 @@ leave:
     ret
 
 art_show:                   ; the loaded picture onto the screen
+    call numbers
+    ld de,$9840             ; straight to the screen, each cell's two halves together
+    ld b,5
+    call place
+    ld c,15
+    jp far9                 ; and the icons over it
+numbers:
     ; tile numbers into the menu's text buffer, then let it draw them
     ld hl,$c145+45          ; row 2, column 5
     ld de,10
@@ -384,9 +405,7 @@ number:
     add hl,de
     dec b
     jr nz,number_row
-    ld de,$9840             ; straight to the screen, each cell's two halves together
-    ld b,5
-    jp place
+    ret
 
 sector:                     ; read the next sector into the buffer at frame 0
     ld hl,2                 ; + our return address
@@ -411,22 +430,15 @@ flush:
     ld hl,$0236
     jp os_go
 
-hexdigit:                   ; low nibble of a -> [de+]
-    and $0f
-    cp 10
-    jr c,digit
-    add 7
-digit:
-    add $30
-    ld [de],a
-    inc de
-    ret
-
 ; wraps the button wait: take the picture down before anything else is drawn
 keyhook:
     ld a,[$bc9a]
     cp 3
     jr z,press_a
+    push hl
+    ld c,15                 ; after switching on, the last game's cartridge comes up
+    call far
+    pop hl
 again:
     push hl
     call $b81d              ; hl = the stock wait routine
@@ -436,6 +448,10 @@ again:
     ld a,e
     or a
     jr z,again              ; that was the switch: wait for another button
+    call choose             ; A: the cartridge goes in, or stays for its versions
+    ld a,[$d692]
+    cp 3
+    ret nc
     jr waited
 press_a:
     ld a,4
@@ -443,11 +459,17 @@ press_a:
     ld e,1                  ; A
 waited:
     push de
-    ldh a,[$4f]
-    inc a
-    jr z,grey_key
-    call sliding
-    jr nz,unhooked          ; the old picture stays for the slide
+    ld c,6                  ; a tick, and the icons over the cartridge go
+    call far9
+    pop de
+    push de
+    call sliding            ; the old picture stays for a slide
+    call z,take_down
+    pop de
+    ret
+take_down:
+    ld c,20                 ; the title goes, and the screen interrupts with it
+    call far
     call clear_sides
     call unmark             ; no more line colours
     ld a,[$bcbf]            ; not for the A the menu presses after Select: its launch
@@ -456,30 +478,17 @@ waited:
     ld a,1
 no_ring:
     ld [$d690],a            ; spinner: on until the next list is drawn
-    call plain_centre
-unhooked:
-    pop de
-    ret
-grey_key:                   ; an original Game Boy's picture goes at any button
-    call unmark
-    jr unhooked
+    jp plain_centre
 
 selected_ptr:               ; hl = &ids[selected]; keeps de
-    ld a,[$bc84]
-    ld l,a
-    ld a,[$bc85]
-    ld h,a
+    call chosen
+at_index:                   ; hl = &ids[hl]
     add hl,hl
     add hl,hl
-    ld a,[$bc94]
-    ld c,a
-    ld a,[$bc95]
-    ld b,a
+    call list_base
     add hl,bc
     ret
 
-prefix:
-    db "/SYSTEM/SLOT/CARTS/X7/",0
 to_vram:                    ; bc bytes from hl to de in bank 1
     ld a,1
     jr to_bank
@@ -520,7 +529,7 @@ incoming_at:
     ldh [$40],a
     call art_show
     ld a,[$d692]
-    ld [$bcb4],a
+    ldh [$e1],a
     call show_sides
     ld c,2
     call far
@@ -534,37 +543,22 @@ slide_failed:
     ld c,a
     xor a
     ld [$d692],a
-    ld [$bcb4],a
+    ldh [$e1],a
     push bc
     call plain_centre
     pop bc
     ld a,c
     ret
-long_name:                  ; pushes what to show and jumps to the stock printer
-    ld a,[$bc86]
-    cp 4
-    jr nz,its_name
-    ld hl,234               ; past our return: the entry's "is a folder" byte
-    add hl,sp
-    ld a,[hl]
-    or a
-    jr nz,its_name
-    pop de
-    ld hl,original
-    jr say
-its_name:
-    pop de
-    ld hl,sp+4
-say:
-    push hl
-    push de
-    jp $a8b6
 plain_centre:               ; spaces, and the menu's own attributes
     ld hl,$c145+45
     ld d,10
     ld a,$20
     call box
     ld hl,$9845             ; each cell's two halves together, so nothing flashes
+    call grey_system
+    ld a,$20
+    ld d,22
+    jr z,box
     ld b,11
 plain_row:
     ld c,10
@@ -656,21 +650,14 @@ previous_shelf:
 sibling:                    ; runs in the drawing routine's frame (name buffer at 4)
     call step_index
     jp z,cross              ; past the end of this system's shelves
-    ld hl,sp+4
-    ld d,h
-    ld e,l
-    call selected
+    call read_name
     ld hl,232               ; the entry's "is a folder" byte, at 4 + 228
     add hl,sp
     ld a,[hl]
     or a
     jr z,sibling            ; a file: keep going (the folder we left is in this list)
     call settle
-    ld hl,sp+4
-    push hl
-    call enter
-    add sp,2
-    jp $a30d                ; start the drawing routine again, which loads the new list
+    jp go_in                ; which starts the drawing routine again, to load the new list
 
 is_rom:                     ; hl = a name; z if it ends .gb or .gbc
     ld de,0
@@ -742,16 +729,19 @@ no_add:
     call list_base
     add hl,bc
     ret
+short_name:                 ; the name under the return address: no tags, 14 characters
+    ld hl,sp+6
+    ld d,h
+    ld e,l
+    ld c,11
+    jp far7
 piece5:
 find:                       ; select the folder's ROM (runs in the drawing frame)
     xor a
     ld [$bc84],a
     ld [$bc85],a
 look:
-    ld hl,sp+4
-    ld d,h
-    ld e,l
-    call selected
+    call read_name
     ld hl,232
     add hl,sp
     ld a,[hl]
@@ -767,6 +757,9 @@ look_on:
     ld a,[$bc8c]
     cp [hl]
     jr nz,look
+    ld a,[$d692]
+    cp 3
+    call nc,no_drop
     xor a                   ; no ROM here: stay in the folder
     ld [$bc84],a
 found:
@@ -778,13 +771,6 @@ found:
 ; The recent list holds the launched game's directory entry, 229 bytes, newest first.
 ; Behind its name, from byte $c8, go a mark and the ids of the four entries that led
 ; to it (Games, system, tier, game). Switching on reads them back and walks there.
-cell:
-    call vwait
-    ld a,d
-    ld [hl+],a
-    add e
-    ld d,a
-    ret
 piece6:
 starting:                   ; a = bc9a, not one of piece 1's states
     cp 5
@@ -793,6 +779,8 @@ starting:                   ; a = bc9a, not one of piece 1's states
     jp z,walk
     cp 7
     jp z,first
+    cp 8
+    jp z,climb
     jp sibling
 
 stash:                      ; just before the launch menu for a file
@@ -842,6 +830,15 @@ boot:                       ; in the drawing frame, at the top of the card
     jp nz,normal
     ld a,7                  ; unless a last game is found below
     ld [$bc9a],a
+    ld c,2                  ; settings and favourites off the card
+    call far6               ; e: 0 the last game, 1 the first shelf, 2 the one at d620
+    ld a,e
+    or a
+    jr z,last_game
+    dec a
+    call nz,path_in
+    jp $a30d
+last_game:
     ld hl,$fcfc             ; 772 bytes: a sector and a FIL
     add hl,sp
     ld sp,hl
@@ -870,11 +867,12 @@ boot:                       ; in the drawing frame, at the top of the card
     ld a,[hl+]
     cp $a5
     jr nz,no_list
-    ld de,$bcb0             ; levels 4-7 are unused this close to the top
+    ld de,$ff94             ; high memory, which nothing else uses
     ld b,16
     call move
     ld a,6
     ld [$bc9a],a
+    ldh [$86],a             ; and its cartridge comes up
 no_list:
     ld hl,772
     add hl,sp
@@ -883,18 +881,13 @@ no_list:
 
 walk:                       ; one level for each draw, which loads that folder's list
     ld a,[$bc86]
-    add a
-    add a
-    ld c,a
-    ld b,0
-    ld hl,$bcb0
-    add hl,bc
+    ld hl,$ff94
+    call at_level
     ld d,h
     ld e,l                  ; de = the id wanted here
-    ld a,[$bc94]
-    ld l,a
-    ld a,[$bc95]
-    ld h,a
+    call list_base
+    ld h,b
+    ld l,c
     ld bc,0
 seek:
     ld a,[$bc8c]
@@ -902,28 +895,11 @@ seek:
     jr nz,compare
     ld a,[$bc8d]
     cp b
-    jr z,arrived            ; gone: stay where we are
+    jr z,astray
 compare:
     push hl
     push de
-    ld a,[de]
-    cp [hl]
-    jr nz,differ
-    inc de
-    inc hl
-    ld a,[de]
-    cp [hl]
-    jr nz,differ
-    inc de
-    inc hl
-    ld a,[de]
-    cp [hl]
-    jr nz,differ
-    inc de
-    inc hl
-    ld a,[de]
-    cp [hl]
-differ:
+    call same_id
     pop de
     pop hl
     jr z,match
@@ -941,47 +917,28 @@ match:
     ld a,[$bc86]
     cp 3                    ; on the shelf, with the game selected
     jr nc,arrived
-    ld hl,sp+4
-    ld d,h
-    ld e,l
-    call selected
-    ld hl,sp+4
-    push hl
-    call enter
-    add sp,2
-    jp $a30d
+    call read_name
+    jp go_in
 arrived:
     xor a
-    ld [$bcb4],a            ; the walk used the side pictures' flags
+    ldh [$e1],a            ; the walk used the side pictures' flags
     ld [$bc9a],a
     jp $a30d
 
-; Nothing recorded: Games, then the first system, then its first shelf.
+; Nothing recorded, or a folder of the path is gone or hidden: Games, then the first system,
+; then its first shelf. A game that is gone leaves us on its shelf.
+astray:
+    ld a,7
+    ld [$bc9a],a
 first:                      ; one level for each draw
     ld a,[$bc86]
     cp 3
     jp nc,arrived
-    ld hl,0
-    ld a,l
-    ld [$bc84],a
-    ld a,h
-    ld [$bc85],a
+    call choose_first
 try:
-    ld a,[$bc8c]
-    ld c,a
-    ld a,[$bc84]
-    cp c
-    jr nz,try_this
-    ld a,[$bc8d]
-    ld c,a
-    ld a,[$bc85]
-    cp c
+    call at_end
     jr z,no_shelf
-try_this:
-    ld hl,sp+4
-    ld d,h
-    ld e,l
-    call selected
+    call read_name
     ld hl,232
     add hl,sp
     ld a,[hl]
@@ -992,20 +949,7 @@ try_this:
     jr nz,go_in
     ld hl,sp+4              ; at the top only the games folder counts
     ld de,games
-letter:
-    ld a,[de]
-    or a
-    jr z,whole
-    ld c,a
-    ld a,[hl+]
-    or $20
-    cp c
-    jr nz,try_next
-    inc de
-    jr letter
-whole:
-    ld a,[hl]
-    or a
+    call same_name
     jr nz,try_next
 go_in:
     ld hl,sp+4
@@ -1021,10 +965,7 @@ try_next:
     inc [hl]
     jr try
 no_shelf:
-    ld hl,0
-    ld a,l
-    ld [$bc84],a
-    ld [$bc85],a
+    call choose_first
     jp arrived
 
 back_out:                   ; B: a shelf is as far back as you can go; there it jumps on
@@ -1037,9 +978,8 @@ next_letter:                ; select the next game starting with something else
     ld hl,$bc8d
     or [hl]
     ret z
-    ld hl,$ff18             ; 232 bytes: an entry 0-228, where we began 229, its letter 231
-    add hl,sp
-    ld sp,hl
+    add sp,$80              ; 232 bytes: an entry 0-228, where we began 229, its letter 231
+    add sp,$98
     ld hl,229
     add hl,sp
     ld a,[$bc84]
@@ -1057,20 +997,8 @@ onward:
     inc hl
     inc [hl]
 carried:
-    ld a,[$bc8c]
-    ld c,a
-    ld a,[$bc84]
-    cp c
-    jr nz,inside
-    ld a,[$bc8d]
-    ld c,a
-    ld a,[$bc85]
-    cp c
-    jr nz,inside
-    xor a
-    ld [$bc84],a
-    ld [$bc85],a
-inside:
+    call at_end
+    call z,choose_first
     ld hl,229
     add hl,sp
     ld a,[$bc84]
@@ -1087,27 +1015,10 @@ unseen:
     cp [hl]
     jr z,onward
 jumped:
-    ld hl,232
-    add hl,sp
-    ld sp,hl
+    add sp,$7f
+    add sp,$69
     ret
 
-initial:                    ; a = the selected entry's first letter; digits count as one
-    ld hl,sp+2
-    ld d,h
-    ld e,l
-    call selected
-    ld hl,sp+2
-    ld a,[hl]
-    cp $30
-    ret c
-    cp $3a
-    jr c,number
-    or $20
-    ret
-number:
-    ld a,$30
-    ret
 
 games:
     db "games",0
@@ -1135,10 +1046,7 @@ step_index:                 ; move bc84 one folder entry on; z when a system is 
     call count
     jr have_index
 from_here:
-    ld a,[$bc84]
-    ld l,a
-    ld a,[$bc85]
-    ld h,a
+    call chosen
 have_index:
     ld a,[$bc9a]
     inc a
@@ -1173,78 +1081,97 @@ stepped:
     or 1
     ret
 
-count:                      ; hl = entries in the folder
-    ld a,[$bc8c]
-    ld l,a
-    ld a,[$bc8d]
-    ld h,a
-    ret
-
-cross:
-    ld a,[$bc9a]
-    ld [$bc9b],a
-    call $b7ae              ; up to Games; the same direction moves to the next system
-    jp $a30d
-
-settle:                     ; before entering: finished, unless a shelf is still to be chosen
-    ld a,[$bc9b]
-    ld [$bc9a],a
-    ret
-
 ; ---------------------------------------------------------------- the versions shelf
 ; A game folder is a shelf of its versions: versions_only trims its list to them, the
 ; plain ROM first as "Original", and the ordinary cartridge shelf draws it.
 pre:
+    ld a,[$bc8d]            ; for `roomy`, which cannot see it
+    ldh [$80],a
     ld a,[$bc9a]            ; something is waiting for this folder's list
     or a
     jp nz,waiting
     jp normal
 
-keys:                       ; the button wait; in a game folder Up is B and Down is A
+choose:                     ; e = the button; d692 = 3 or 4 when the cartridge stays up
+    ldh a,[$df]
+    ld b,a                  ; 0 when there is one
+    ld a,[$bc86]
+    cp 4
+    jr z,among_versions
+    cp 3
+    jr nz,goes_in
+    ld a,e
+    dec a
+    or b
+    jr nz,goes_in
+    ld a,3                  ; its folder will say whether it has versions
+    jr stays_up
+among_versions:             ; Up is B and Down is A
+    bit 6,e
+    jr z,not_up
+    ld e,2
+not_up:
+    bit 7,e
+    jr z,not_down
+    ld e,1
+not_down:
+    ld a,e
+    sub 2
+    or b
+    jr nz,goes_in
+    push de                 ; B: the others go back behind it
+    ld e,a
+    ld c,13
+    call far7
+    pop de
+    ld a,[$bc84]
+    ld hl,$bc85
+    or [hl]
+    ret nz
+    ld a,4                  ; the original is the shelf's own cartridge
+stays_up:
+    ld [$d692],a
+    ret
+goes_in:
+    ld a,e
+    rra
+    ret nc
+    jp sink
+drop:                       ; a cartridge that stayed up goes in after all
+    ld a,[$d692]
+    cp 3
+    ret c
+    call sink
+no_drop:
+    xor a
+    ld [$d692],a
+    ld e,a
+    ld c,6
+    call far9
+    jp take_down
+wiped:                      ; the stock blank screen on the way in or out of a folder
+    ld a,[$d692]
+    cp 3
+    ret nc                  ; not under a cartridge that stays
+    ld a,[$bc9a]
+    sub 5
+    cp 4
+    ret c                   ; nor on the way to the first shelf: the start screen stays
+    jp $b6fd
+keys:                       ; the button wait
     ld a,[$bc9a]
     cp 3
     jp z,keyhook            ; a pretended A: keep the Select mark
     call keyhook
     xor a
     ld [$bcbf],a
-    ld a,[$bc86]
-    cp 4
-    ret nz
-    ld a,[$bc9a]
-    or a
-    ret nz
-    ld a,e
-    and $40
-    jr z,not_up
-    ld e,2
     ret
-not_up:
-    ld a,e
-    and $80
-    ret z
-    ld e,1
-    ret
-
 original:
     db "Original",0
 slash:
     db "/",0
 
-versions_only:              ; de = entries in a game folder -> de = how many are versions
-    ld a,d                  ; bc9c i, bc9d kept, bc9e ROMs at the front, bc9f count
-    or a
-    ret nz
-    or e
-    ret z
-    ld hl,$ff18             ; 232 bytes for an entry
-    add hl,sp
-    ld sp,hl
-    ld hl,$bc9c
-    xor a
-    ld [hl+],a
-    ld [hl+],a
-    ld [hl+],a
-    ld [hl],e
+versions_only:              ; bc9d kept, bc9e ROMs at the front
     ld hl,sp+0
     ld d,h
     ld e,l
@@ -1253,10 +1180,12 @@ versions_only:              ; de = entries in a game folder -> de = how many are
     ld hl,sp+0
     ld d,h
     ld e,l
-    call from_start
+    ld c,8
+    call far6
     ld de,slash
-    call hash_more
-    ld hl,$bcb0
+    ld c,9
+    call far6
+    ld hl,$ffbc
     ld de,$d68c
     ld b,4
     call move
@@ -1348,32 +1277,19 @@ skip_it:
     inc [hl]
     jp version
 all_versions:
-    ld hl,232
-    add hl,sp
-    ld sp,hl
     ld a,[$bc9d]
+trimmed:                    ; a = how many
+    add sp,$7f
+    add sp,$69
     ld e,a
     ld d,0
     ret
 
 ; The menu's "Hide GBCSYS" leaves that folder out of the top list; SYSTEM, which holds
-; our art, goes with it.
-top_folder:                 ; de = entries at the top -> de = how many to show
-    ld a,d                  ; bc9c i, bc9d GBCSYS listed, bc9e SYSTEM's place + 1
-    or a
-    ret nz
-    or e
-    ret z
-    ld hl,$ff18
-    add hl,sp
-    ld sp,hl
-    ld hl,$bc9c
-    xor a
-    ld [hl+],a
-    ld [hl+],a
-    ld [hl+],a
-    ld [hl],e               ; bc9f count
-top_one:
+; our art, goes with it. In Games, an original Game Boy leaves out GBC, which it cannot play,
+; unless it is the only system or "Color games" is on (bit 0 of c135 is off). fff8 keeps the
+; folder's id, for the favourites in it.
+top_one:                    ; bc9d GBCSYS listed, bc9e the place + 1 of the one to leave out
     ld a,[$bc9c]
     ld hl,$bc9f
     cp [hl]
@@ -1391,6 +1307,11 @@ top_one:
     ld [$bc9d],a
 not_menu:
     ld de,system
+    ld a,[$bc86]
+    or a
+    jr z,not_shown
+    ld de,color_system
+not_shown:
     ld hl,sp+0
     call same_name
     jr nz,not_system
@@ -1408,54 +1329,48 @@ top_done:
     ld a,[$bc9e]
     or a
     jr z,top_keep
+    dec a
+    call nth
+    push hl
+    ld de,$fff8
+    ld b,4
+    call move
+    pop de
+    ld a,[$bc86]
+    or a
+    jr z,leave_out
+    ld a,[$c135]
+    rra
+    jr nc,top_keep
+    ld a,[$bc9f]
+    dec a
+    jr z,top_keep
+leave_out:
     ld a,[$bc9f]
     ld hl,$bc9e
     sub [hl]                ; entries after it move down one
-    add a
-    add a
-    ld b,a
-    ld hl,$bc9f
+    inc hl
     dec [hl]
-    or a
+    add a
+    add a
     jr z,top_keep
-    ld a,[$bc9e]
-    dec a
-    call nth
-    ld d,h
-    ld e,l
-    inc hl
-    inc hl
-    inc hl
-    inc hl
+    ld b,a
+    ld hl,4
+    add hl,de
     call move
 top_keep:
-    ld hl,232
-    add hl,sp
-    ld sp,hl
     ld a,[$bc9f]
-    ld e,a
-    ld d,0
-    ret
+    dec a
+    ld hl,$bc84             ; the one we came out of may have just gone
+    cp [hl]
+    jr nc,still_there
+    ld [hl],a
+still_there:
+    inc a
+    jr trimmed
+color_system:
+    db "gbc",0
 
-
-rom_found:                  ; A on a shelf: play it, unless there are versions to choose from
-    ld a,[$bc86]
-    cp 4
-    jr nz,play              ; already in a version's folder
-    ld a,[$bcbf]
-    or a
-    jr nz,play              ; Select: the game's own options
-    ld a,[$bc8c]
-    cp 2
-    jr c,play
-    xor a                   ; show the versions shelf, on the first
-    ld [$bc84],a
-    ld [$bc9a],a
-    jp $a30d
-play:
-    ld a,3
-    ld [$bc9a],a
-    jp $a30d
 
 ; A starts a game at once; Select (bcbf) shows its launch menu.
 game_menu:                  ; in place of the menu's line picker: hl = picker, e = line picked
@@ -1474,12 +1389,24 @@ ask:
 
 ; ---------------------------------------------------------------- the neighbours
 ; On a shelf, the games either side show 4 tiles of their cartridge, in greys (BG
-; palette 3, tiles 0-87 of VRAM bank 1). bcb0-bcb3 name hash, bcb4 which sides are
-; up (1 left, 2 right), bcb5-bcbc the palette they borrow.
+; palette 3, tiles 0-87 of VRAM bank 1). ffbc-ffbf name hash, ffe1 which sides are
+; up (1 left, 2 right), ffe2-ffe9 the palette they borrow.
 shelf_art:                  ; de = the game's name; a = 0 when its picture is up
-    ldh a,[$4f]
-    inc a
-    jp z,art                ; original Game Boy
+    push de
+    call selected_ptr
+    ld de,$ff81
+    ld b,4
+    call move
+    ld a,[$bc86]
+    ld [de],a
+    ld c,3
+    call far6               ; its star, and the line at the foot
+    ld c,3
+    call far9               ; an original Game Boy's columns, for a new picture
+    pop de
+    ld a,[$d692]
+    cp 3
+    jr nc,kept
     ld a,[$bc86]
     sub 3
     cp 2
@@ -1491,6 +1418,8 @@ shelf_art:                  ; de = the game's name; a = 0 when its picture is up
     or a
     jp z,art                ; the only game here
 has_others:
+    call grey_system
+    jr z,grey_others
     ld a,[$d692]
     or a
     jp nz,slide
@@ -1506,13 +1435,85 @@ has_others:
 no_show:
     push af
     xor a
-    ld [$bcb4],a
+    ldh [$e1],a
     pop af
     ret
 
+kept:                       ; the same cartridge with other neighbours
+    push af
+    call grey_system
+    ld c,8
+    call z,far9
+    call grey_system
+    call nz,numbers
+    ld c,15
+    call far9
+    call clear_sides
+    call flush
+    pop af
+    ldh [$ea],a
+    xor a
+    ld [$d692],a
+    ld a,[$bc8c]
+    dec a
+    ld hl,$bc8d
+    or [hl]
+    ret z                   ; the only one here
+    call load_sides
+    ldh a,[$ea]
+    ld e,a
+    ld c,13
+    call far7
+    call grey_system
+    call nz,show_sides
+    xor a
+    ldh [$ea],a
+    call grey_system
+    ld a,0
+    ret nz
+    ldh [$e1],a
+    ret
+
+grey_others:                ; an original Game Boy
+    ldh a,[$80]
+    cp 2
+    ld a,1
+    ret nc                  ; the list of games is where its pictures are put together
+    ld a,[$d692]
+    or a
+    jr nz,grey_move
+    push de
+    call load_sides
+    pop de
+    call art
+    push af
+    call plain_centre       ; the spinner turned where the picture's map does not reach
+    pop af
+grey_end:
+    ld c,a
+    xor a
+    ld [$d692],a
+    ldh [$e1],a
+    ld a,c
+    ret
+grey_move:                  ; the same moved along: the picture that is up stays until then
+    push af
+    push de
+    call flush
+    pop de
+    call art
+    call grey_end
+    pop bc
+    or a
+    ret nz
+    ld a,2
+    sub b                   ; one neighbour was the picture: load the other
+    call one_only
+    xor a
+    jr grey_end
 load_sides:
     xor a
-    ld [$bcb4],a
+    ldh [$e1],a
     call one_only
     ld a,1
 one_only:                   ; a = 0 the game before, 1 the game after
@@ -1527,10 +1528,7 @@ one_only:                   ; a = 0 the game before, 1 the game after
 
 one_side:                   ; a = 0 the game before, 1 the game after
     push af                 ; the frame is now at sp+4
-    ld a,[$bc84]
-    ld l,a
-    ld a,[$bc85]
-    ld h,a
+    call chosen
     pop af
     push af
     or a
@@ -1538,10 +1536,7 @@ one_side:                   ; a = 0 the game before, 1 the game after
     ld a,h
     or l
     jr nz,one_back
-    ld a,[$bc8c]
-    ld l,a
-    ld a,[$bc8d]
-    ld h,a
+    call count
 one_back:
     dec hl
     jr which
@@ -1555,13 +1550,7 @@ after_it:
     jr nz,which
     ld hl,0
 which:
-    add hl,hl
-    add hl,hl
-    ld a,[$bc94]
-    ld c,a
-    ld a,[$bc95]
-    ld b,a
-    add hl,bc
+    call at_index
     push hl
     ld hl,sp+6
     ld d,h
@@ -1610,6 +1599,8 @@ pass:
     ld hl,sp+4
     call sector_at
     jr nz,side_done
+    call grey_system
+    jr z,grey_side
     ld de,$8000
     pop af
     push af
@@ -1628,302 +1619,75 @@ first_half:
     ld hl,sp+4
     ld bc,192
     call to_vram
+side_up:
     pop af
     push af
     inc a
-    ld hl,$bcb4
+    ld hl,$ffe1
     or [hl]
     ld [hl],a
 side_done:
     pop af
     ret
-
-hash_name:                  ; de = name; bcb0-bcb3 = 5381, then hash * 33 + byte
-    ld a,[$bc86]
-    cp 4
-    jr nz,from_start
-    ld hl,228               ; a version's folder goes on from "<game>/"
-    add hl,de
-    ld a,[hl]
-    or a
-    jr z,from_start
-    push de
-    ld hl,$d68c
-    ld de,$bcb0
-    ld b,4
-    call move
-    pop de
-    jr hash_more
-from_start:
-    ld hl,$bcb0
-    ld a,$05
-    ld [hl+],a
-    ld a,$15
-    ld [hl+],a
+grey_side:
     xor a
-    ld [hl+],a
-    ld [hl],a
-hash_more:
-    ld a,[de]
-    or a
-    ret z
-    inc de
-    push de
-    push af
-    ld hl,$bcb0
-    ld a,[hl+]
-    ld c,a
-    ld a,[hl+]
-    ld b,a
-    ld a,[hl+]
-    ld e,a
-    ld d,[hl]
-    ld a,5
-double:
-    sla c
-    rl b
-    rl e
-    rl d
-    dec a
-    jr nz,double
-    ld hl,$bcb0
-    ld a,c
+    call grey_half
+    ld hl,sp+4
+    call sector_at
+    jr nz,side_done
+    ld a,1
+    call grey_half
+    jr side_up
+grey_half:                  ; a = which half of the side piece is in the buffer
+    ld hl,sp+3              ; the side, under our return address
     add [hl]
-    ld c,a
-    inc hl
-    ld a,b
-    adc [hl]
-    ld b,a
-    inc hl
-    ld a,e
-    adc [hl]
+    add [hl]
     ld e,a
-    inc hl
-    ld a,d
-    adc [hl]
-    ld d,a
-    pop af
-    add c
-    ld c,a
-    ld a,b
-    adc 0
-    ld b,a
-    ld a,e
-    adc 0
-    ld e,a
-    ld a,d
-    adc 0
-    ld d,a
-    ld hl,$bcb0
-    ld a,c
-    ld [hl+],a
-    ld a,b
-    ld [hl+],a
-    ld a,e
-    ld [hl+],a
-    ld [hl],d
-    pop de
-    jr hash_more
+    ld hl,sp+6
+    ld c,7
+    jp far9
 
-make_path:                  ; hl = where: /GBCSYS/A/<digit>/<hash>ART
-    ld d,h
-    ld e,l
-    ld hl,prefix
-path_copy:
-    ld a,[hl+]
-    or a
-    jr z,path_digits
-    ld [de],a
-    inc de
-    jr path_copy
-path_digits:
-    ld a,[$bcb3]
-    swap a
-    call hexdigit
-    ld a,$2f
-    ld [de],a
-    inc de
-    ld hl,$bcb3
-    ld b,4
-path_byte:
-    ld a,[hl-]
-    ld c,a
-    swap a
-    call hexdigit
-    ld a,c
-    call hexdigit
-    dec b
-    jr nz,path_byte
-    ld hl,art_end
-path_end:
-    ld a,[hl+]
-    ld [de],a
-    inc de
-    or a
-    jr nz,path_end
-    ret
-art_end:
-    db "ART",0
-
-block:                      ; 4 x 11 from hl: d = value, e = step, c = rest of the row
-    ld b,11
-block_row:
-    call cell
-    call cell
-    call cell
-    call cell
-    ld a,l
-    add c
-    ld l,a
-    ld a,h
-    adc 0
-    ld h,a
-    dec b
-    jr nz,block_row
-    ret
-
-show_sides:
-    ld a,[$bcb4]
-    or a
-    ret z
-    and 1
-    jr z,no_left_text
-    ld hl,$c145+40
-    ld de,$0001
-    ld c,16
-    call block
-no_left_text:
-    ld a,[$bcb4]
-    and 2
-    jr z,no_right_text
-    ld hl,$c145+56
-    ld de,$2c01
-    ld c,16
-    call block
-no_right_text:
-    ld a,[$d691]
-    or a
-    jr nz,borrowed
-    inc a
-    ld [$d691],a
-    ld hl,$bcb5             ; borrow palette 3
-    ld c,$18
-save_colour:
-    ld a,c
-    ldh [$68],a
-    call vwait
-    ldh a,[$69]
-    ld [hl+],a
-    inc c
-    ld a,c
-    cp $20
-    jr nz,save_colour
-borrowed:                   ; black until both the tiles and their attributes are in
-    ldh a,[$40]
-    and 8                   ; not while a slide shows the other map in these greys
-    call z,black
-    ld a,1
-    ldh [$4f],a
-    ld a,[$bcb4]
-    and 1
-    jr z,no_left_attr
-    ld hl,$9840
-    ld de,$0b00             ; bank 1, palette 3
-    ld c,28
-    call block
-no_left_attr:
-    ld a,[$bcb4]
-    and 2
-    jr z,no_right_attr
-    ld hl,$9850
-    ld de,$0b00
-    ld c,28
-    call block
-no_right_attr:
-    xor a
-    ldh [$4f],a
-    call flush
-    ld hl,greys
-    call set_colours
+hash_name:                  ; de = a name: its hash to ffbc-ffbf
+    ld a,[$bc86]
+    ldh [$a4],a
+    ld c,6
+    jr far6
+show_sides:                 ; a = 0 after it
+    ld c,10
+    call far6
     xor a
     ret
-
-black:
-    ld hl,$7d00             ; blank ROM: all four colours black
-    jp set_colours
-
-clear_sides:                ; the caller flushes the text buffer afterwards
-    ld a,[$bcb4]
-    or a
-    ret z
-    call black              ; so neither half of the change can be seen
-    ld hl,$c145+40
-    ld de,$2000
-    ld c,16
-    call block
-    ld hl,$c145+56          ; a side that isn't up is blank already
-    call block
-    call flush
-    ld a,1
-    ldh [$4f],a
-    ld hl,$9840             ; blank cells use palette 0 again
-    ld de,0
-    ld c,28
-    call block
-    ld hl,$9850
-    call block
-    xor a
-    ldh [$4f],a
-    ld [$bcb4],a
-    ld hl,$bcb5
-    jp set_colours
-
-; ---------------------------------------------------------------- Left and Right
+clear_sides:
+    ld c,11
+    jr far6
+make_path:                  ; hl = where: the path of that hash's file
+    ld c,7
+    jr far6; ---------------------------------------------------------------- Left and Right
 ; The stock handlers move within a page of twelve; these go along the whole list.
 step_right:
-    ld a,[$bc8c]
-    ld hl,$bc8d
-    or [hl]
+    call count
+    ld a,h
+    or l
     jp z,$a079
+    ld a,[$c136]
+    rra
+    jr nc,may_wrap
+    dec hl                  ; no wrapping: stop at the last
+    ld a,[$bc84]
+    cp l
+    jr nz,may_wrap
+    ld a,[$bc85]
+    cp h
+    jp z,$a079
+may_wrap:
     ld hl,$bc84
     inc [hl]
     jr nz,no_high
     inc hl
     inc [hl]
 no_high:
-    ld a,[$bc8c]
-    ld hl,$bc84
-    cp [hl]
-    jp nz,$a079
-    ld a,[$bc8d]
-    inc hl
-    cp [hl]
-    jp nz,$a079
-    xor a
-    ld [hl-],a
-    ld [hl],a
-    jp $a079
-step_left:
-    ld a,[$bc8c]
-    ld l,a
-    ld a,[$bc8d]
-    ld h,a
-    or l
-    jp z,$a079
-    ld a,[$bc84]
-    ld c,a
-    ld a,[$bc85]
-    ld b,a
-    or c
-    jr nz,has_before
-    ld b,h
-    ld c,l
-has_before:
-    dec bc
-    ld a,c
-    ld [$bc84],a
-    ld a,b
-    ld [$bc85],a
+    call at_end
+    call z,choose_first
     jp $a079
 
 ; ---------------------------------------------------------------- A to Z
@@ -1936,12 +1700,33 @@ count_sort:                 ; in place of the call that counts the folder
     push de
     call sort_list
     pop de
+    ld a,d
+    or a
+    ret nz
+    or e
+    ret z
+    ld a,[$bc86]
+    cp 4
+    jr z,trim               ; a game's folder: its versions only
+    cp 2
+    ret nc
+    or a
+    jr z,trim               ; the top of the card: not SYSTEM
+    call grey_system
+    ret nz                  ; Games, on an original Game Boy: not GBC
+trim:                       ; de = entries in the folder -> de = how many to show
+    add sp,$80              ; 232 bytes for an entry
+    add sp,$98
+    ld hl,$bc9c             ; bc9c i, bc9d and bc9e below, bc9f count
+    xor a
+    ld [hl+],a
+    ld [hl+],a
+    ld [hl+],a
+    ld [hl],e
     ld a,[$bc86]
     cp 4
     jp z,versions_only
-    or a
-    jp z,top_folder
-    ret
+    jp top_one
 
 sort_list:                  ; de = how many
     ld a,d
@@ -1974,15 +1759,13 @@ sized:
     cp 12
     ret c
     ld [$bcbd],a
-    ld hl,$ff1a             ; 230 bytes for one entry
-    add hl,sp
-    ld sp,hl
+    add sp,$80              ; 230 bytes for one entry
+    add sp,$9a
     call records
     call order
     call ids_back
-    ld hl,230
-    add hl,sp
-    ld sp,hl
+    add sp,$7f
+    add sp,$67
     ret
 
 records:                    ; last first, so no id is overwritten before it is read
@@ -2056,7 +1839,7 @@ gap_pass:
     ld d,0
 next_one:
     call set_index
-sink:
+sort_down:
     ld hl,$bcbe
     ld a,e
     sub [hl]
@@ -2120,7 +1903,7 @@ swap_byte:
     dec b
     jr nz,swap_byte
     pop de                  ; its index now
-    jr sink
+    jr sort_down
 sunk:
     call index
     inc de
@@ -2167,61 +1950,296 @@ back_byte:
     jr nz,back_one
     ret
 
+chosen:                     ; hl = which entry is selected
+    ld a,[$bc84]
+    ld l,a
+    ld a,[$bc85]
+    ld h,a
+    ret
+choose_first:
+    xor a
+    ld [$bc84],a
+    ld [$bc85],a
+    ret
 vwait:                      ; until video memory is writable
     ldh a,[$41]
     and 2
     jr nz,vwait
     ret
-header:                     ; "<parent>  <folder>" over the stock page number
+header:                     ; "<parent> - <folder>", or the game whose versions these are
     cp 5
     ret nc                  ; inside a version
-    ld hl,$c145             ; blank row 0, highlighted: the stock fill leaves it, and
-    ld a,$a0                ; the letters under it showed between the two names
-    ld b,20
-blank_top:
-    ld [hl+],a
-    dec b
-    jr nz,blank_top
-    ld hl,sp+6              ; the name buffer, past our return address
-    ld d,h
-    ld e,l
-    push de
-    ld a,[$bc86]
     cp 4
     jr z,game_line
     sub 2
     ld b,5
-    ld c,0
     call part
-    pop de
     ld a,[$bc86]
     dec a
-    ld b,14
-    ld c,6
-    jp part
+    ld b,10
+    jr top_line_end
 game_line:
-    pop de
     ld a,3
-    ld b,20
-    ld c,0
-    jp part
+    ld b,18
+top_line_end:
+    call part
+    jp top_show
 
 ; The wait for a button pauses once a frame; while it does, the colours are rewritten.
 unmark:                     ; forget the line colours
     ld c,3
     jr far
+far6:                       ; the same for our code in parts 6, 7 and 9
+    ld a,6
+    jr far_to
+far7:
+    ld a,7
+    jr far_to
+far9:
+    ld a,9
+    jr far_to
 frame:                      ; in place of the wait routine's wait for vertical blank
     ld c,8
 far:                        ; c = which: run the code in part 8 of the menu file
-    ld a,[$bc8d]           ; bc00 up is swapped out with the rest: pass the count in b
-    ld b,a
+    ld a,8                  ; bc00 up is swapped out with the rest; keeps hl and de
+far_to:
+    ldh [$87],a
     ld a,[$bd08]
     push af
-    ld a,8
+    ldh a,[$87]
     ld [$bd08],a
-    call bank8
+    call route
     pop af
     ld [$bd08],a
+    ret
+route:                      ; each part has the address of its list of routines at bbfe
+    push hl
+    ld hl,$bbfe
+    ld a,[hl+]
+    ld h,[hl]
+    ld l,a
+    ld b,0
+    add hl,bc
+    add hl,bc
+    ld a,[hl+]
+    ld h,[hl]
+    ld l,a
+    pop bc
+    push hl
+    ld h,b
+    ld l,c
+    ret
+move:                       ; b bytes from hl to de
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,move
+    ret
+
+attr:
+    push af
+    inc sp
+    call os_attr
+    inc sp
+    ret
+
+four:
+    ld [hl+],a
+    inc a
+    ld [hl+],a
+    inc a
+    ld [hl+],a
+    inc a
+    ld [hl+],a
+    inc a
+    ret
+top_add:                    ; hl = another name for the top line
+    ldh a,[$e0]
+    ld c,a
+    or a
+    jr z,top_name
+    push hl
+    ld hl,top_dash
+    call top_name
+    pop hl
+top_name:
+    ld a,[hl+]
+    or a
+    jr z,top_added
+    ld b,a
+    ld a,c
+    cp 20
+    jr z,top_added
+    ld d,$c1                ; row 0 of the text
+    add $45
+    ld e,a
+    ld a,b
+    ld [de],a
+    inc c
+    jr top_name
+top_added:
+    ld a,c
+    ldh [$e0],a
+    ret
+top_dash:
+    db " - ",0
+top_show:                   ; along to the middle of row 0
+    ldh a,[$e0]
+    ld b,a
+    add $45
+    ld l,a
+    ld h,$c1
+top_rest:
+    ld a,l
+    cp $59
+    jr z,top_whole
+    ld [hl],$20
+    inc l
+    jr top_rest
+top_whole:
+    ld a,20
+    sub b
+    srl a
+    ld b,a
+    inc b
+top_along:
+    dec b
+    jr z,top_done9
+    ld hl,$c158             ; a space off its end, to its start
+    ld de,$c157
+top_letter:
+    ld a,[de]
+    ld [hl-],a
+    dec e
+    ld a,l
+    cp $45
+    jr nz,top_letter
+    ld [hl],$20
+    jr top_along
+top_done9:
+    xor a
+    ldh [$e0],a
+    ret
+quiet:                      ; nothing to see on the way to the launch menu
+    ld hl,slash+1
+    ld c,18
+    call far
+    call top_show
+    jp done
+; The screen changes part way down: a list of up to five events in high memory, each run as
+; its line ends. ffa6 points at the next: SCX, SCY, what to flip in LCDC, BGP, the line and the
+; address of the one after. It waits for the end of the line's drawing, so the code it broke
+; into still has time to write to video memory.
+stat:
+    push af
+    push hl
+    ld hl,$ff41
+stat_drawing:
+    bit 1,[hl]
+    jr nz,stat_drawing
+    ld l,$a6
+    ld l,[hl]
+    ld a,[hl+]
+    ldh [$43],a
+    ld a,[hl+]
+    ldh [$42],a
+    ldh a,[$40]
+    xor [hl]
+    ldh [$40],a
+    inc l
+    ld a,[hl+]
+    ldh [$47],a
+    ld a,[hl+]
+    ldh [$45],a
+    ld a,[hl]
+    ldh [$a6],a
+    pop hl
+    pop af
+    reti
+copy_bytes:                 ; the end of the stock copy
+    ld a,[hl+]
+    ld [bc],a
+    inc bc
+    dec de
+copy_left:
+    ld a,d
+    or e
+    jr nz,copy_bytes
+    ret
+grey_system:                ; z on an original Game Boy
+    ldh a,[$4f]
+    inc a
+    ret
+at_end:                     ; z when the selected entry is past the last
+    ld a,[$bc8c]
+    ld hl,$bc84
+    cp [hl]
+    ret nz
+    ld a,[$bc8d]
+    inc hl
+    cp [hl]
+    ret
+at_level:                   ; hl = the a'th id at hl
+    add a
+    add a
+    ld c,a
+    ld b,0
+    add hl,bc
+    ret
+read_name:                  ; the selected entry to 4 in the caller's frame
+    ld hl,sp+6
+    ld d,h
+    ld e,l
+    jp selected
+same_id:                    ; z when the ids at hl and de are the same; keeps bc
+    push bc
+    ld b,4
+id_byte:
+    ld a,[de]
+    cp [hl]
+    jr nz,differ
+    inc de
+    inc hl
+    dec b
+    jr nz,id_byte
+differ:
+    pop bc
+    ret
+fav_entry:                  ; hl = the a'th favourite to list, or an empty one; called from part 6
+    ld b,a
+    inc b
+    ld c,33
+    ld hl,favs-16
+fav_next:
+    ld de,16
+    add hl,de
+    dec c
+    jr nz,fav_look
+    ld hl,no_id-12
+    ret
+fav_look:
+    push hl
+    inc hl
+    inc hl
+    inc hl
+    inc hl
+    ld de,$fff8             ; in the system an original Game Boy leaves out?
+    call same_id
+    pop hl
+    jr nz,fav_shown
+    ld a,[$c135]
+    rra
+    jr c,fav_next
+fav_shown:
+    dec b
+    jr nz,fav_next
+    ret
+console_switch:             ; hl = the switch only this console has: line colours or Color games
+    ld hl,static
+    call grey_system
+    ret nz
+    ld l,$35                ; c135, whose bit 0 is 0 when they are shown
     ret
 
 piece7:
@@ -2235,7 +2253,8 @@ on_read:                    ; in front of the OS's sector read
     push hl
     ld a,[$d690]
     or a
-    call nz,turn
+    ld c,1
+    call nz,far9
     pop hl
     pop de
     pop bc
@@ -2243,69 +2262,19 @@ on_read:                    ; in front of the OS's sector read
     add sp,$fc              ; the two instructions the jump replaced
     ld b,0
     jp $28e5
-turn:
-    ldh a,[$4f]
-    ld c,a
-    inc a
-    ret z                   ; original Game Boy
-    push bc
-    ld hl,$d690
-    inc [hl]
-    ld a,$90                ; palette 2, stepping
-    ld hl,dim
-    call set_palette
-    ld a,1
-    ldh [$4f],a
-    ld hl,$87d0             ; the three dot tiles
-    ld bc,$00ff             ; plane bits: tile $7d low, $7e high, $7f both
-    call dot_tile
-    ld bc,$ff00
-    call dot_tile
-    ld bc,$ffff
-    call dot_tile
-    jp ring
-dot_tile:                   ; b and c: whether the high and low planes carry the dot
-    ld de,shape
-    ld a,8
-dot_row:
-    push af
-    ld a,[de]
-    and c
-    call put
-    ld a,[de]
-    and b
-    call put
-    inc de
-    pop af
-    dec a
-    jr nz,dot_row
-    ret
-put:
-    push af
-    call vwait
-    pop af
-    ld [hl+],a
-    ret
-start_screen:                     ; a black screen, the name, and the ring turning
-    ld hl,$c145
-    ld bc,360
-wipe:
-    ld a,$20
-    ld [hl+],a
-    dec bc
-    ld a,b
-    or c
-    jr nz,wipe
-    ld c,7
-    call far                ; the name and credit, written from part 8
+start_screen:                     ; a black screen, the name, and the ring turning; a = 0
+    ld c,2
+    call far9
     xor a
-    ld [$d691],a
-    ld [$d692],a
-    inc a
-    ld [$d690],a
-    call unmark
-    jp white_name
+    ret
 power_on:                   ; in place of mounting the card: show the start screen first
+    ld hl,$ff80             ; our flags; nothing else uses this memory
+    ld b,124
+    xor a
+clear_flags:
+    ld [hl+],a
+    dec b
+    jr nz,clear_flags
     call start_screen
     ld hl,$0236
     call os_flush
@@ -2315,62 +2284,119 @@ os_flush:
     ld h,[hl]
     ld l,a
     jp hl
-piece8:
-ring:                       ; ages 0 white, 1-2 light, the rest dim
-    ld hl,places
-    ld b,0
-ring_dot:
-    ld a,[$d690]
-    sub b
-    and 7
-    ld c,$7d
-    jr z,aged
-    inc c
+long_name:                  ; the title under the cartridge
+    ld a,[$bc86]
     cp 3
-    jr c,aged
-    inc c
-aged:
+    jr nz,named
+    ld a,[$c136]
+    bit 3,a
+    jr z,its_name
+    ld hl,slash+1           ; titles are switched off: an empty one
+    jr say
+named:
+    cp 4
+    jr nz,its_name
+    ld hl,234               ; past our return: the entry's "is a folder" byte
+    add hl,sp
+    ld a,[hl]
+    or a
+    jr nz,its_name
+    ld hl,original
+    jr say
+its_name:
+    ld a,[$bc86]
+    ldh [$a4],a
+    ld hl,sp+6
+    ld d,h
+    ld e,l
+    ld c,9
+    call far7               ; hl = it without the tags its icons stand for
+say:
+    ld c,18
+    jp far
+rom_found:                  ; A on a shelf: play it, unless there are versions to choose from
+    ld a,[$bc86]
+    cp 4
+    jr nz,play              ; already in a version's folder
+    ld a,[$bcbf]
+    or a
+    jr nz,play              ; Select: the game's own options
+    ld a,[$bc8c]
+    cp 2
+    jr c,play
+    xor a                   ; show the versions shelf, on the first
+    ld [$bc84],a
+    ld [$bc9a],a
+    jp $a30d
+play:
+    call drop
+    ld a,3
+    ld [$bc9a],a
+    jp $a30d
+piece8:
+loading:                    ; in place of the first "Loading...": keep the game's name
+    ld hl,sp+$29            ; the start routine's own argument, the file's entry
     ld a,[hl+]
     ld e,a
-    ld a,[hl+]
-    ld d,a                  ; de = place in the map
-    push hl
+    ld d,[hl]
+    ld c,4
+    call far7
+loading_again:              ; both print the name under the stock line
+    call $175b
+    ld c,3
+    call far7
+    jp $09cc
+start_key:                  ; Start: our menu
+    ld a,[$bc8d]
+    cp 2
+    jr nc,stock_menu        ; a folder this full has taken the memory ours needs
+    ld c,1
+    call far6               ; e: 0 back to the shelf, 1 the EverDrive's menu, 2 a favourite
     ld a,1
-    ldh [$4f],a
-    call vwait
-    ld a,$0a                ; bank 1 tile, palette 2
-    ld [de],a
-    xor a
-    ldh [$4f],a
-    call vwait
-    ld a,c
-    ld [de],a
-    pop hl
-    ld a,[hl+]
-    ld e,a
-    ld a,[hl+]
-    ld d,a                  ; the same place in the text buffer
-    ld a,c
-    ld [de],a
-    inc b
-    ld a,b
-    cp 8
-    jr nz,ring_dot
-    pop bc
-    ld a,c
-    ldh [$4f],a
+    ld [$bc8e],a            ; as the stock menu leaves it
+    ld a,e
+    or a
+    jp z,$a079
+    dec a
+    jr nz,to_favourite
+stock_menu:
+    ld bc,$0200
+    ld hl,$0012
+    jp $a2e5
+to_favourite:               ; up to the top of the card, then down its path
+    call path_in
+    ld a,8
+    ld [$bc9a],a
+    jp $a079
+climb:                      ; one folder up for each draw
+    ld a,[$bc86]
+    or a
+    jr z,climbed
+    call $b7ae
+    jp $a30d
+climbed:
+    ld a,6
+    ld [$bc9a],a
+    jp walk
+path_in:                    ; the path at d620 is the one to walk
+    ld hl,$d620
+    ld de,$ff94
+    ld b,16
+    call move
+    ld a,6
+    ld [$bc9a],a
     ret
-places:                     ; map address, text buffer address
-    db $c9,$98,$c6,$c1
-    db $ca,$98,$c7,$c1
-    db $eb,$98,$dc,$c1
-    db $0b,$99,$f0,$c1
-    db $2a,$99,$03,$c2
-    db $29,$99,$02,$c2
-    db $08,$99,$ed,$c1
-    db $e8,$98,$d9,$c1
-
-
+sink:                       ; keeps de
+    ld a,[$bc86]
+    sub 3
+    cp 2
+    ret nc
+    push de
+    call clear_sides
+    ld c,14
+    call far
+    pop de
+    ret
 set_colours:                ; 8 bytes at hl into palette 3
     ld a,$98
 set_palette:
@@ -2393,61 +2419,40 @@ end_spin:                   ; a = 0: a picture covers the ring; else blank its p
     or c
     ret z
     jp plain_centre
-white_end:                  ; the name's nine places take palette 7
-    ld b,9
-white_place:
-    ld [hl+],a
-    dec b
-    jr nz,white_place
-    xor a
-    ldh [$4f],a
-    ret
-shape:
-    db $00,$18,$3c,$7e,$7e,$3c,$18,$00
-dim:
-    db 0,0,$ff,$7f,$94,$52,$08,$21
 piece10:
-white_name:                 ; "Amoleo OS" in white, not the menu's green: palette 7, which
-    ldh a,[$4f]             ; every picture loads for itself; returns a = 0
-    inc a
-    ret z                   ; original Game Boy
-    ld a,$ba                ; colours 1-3, stepping
-    ldh [$68],a
-    ld b,6
-white_byte:
-    call vwait
-    ld a,$ff
-    ldh [$69],a
-    dec b
-    jr nz,white_byte
-    ld a,1
-    ldh [$4f],a
-    ld hl,$9885
-    call vwait
-    ld a,7
-    jp white_end
-piece11:
-four:
-    ld [hl+],a
-    inc a
-    ld [hl+],a
-    inc a
-    ld [hl+],a
-    inc a
-    ld [hl+],a
-    inc a
+    jp stat                 ; the vector at 48: a line the screen was to stop at
+count:                      ; hl = entries in the folder
+    ld a,[$bc8c]
+    ld l,a
+    ld a,[$bc8d]
+    ld h,a
     ret
+
+cross:
+    ld a,[$bc9a]
+    ld [$bc9b],a
+    call $b7ae              ; up to Games; the same direction moves to the next system
+    jp $a30d
+
+piece11:
 sliding:                    ; e = the button; nz when it starts a slide
-    ld a,[$bcb4]
+    ld a,[$d43c]
+    cp $a5
+    jr z,sliding_on         ; an original Game Boy's picture is up
+    ld a,[$c136]
+    bit 1,a
+    jr nz,no_slide          ; animation is switched off
+    ldh a,[$e1]
     cp 3
     jr nz,no_slide
+sliding_on:
     ld a,e
     and $30
     ret z
     and $10
     ld a,1
     jr nz,this_way
-    ld a,2
+    inc a
 this_way:
     ld [$d692],a            ; 1 to the next game, $ff to the one before
     or a
@@ -2639,39 +2644,25 @@ box_cell:
 ; The list of games (c6f3, 4 bytes each) shares that memory, so none of this is used, and
 ; D500 is never written, in a folder of 512 or more.
 piece15:
-bank8:
-    ld a,b
-    ld [many],a
-    ld a,c
-    or a
-    jp z,paint
-    dec a
-    jp z,load_lines
-    dec a
-    jp z,slide_rows
-    dec a
-    jr nz,more
+far5:                       ; the same for part 5
+    ld a,5
+    jp far_to
+bank8:                      ; what `far` runs, by number
+    dw paint,load_lines,slide_rows,lines_gone,combo,offer,view_run,lines_gone
+    dw dot,file_open,read_one,save_list,name_get,save_settings,insert,rise,mirror_in
+    dw blank_below,title_set,tick8,title_off,stops_off
+lines_gone:                 ; 3
     call roomy
     ret nc
     xor a
     ld [$d500],a
     ldh a,[$4f]
     inc a
-    jp z,grey_gone
-    ret
-more:
-    dec a
-    jp z,combo              ; 4
-    dec a
-    jp z,offer              ; 5
-    dec a
-    jp z,view_run           ; 6
-    dec a
-    jr z,credits
-    dec a
     ret nz
-; A magenta pixel in the top right corner while the line colours are switched off: sprite
-; 39, showing tile $7f of bank 0, which no picture uses. Color only.
+    ld c,11
+    jp far9
+; A magenta dot, 4 pixels square, near the top right corner while the line colours are
+; switched off: sprite 0, showing tile $7f of bank 0, which no picture uses. Color only.
 dot:                        ; 8: once a frame while a button is waited for
     ld a,[static]
     or a
@@ -2679,14 +2670,16 @@ dot:                        ; 8: once a frame while a button is waited for
     ldh a,[$4f]
     inc a
     jr z,dot_paint          ; an original Game Boy has no line colours
-    call $09c1              ; the vertical blank: everything here may be written
+    call blank_tick         ; the vertical blank: everything here may be written
     jr mark
 dot_paint:
     call mark
     ld a,[$d500]           ; the mark that ends a file's line colours
     cp $53
     jp z,paint
-    jp $09c1
+blank_tick:                 ; the vertical blank, and the title a step on
+    call $09c1
+    jp tick8
 marked_frame:               ; a viewer's frame, which ends in the vertical blank
     call view_frame
 mark:                       ; show or hide the dot
@@ -2702,11 +2695,31 @@ mark:                       ; show or hide the dot
     ldh [$40],a
     ret
 mark_on:
+    ldh a,[$40]
+    bit 1,a
+    jr nz,mark_colour
+    ld hl,$fe00             ; sprites were off: whatever is in their table is not ours
+no_sprite:
+    ld [hl],0
+    ld a,l
+    add 4
+    ld l,a
+    cp $a0
+    jr nz,no_sprite
+mark_colour:
     xor a
     ldh [$4f],a
-    ld a,$80
-    ld [$87f0],a            ; the tile's top left pixel, colour 3
-    ld [$87f1],a
+    ld hl,$87f0             ; four rows of four pixels, colour 3
+    ld a,$f0
+mark_row:
+    ld [hl+],a
+    bit 3,l
+    jr z,mark_row
+    xor a
+mark_blank:
+    ld [hl+],a
+    bit 3,l
+    jr nz,mark_blank
     ld a,b
     ldh [$4f],a
     ld a,$be                ; sprite palette 7, colour 3, stepping
@@ -2715,10 +2728,10 @@ mark_on:
     ldh [$6b],a
     ld a,$7c
     ldh [$6b],a
-    ld hl,$fe9c
-    ld a,16                 ; the screen's top line
+    ld hl,$fe00
+    ld a,18                 ; 2 lines down
     ld [hl+],a
-    ld a,167                ; its right-hand column
+    ld a,162                ; and 2 in from the right
     ld [hl+],a
     ld a,$7f
     ld [hl+],a
@@ -2727,25 +2740,12 @@ mark_on:
     or 2                    ; sprites on
     ldh [$40],a
     ret
-credits:                    ; 7: the start screen's words
-    ld hl,name_word
-    ld de,$c145+85          ; row 4
-    ld b,9
-    call copy_b
-    ld de,$c145+244         ; row 12
-    ld b,11
-    call copy_b
-    ld de,$c145+263         ; row 13
-    ld b,13
-    jp copy_b
-name_word:
-    db "Amoleo OS"
-    db "Inspired by"
-    db "slot. advance"
 combo:                      ; e = the buttons; a lone Select waits to see what follows
     ld a,e
     cp 4
     ret nz
+    ld a,45                 ; three quarters of a second
+    ldh [$93],a
 held:
     push de
     call paint              ; one frame, with the colours kept up
@@ -2754,9 +2754,19 @@ held:
     bit 3,a
     jr nz,switch
     bit 2,a
+    ret z                   ; Select let go on its own: e is still Select
+    ldh a,[$93]
+    dec a
+    ldh [$93],a
     jr nz,held
-    ret                     ; Select let go on its own: e is still Select
+    inc a                   ; held down: the favourites, by way of Start's menu
+    ldh [$88],a
+    ld e,8
+    ret
 switch:
+    ldh a,[$4f]
+    inc a
+    jr z,let_go             ; an original Game Boy has no line colours
     ld a,[static]
     xor 1
     ld [static],a
@@ -2789,14 +2799,10 @@ pad:                        ; a = A, B, Select, Start held (bits 0-3)
     ldh [$00],a
     ld a,b
     ret
-static:
-    db 0                    ; 1 = the line colours are switched off
 roomy:                      ; carry when the list leaves D200-D5FF alone
     ld a,[many]
     cp 2
     ret
-many:
-    db 0                    ; the folder's count / 256, as part 4 has it
 lines_on:                   ; z when there are line colours to show
     call roomy
     jr nc,lines_off
@@ -2813,7 +2819,8 @@ lines_off:
 load_lines:                 ; the next two sectors of the open art file -> D200
     ldh a,[$4f]
     inc a
-    jp z,grey_ready         ; an original Game Boy has its picture by now
+    ld c,5
+    jp z,far9               ; an original Game Boy has its picture by now: up it goes
     call roomy
     ret nc
     xor a
@@ -2824,6 +2831,25 @@ load_lines:                 ; the next two sectors of the open art file -> D200
     ld de,$d400
     call read_one
     ret nz
+    ldh a,[$86]
+    or a
+    ret z
+    call moving
+    ret nz
+    call vblank_line        ; it is about to rise: not to be seen until then
+picture_black:              ; all in the paper's colour, in the vertical blank
+    xor a
+    ldh [$68],a
+    ldh a,[$69]
+    ld c,a
+    ld a,$a0
+    ldh [$68],a
+    ld b,32
+    ld a,c
+black_picture:
+    ldh [$69],a
+    dec b
+    jr nz,black_picture
     ret
 read_one:                   ; de = buffer; z when read
     ld a,1
@@ -2847,9 +2873,9 @@ go_hl:
 paint:                      ; one frame's colours, ending a little below the picture
     ldh a,[$4f]
     inc a
-    jp z,grey_paint
+    jr z,blank_tick
     call lines_on
-    jp nz,$09c1
+    jr nz,blank_tick
     xor a
     ldh [$0f],a
 paint_blank:
@@ -2857,6 +2883,7 @@ paint_blank:
     and 1
     jr z,paint_blank
     call top_colours
+    call tick8
     ld hl,$d220
     ld b,92
     ld e,$a0
@@ -2866,162 +2893,6 @@ paint_wait:
     jr nz,paint_wait
     jp stream
 
-; The cartridge on an original Game Boy, in the four greys: the middle one only. Its tiles
-; are the file's greys where they were loaded, from 9000, which the screen can only number
-; while the menu's lettering is not wanted: so the numbering changes for the picture's rows
-; in every frame, with the palette. d43c is $5a when a picture waits to be put up and $a5
-; once it is; d500 has the mark that gets the wait routine to come here.
-grey_ready:
-    ld a,1
-    ld [$d692],a            ; art_show is for the coloured tiles: not wanted
-    call roomy
-    ret nc
-    ld a,$5a
-    ld [$d43c],a
-    ld a,$53
-    ld [$d500],a
-    ret
-grey_paint:
-    call roomy
-    jp nc,$09c1
-    ld a,[$d43c]
-    cp $5a
-    call z,grey_place
-    cp $a5
-    jp nz,$09c1
-    ldh a,[$47]
-    ld e,a
-picture_top:
-    ldh a,[$44]
-    cp 14                   ; a line early is as good: the row above is spaces
-    jr nz,picture_top
-    call hblank_next
-    ldh a,[$40]
-    and $ef
-    ldh [$40],a
-    ld a,$1b                ; the file's 0 is black and 3 the lightest
-    ldh [$47],a
-picture_foot:
-    ldh a,[$44]
-    cp 103
-    jr nz,picture_foot
-    call hblank_next
-    ldh a,[$40]
-    or $10
-    ldh [$40],a
-    ld a,e
-    ldh [$47],a
-    jp $09c1
-grey_place:                 ; returns a = $a5
-    ld hl,$9200             ; tile $20 is the space: the picture's own moves to $7f
-    ld de,$97f0
-    ld b,16
-blank_tile_row:
-    call vwait
-    ld a,[hl]
-    ld c,a
-    call vwait
-    ld a,c
-    ld [de],a
-    inc de
-    call vwait
-    ld a,$ff                ; and the space is white
-    ld [hl+],a
-    dec b
-    jr nz,blank_tile_row
-    ld hl,$c145+45          ; row 2, column 5, in the text and on the screen
-    ld de,$9845
-    ld b,0
-grey_line:
-    ld c,0
-grey_one:                   ; columns 0-3 from $40, 4 from $2c, 5 from $6c, 6-9 from 0
-    ld a,c
-    cp 4
-    jr c,left_four
-    jr z,fifth
-    cp 5
-    jr z,sixth
-    ld a,b
-    add a
-    add a
-    add c
-    sub 6
-    jr numbered_one
-left_four:
-    ld a,b
-    add a
-    add a
-    add c
-    add $40
-    jr numbered_one
-fifth:
-    ld a,b
-    add $2c
-    jr numbered_one
-sixth:
-    ld a,b
-    add $6c
-numbered_one:
-    cp $20
-    jr nz,its_own
-    ld a,$7f
-its_own:
-    ld [hl+],a
-    push af
-    call vwait
-    pop af
-    ld [de],a
-    inc de
-    inc c
-    ld a,c
-    cp 10
-    jr nz,grey_one
-    call next_line
-    inc b
-    ld a,b
-    cp 11
-    jr nz,grey_line
-    ld a,$a5
-    ld [$d43c],a
-    ret
-next_line:                  ; from a row's end to the next row's start, in both
-    ld a,l
-    add 10
-    ld l,a
-    ld a,h
-    adc 0
-    ld h,a
-    ld a,e
-    add 22
-    ld e,a
-    ld a,d
-    adc 0
-    ld d,a
-    ret
-grey_gone:                  ; spaces where the picture was
-    ld a,[$d43c]
-    cp $a5
-    ld a,0
-    ld [$d43c],a
-    ret nz
-    ld hl,$c145+45
-    ld de,$9845
-    ld b,11
-gone_line:
-    ld c,10
-gone_one:
-    ld a,$20
-    ld [hl+],a
-    call vwait
-    ld a,$20
-    ld [de],a
-    inc de
-    dec c
-    jr nz,gone_one
-    call next_line
-    dec b
-    jr nz,gone_line
-    ret
 top_colours:                ; all four palettes, during vertical blank
     ld hl,$d200
 four_palettes:              ; hl = 32 bytes
@@ -3115,8 +2986,11 @@ unpainted:
     ldh a,[$44]
     cp 104
     jr nz,unpainted
-    xor a
+    ldh a,[$de]
+    or a
+    jr nz,title_kept        ; the title's own interrupt has moved it back
     ldh [$43],a
+title_kept:
     pop bc
     dec b
     jr nz,scroll_frame
@@ -3128,10 +3002,197 @@ unpainted:
     ret nz
     ld hl,$d4e0             ; the whole-picture palettes, while the neighbours load
     jp four_palettes
+blank_now:                  ; the vertical blank, or the start of the one we are in
+    ldh a,[$44]
+    sub 144
+    cp 3
+    jr nc,blank_now
+    ret
 vblank_line:
     ldh a,[$44]
     cp 144
     jr nz,vblank_line
+    ret
+
+; ---------------------------------------------------------------- in and out of the slot
+; The picture's rows slide down behind the title and are cut off there. The rows of the
+; screen map that the OS never writes, made blank, are shown above the picture as it goes.
+moving:                     ; z when animation is on and there is a picture to move
+    ld a,[$c136]
+    and 2
+    ret nz
+    call roomy
+    jp nc,lines_off
+    ld a,[$d500]
+    cp $53
+    ret nz
+    xor a
+    ret
+insert:                     ; 14
+    call moving
+    ret nz
+    call grey_system
+    ld c,8
+    call z,far9             ; the neighbours go
+    call stops_off          ; `band` watches the lines itself
+    ld d,6
+sinking:
+    call band
+    ld a,d
+    add 6
+    ld d,a
+    cp 90
+    jr c,sinking
+    call vblank_line
+    call grey_system
+    call nz,picture_black
+    call title_off
+    call grey_system
+    ld c,11
+    call z,far9
+    ld e,2
+    ld c,5
+    jp far7
+rise:                       ; 15: once, after switching on
+    ldh a,[$86]
+    or a
+    ret z
+    call moving
+    ld a,0
+    ldh [$86],a
+    ret nz
+    ld e,3
+    ld c,5
+    call far7
+    call stop_greys
+    ld d,84
+rising:
+    call band
+    ld a,d
+    sub 6
+    ld d,a
+    jr nz,rising
+    call vblank_line
+    call grey_system
+    ret z
+    ld hl,$d4e0             ; the wait for a button puts the lines' colours back
+    jp four_palettes
+band:                       ; one frame with the picture d lines down; keeps d
+    call grey_system
+    jr z,band_number
+    call blank_now
+    ld hl,$d4e0
+    call lines_on
+    jr nz,band_colours
+    ld hl,$d200
+band_colours:
+    call four_palettes
+band_number:
+    call grey_system
+    jr nz,band_greys
+    call blank_now
+    ldh a,[$ee]
+    ldh [$47],a
+band_greys:
+    ldh a,[$47]
+    push af
+    call grey_system
+    jr nz,band_above
+    ld e,14
+    call line_e
+band_above:
+    ld e,15
+    call line_e
+    call grey_system
+    jr nz,band_from
+    ldh a,[$40]
+    xor $18                 ; the picture's own map and tiles
+    ldh [$40],a
+    ld a,$1b
+    ldh [$47],a
+    ld a,[$d3dc]
+    ldh [$43],a
+band_from:
+    ld a,176                ; line 16 shows line 192 of the map
+    ldh [$42],a
+    ld a,d
+    cp 57
+    jr c,band_picture
+    ld e,71                 ; and so does line 72: the map has 8 rows to spare
+    call line_e
+    ld a,120
+    ldh [$42],a
+band_picture:
+    ld a,d
+    add 15
+    ld e,a
+    call line_e
+    xor a
+    sub d
+    ldh [$42],a
+    call grey_system
+    jr z,band_foot
+    call lines_on
+    jr nz,band_foot
+    ld a,87
+    sub d
+    ld b,a
+    ld hl,$d228
+    ld e,$a8
+    call stream
+band_foot:
+    ld e,103
+    call line_e
+    xor a
+    ldh [$42],a
+    ldh a,[$40]
+    or $10
+    and $f7
+    ldh [$40],a
+    pop af
+    ldh [$47],a
+    ldh a,[$cc]
+    ldh [$43],a             ; the title's row
+    ld a,5
+    ldh [$42],a
+    ld e,114
+    call line_e
+    xor a
+    ldh [$43],a
+    ld a,$f5
+    ldh [$42],a
+    ld e,119
+    call line_e
+    xor a
+    ldh [$42],a
+    ldh a,[$db]
+    ldh [$47],a
+    ret
+line_e:                     ; the end of line e
+    ldh a,[$44]
+    cp e
+    jr nz,line_e
+    jp hblank_next
+blank_below:                ; 17: rows 24 to 31 of the map, once: nothing else uses them
+    call grey_system
+    ld e,$20
+    jr z,below_fill
+    ld a,1
+    ldh [$4f],a
+    ld e,0
+    call below_fill
+    xor a
+    ldh [$4f],a
+    ld e,$20
+below_fill:
+    ld hl,$9b00
+below_byte:
+    call vwait
+    ld a,e
+    ld [hl+],a
+    ld a,h
+    cp $9c
+    jr nz,below_byte
     ret
 
 ; ---------------------------------------------------------------- the box viewer
@@ -3153,65 +3214,35 @@ offer:                      ; c = 5, from the launch menu: hl = its window, kept
     push hl
     call hash_game
     jr nz,no_offer
-    call open_box
-    ld a,0
-    jr z,box_known
-    inc a
-box_known:
-    ld [$d438],a            ; 1: line 4, if there is one, is the manual's
-    call man_rows           ; nz when the game has no manual
-    ld a,0
-    jr nz,manual_known
-    inc a
-manual_known:
-    ld [$d439],a
-    ld b,a
-    ld a,[$d438]
-    or a
-    jr z,some_line
-    ld a,b
-    or a
-    jr z,no_offer
-some_line:
     ld hl,sp+10             ; past hl, far's two words and game_menu's two returns
     ld a,[hl+]
     ld h,[hl]
     ld l,a
-    ld de,$d620             ; the stock title and four lines,
+    ld de,$d620             ; the stock title and four lines, then ours
     ld b,10
     call copy_b
-    ld a,[$d438]            ; ours, and the end
-    or a
-    jr nz,no_box_line
-    ld a,$30
-    ld [de],a
-    inc de
-    ld a,$d6
-    ld [de],a
-    inc de
-no_box_line:
-    ld a,[$d439]
-    or a
-    jr z,no_manual_line
-    ld a,$12
-    ld [de],a
-    inc de
-    ld a,$d6
-    ld [de],a
-    inc de
-no_manual_line:
-    xor a
-    ld [de],a
-    inc de
-    ld [de],a
-    ld hl,box_line
-    ld de,$d630
+    ld a,$2a
+    ld [$d67c],a
+    ld hl,our_lines
+    ld de,$d632
     ld b,13
     call copy_b
-    ld hl,man_line
     ld de,$d612
     ld b,12
     call copy_b
+    call open_box
+    ld bc,$d632
+    ld a,0
+    call z,add_line
+    call man_rows
+    ld bc,$d612
+    ld a,1
+    call z,add_line
+    ld c,5
+    call far6               ; "Favourite" or "Unfavourite" to d668
+    ld bc,$d668
+    ld a,2
+    call add_line
     ld hl,sp+10
     ld a,$20
     ld [hl+],a
@@ -3224,15 +3255,54 @@ no_manual_line:
 no_offer:
     pop hl
     ret
+add_line:                   ; a = what it does, bc = its words
+    push af
+    ld hl,$d67c
+    ld e,[hl]
+    inc [hl]
+    inc [hl]
+    ld d,$d6
+    ld a,c
+    ld [de],a
+    inc de
+    ld a,b
+    ld [de],a
+    inc de
+    ld a,4                  ; the lines one apart: there may be seven
+    ld [de],a
+    inc de
+    xor a
+    ld [de],a
+    ld a,e
+    sub $2d                 ; 0, 2, 4
+    srl a
+    add $74
+    ld l,a
+    ld h,$d6
+    pop af
+    ld [hl],a
+    ret
+our_lines:
+    db "View box art",0
+    db "Read manual",0
 
 view_run:                   ; c = 6: a line past the stock four was picked, e = which
     ld a,e
     sub 4
-    cp 2
+    cp 3
     ret nc
-    ld hl,$d438
-    add [hl]                ; 0 the box, 1 the manual
+    add $74
+    ld l,a
+    ld h,$d6
+    ld a,[hl]               ; 0 the box, 1 the manual, 2 favourite
     ld [$d439],a
+    cp 2
+    jr nz,to_view
+    call hash_game
+    ret nz
+    ld c,4
+    jp far6
+to_view:
     call hash_game
     ret nz
     ld a,4                  ; the zoom grid's last column and row; a manual's are its own
@@ -3259,6 +3329,8 @@ box_grid:
     ld [$d5b0],a
     ld [$d5b1],a
     ld [$d5b2],a
+    ld [$d5b6],a
+    ld [$d5b8],a
     ldh a,[$4f]
     inc a
     jr z,grey_view          ; original Game Boy
@@ -3281,8 +3353,6 @@ save_pal:
 grey_view:
     ldh a,[$47]
     ld [$d43b],a
-    ld a,2
-    ld [$d5b2],a            ; flat faces only: left and right go from face to face
 first_view:
     call show_view
     jp nz,view_exit
@@ -3320,15 +3390,22 @@ flip_lines:
     xor 1
     ld [static],a
     xor a
-    ld [$d5b0],a            ; back to the flat face,
-    ld [$d5b2],a            ; and the other turning data next time
+    ld [$d5b1],a            ; drawn afresh,
+    ld [$d5b2],a            ; from the other turning data
     jp redraw
 not_switch:
     ld a,[$d431]
     or a
     jp nz,zoomed
     bit 1,c
-    jp nz,view_exit
+    jr z,not_back
+    ld a,[$d5b2]            ; with nothing to turn, the picture is all there is
+    cp 2
+    jp z,view_exit
+    ld a,[$d5b8]
+    or a
+    jp z,view_exit
+not_back:
     ld a,[$d439]
     or a
     jr z,box_whole
@@ -3336,15 +3413,17 @@ not_switch:
     jp nz,zoom_in
     jp man_turn
 box_whole:
-    bit 0,c
-    jr z,turning
-    ld a,[$d5b0]
+    ld a,[$d5b8]
     or a
-    jp nz,view_loop         ; nothing to zoom at an angle
-    ld a,[$d430]
-    or a
-    jr z,zoom_in
-    cp 2
+    jr z,box_moves
+    ld a,c                  ; a face's picture is up
+    rra
+    jp nc,box_again
+    ld a,[$d430]            ; the front and back zoom in
+    and 1
+    ld b,a
+    ld a,[$d5b6]
+    or b
     jp nz,view_loop
 zoom_in:
     ld a,1
@@ -3353,34 +3432,103 @@ zoom_in:
     ld [$d432],a
     ld [$d433],a
     jp redraw
-turning:                    ; faces: 0 front, 1 right, 2 back, 3 left, 4 top, 5 underside
+box_moves:
+    bit 0,c
+    jr z,turning
+    ld hl,$d5b6             ; the side that shows the most: the top or underside only when
+    ld a,[hl]               ; it is right over,
+    cp 36
+    jr z,face_on
+    ld [hl],0
+    ld hl,$d5b0             ; a spine from the last angle before it to the first after
+    ld a,[$d430]
+    and 1
+    add a
+    add a
+    add [hl]
+    ld [hl],0
+    cp 6
+    jr c,face_on
+    ld b,1
+    call next_face
+face_on:
+    ld a,1
+    ld [$d5b8],a
+redraw_near:
+    jp redraw
+turning:                    ; faces: 0 front, 1 right, 2 back, 3 left
+    ld a,c
+    and $30
+    jr z,tilting
+    ld a,[$d5b6]
+    or a
+    jp nz,stand_up
+turn_side:
     bit 4,c
     jp nz,right_turn
-    bit 5,c
-    jp nz,left_turn
-    ld a,[$d430]
-    ld b,a
-    bit 6,c
-    jr z,not_upward
-    ld a,b
-    cp 5
-    ld a,4
-    jr nz,turned
-    xor a
-    jr turned
-not_upward:
-    bit 7,c
+    jp left_turn
+tilting:
+    ld a,c
+    and $c0
     jp z,view_loop
+    ld [$d5bf],a            ; the button, to see if it is held
+    ld a,[$d430]            ; from the front or back only
+    and 1
+    ld b,a
+    ld a,[$d5b0]
+    or b
+    call nz,to_face
+    ld a,[$d5bf]
+    rlca                    ; 1 for Down
+    and 1
+    ld b,a
+    ld a,[$d5b6]
+    or a
+    jr nz,tilted
     ld a,b
-    cp 4
-    ld a,5
-    jr nz,turned
-    xor a
-turned:
-    ld [$d430],a
-    xor a
-    ld [$d5b0],a
-    jp redraw
+    ld [$d5b7],a
+    push bc
+    call tilt_start
+    pop bc
+    jp nz,view_loop         ; no art for it
+tilted:
+    ld a,[$d5b7]
+    cp b
+    ld a,1
+    jr z,tilt_way
+    ld a,$ff
+tilt_way:
+    ld [$d5b9],a
+tilt_step:                  ; 15 degrees, 2.5 a frame, and on while the button is held
+    ld a,6
+tilt_far:
+    ld [$d5be],a
+tilt_more:                  ; the lines are worked out below the box: there is no time above it
+    call tilt_show
+    ld a,[$d5b9]
+    ld hl,$d5b6
+    add [hl]
+    cp 37
+    jp z,view_loop          ; all the way over
+    ld [hl],a
+    or a
+    jr z,upright
+    call tilt_rows
+    ld hl,$d5be
+    dec [hl]
+    jr nz,tilt_more
+    call buttons
+    ld hl,$d5bf
+    and [hl]
+    jr nz,tilt_step
+    jp view_loop
+upright:
+    call tilt_end
+    ld a,[$d5bf]
+    and $30
+    jp z,view_loop
+    ld c,a                  ; Left or Right stood it up: now a step that way
+    jr turn_side
 zoomed:
     ld a,c
     and 3
@@ -3388,39 +3536,29 @@ zoomed:
     xor a
     ld [$d431],a
     jp redraw
-panning:
+panning:                    ; d432 the column, d433 the row
     ld hl,$d432
-    bit 4,c
-    jr z,pan_left
     ld a,[$d5ba]
-    cp [hl]
-    jp z,view_loop
-    inc [hl]
-    jp redraw
-pan_left:
+    bit 4,c
+    jr nz,pan_more
     bit 5,c
-    jr z,pan_up
-    ld a,[hl]
-    or a
-    jp z,view_loop
-    dec [hl]
-    jp redraw
-pan_up:
+    jr nz,pan_less
     inc hl
+    ld a,[$d5bb]
     bit 6,c
-    jr z,pan_down
-    ld a,[hl]
-    or a
-    jp z,view_loop
-    dec [hl]
-    jp redraw
-pan_down:
+    jr nz,pan_less
     bit 7,c
     jp z,view_loop
-    ld a,[$d5bb]
+pan_more:
     cp [hl]
     jp z,view_loop
     inc [hl]
+    jr redraw
+pan_less:
+    ld a,[hl]
+    or a
+    jp z,view_loop
+    dec [hl]
 redraw:
     call show_view
     jp view_loop
@@ -3445,18 +3583,18 @@ view_exit:                  ; the launch menu closes next, and the shelf is draw
     ld b,32
     call put_pal
 shelf_again:
-    ld a,[$d610]
+    ldh a,[$e1]
     or a
     ret z
     ld a,1                  ; not 3: no slide, and the neighbours get cleared
-    ld [$d610],a
+    ldh [$e1],a
     jp mirror_out
 
-grey_white:                 ; nothing to see while tiles change under the screen
+grey_white:                 ; all black while tiles change under the screen
     ldh a,[$4f]
     inc a
     ret nz
-    xor a
+    ld a,$ff
     ldh [$47],a
     ret
 grey_exit:                  ; put back what the screens were loaded over: blank tiles and
@@ -3467,11 +3605,11 @@ grey_exit:                  ; put back what the screens were loaded over: blank 
     ldh [$40],a
     ld hl,$8000
     call blank_tiles
-    ld c,0
-    call letters_in         ; 8200
+    ld hl,$8800
     call blank_tiles
-    ld c,$ff
-    call letters_in         ; 8a00
+    ld c,0
+    call far7               ; the letters, 8200 and 8a00
+    ld hl,$9000
     ld b,4                  ; 9000-97ff
 grey_blanks:
     call blank_tiles
@@ -3492,20 +3630,6 @@ blank_byte:
     or c
     jr nz,blank_byte
     pop bc
-    ret
-letters_in:                 ; 96 characters from 7d00 to hl, c their other plane
-    ld de,$7d00
-letter_row:
-    call vwait
-    ld a,[de]
-    ld [hl+],a
-    call vwait
-    ld a,c
-    ld [hl+],a
-    inc de
-    ld a,d
-    cp $80
-    jr nz,letter_row
     ret
 
 ; An original Game Boy's screen is 360 tiles, more than one way of numbering them reaches:
@@ -3578,7 +3702,7 @@ grey_numbered:
     ldh [$43],a
     call vblank_line
     ldh a,[$40]
-    or $08
+    or $18
     ldh [$40],a
     ld a,$e4
     ldh [$47],a
@@ -3634,7 +3758,7 @@ black_byte:
     ldh [$69],a
     dec b
     jr nz,black_byte
-    ret
+    ret                     ; z
 
 wait_press:                 ; all buttons up, then one down; a = what is held
     call marked_frame
@@ -3653,6 +3777,11 @@ view_frame:                 ; one frame; a flat face has a palette rewritten on 
     jp z,vblank_line
     cp 3
     jp z,grey_frame
+    cp 4
+    jr nz,not_tilted
+    call tilt_show
+    jp vblank_line
+not_tilted:
     cp 2
     jr nz,flat_frame
 turned_frame:
@@ -3753,6 +3882,20 @@ hash_game:                  ; z when in a game's folder, its name's hash at d60c
 in_a_game:
     ld hl,$d608             ; the game folder's own id (bcac)
     ld de,$d200
+    call name_at
+    ret nz
+    ld de,$d200
+    ld c,8
+    call far6
+    call mirror_in
+    xor a
+    ld [$d430],a
+    ld [$d431],a
+    ret
+name_get:                   ; the entry whose id is at d670, to d400; e = 0 when read
+    ld hl,$d670
+    ld de,$d400
+name_at:
     push de
     ld e,[hl]
     inc hl
@@ -3768,15 +3911,6 @@ in_a_game:
     add sp,6
     ld a,e
     or a
-    ret nz
-    ld hl,from_start        ; it writes the hash among the browser's variables
-    call aim
-    ld de,$d200
-    call $d5c0
-    call mirror_in
-    xor a
-    ld [$d430],a
-    ld [$d431],a
     ret
 
 os4:                        ; call the OS table's entry at hl with part 4 mapped; args as usual
@@ -3797,7 +3931,7 @@ on4_os:                     ; run from d640; keeps the OS's result in e
     db $3e,8,$ea,$08,$bd
     db $21,$60,$d6,$2a,$66,$6f,$e9
 
-mirror_in:                  ; bc84-bcb4 as part 4 has them, to d5e0
+mirror_in:                  ; bc84-bcb3 as part 4 has them, to d5e0
     ld hl,on4_os
     ld de,$d640
     ld b,29
@@ -3811,17 +3945,17 @@ mirror_in:                  ; bc84-bcb4 as part 4 has them, to d5e0
     ld hl,$bc84
     ld de,$d5e0
     ld b,$31
-    jp $d5c0
+    call $d5c0
+    ld hl,$ffbc             ; and the hash
+    ld de,$d60c
+    ld b,4
+    jp copy_b
 mirror_out:                 ; the selection and the side flags back again
     ld hl,move
     call aim
     ld hl,$d5e0
     ld de,$bc84
     ld b,2
-    call $d5c0
-    ld hl,$d610
-    ld de,$bcb4
-    ld b,1
     jp $d5c0
 aim:                        ; hl = what the copy at d5c0 calls
     ld a,l
@@ -3843,6 +3977,14 @@ show_view:                  ; the screen for d430-d433; nz when there is no such
     ld a,[$d439]
     or a
     jp nz,man_show
+    ld a,[$d5b8]
+    or a
+    jr nz,face_picture
+    call box_draw
+    ret z
+    ld a,1                  ; no turning data: the faces' pictures only
+    ld [$d5b8],a
+face_picture:
     call grey_white
     call open_box
     ret nz
@@ -3869,7 +4011,13 @@ colour_file:
 named_file:
     ld b,7
     call copy_b
+    ld a,[$d5b6]
+    or a
     ld a,[$d430]
+    jr z,side_letter
+    ld a,[$d5b7]            ; tilted right over: 4 the top, 5 the underside
+    add 4
+side_letter:
     ld c,a
     ld b,0
     ld hl,face_letters
@@ -3898,14 +4046,41 @@ have_letter:
     call copy_b
 
 open_file:                  ; open the file named at d400; z when open
-    ld hl,$c2df             ; opening a file uses the list and the folder's state
+    call put_away
+    xor a
+    call raw_open
+    push af
+    call bring_back
+    pop af
+    or a
+    ret
+put_away:                   ; opening a file uses the list and the folder's state
+    ld a,$90
+put_away_at:                ; a = 98: an original Game Boy's turning box is at 9000
+    push af
+    ld hl,$c2df
     ld de,$d530
     ld b,20
     call copy_b
     ld hl,$c6f3
-    ld de,$9000
-    call park
-    ld hl,0
+    pop de
+    ld e,0
+    jp park
+bring_back:
+    ld a,$90
+bring_back_at:
+    push af
+    ld hl,$d530
+    ld de,$c2df
+    ld b,20
+    call copy_b
+    pop hl
+    ld l,0
+    ld de,$c6f3
+    jp park
+raw_open:                   ; a = 0 to read, 1 to write, 8 to make a new one
+    ld l,a
+    ld h,0
     push hl
     ld hl,$d440
     push hl
@@ -3915,17 +4090,46 @@ open_file:                  ; open the file named at d400; z when open
     call os4
     add sp,6
     ld a,e
-    push af
-    ld hl,$d530
-    ld de,$c2df
-    ld b,20
-    call copy_b
-    ld hl,$9000
-    ld de,$c6f3
-    call park
-    pop af
     or a
     ret
+file_open:                  ; 9: the file named at d400; e = 0 when open
+    call mirror_in
+    call open_file
+    ld e,a
+    ret
+save_settings:              ; 13: the OS's own settings file, whose spare end is ours
+    call mirror_in
+    call put_away
+    ld hl,$020a
+    call os4
+    jr bring_back
+save_list:                  ; 11: the favourites, from d200
+    call mirror_in
+    ld hl,list_file
+    ld de,$d400
+    ld b,23
+    call copy_b
+    call put_away
+    ld a,1
+    call raw_open
+    jr z,list_open
+    ld a,8
+    call raw_open
+    jr nz,bring_back
+list_open:
+    ld a,1
+    push af
+    inc sp
+    ld hl,1
+    push hl
+    ld hl,$d200
+    push hl
+    ld hl,$024c
+    call os4
+    add sp,5
+    jr bring_back
+list_file:
+    db "/GBCSYS/favourites.bin",0
 
 read_box:
     ldh a,[$4f]
@@ -4118,8 +4322,6 @@ flat_turn_file:
     db "/TURNFLATBIN",0
 face_letters:
     db "FRBLTU"
-box_line:
-    db "View box art",0
 
 box_path:                   ; /SYSTEM/SLOT/BOXES/X7/<hash> at d400; de = its end
     ld hl,box_dir
@@ -4140,8 +4342,7 @@ box_hex:
     ret
 
 ; ---------------------------------------------------------------- the turning box
-; Left and Right go round in 15 degree or so steps: each face flat (the screens above),
-; then six angles to the next, worked out here from TURNDATA.BIN. The faces are held as
+; Left and Right go round in 15 degree or so steps: each face, then six angles to the next, worked out here from TURNDATA.BIN. The faces are held as
 ; columns in work RAM banks 2-7, which the menu never uses. Working memory: d5b0 step
 ; (0 flat), d5b1 turning screen set up, d5b2 faces loaded (1) or missing (2), d5b3 which
 ; half of the map shows, d5b4/5 loading counters, d620-2a this step's figures, d62b
@@ -4149,69 +4350,65 @@ box_hex:
 ; d634 this column, d636 row count. c700 eight columns being drawn, c800 the
 ; face's column, c900 which of its rows goes on each line (the list, parked meanwhile).
 right_turn:
-    ld a,[$d430]
-    cp 4
-    jp nc,to_front
     ld a,[$d5b0]
     inc a
     cp 7
     jr c,angled
-    ld a,[$d430]
-    inc a
-    and 3
-    ld [$d430],a
-    jp flat
-left_turn:
-    ld a,[$d430]
-    cp 4
-    jp nc,to_front
-    ld a,[$d5b0]
-    or a
-    jr nz,step_less
-    ld a,[$d430]
-    add 3
-    and 3
-    ld [$d430],a
-    ld a,6
+    ld b,1
+    call next_face
+    xor a
     jr angled
-step_less:
+left_turn:
+    ld a,[$d5b0]
     dec a
-    jp z,flat
+    cp $ff
+    jr nz,angled
+    ld b,3
+    call next_face
+    ld a,6
 angled:
     ld [$d5b0],a
+    ld a,[$d5b2]
+    dec a
+    call z,draw_step
+    jp view_loop
+next_face:
+    ld a,[$d430]
+    add b
+    and 3
+    ld [$d430],a
+    ret
+box_draw:                   ; the box as d430, d5b0 and d5b6 have it; z when it can be drawn
+    ld a,[$d5b1]
+    or a
+    call z,black_all
+    call z,grey_white
     ld a,[$d5b2]
     or a
     call z,load_turn
     ld a,[$d5b2]
     dec a
-    jr nz,no_turn
+    ret nz
     call draw_step
-    jp view_loop
-no_turn:                    ; no TURNDATA.BIN: go from face to face
-    ld a,[$d5b0]
-    ld b,a
-    ld a,[$d430]
-    ld c,a
-    ld a,b
-    cp 1
-    ld a,c
-    jr nz,flat              ; was going left, q is already the face wanted
-    inc a
-    and 3
-    ld [$d430],a
-    jp flat
-to_front:
+    ld a,[$d5b6]
+    or a
+    call nz,tilt_start
     xor a
-    ld [$d430],a
-flat:
-    xor a
-    ld [$d5b0],a
-    call show_view
-    jp view_loop
+    ret
 
 load_turn:
     ld a,2
     ld [$d5b2],a
+    ld [$d5b5],a            ; not 1: nothing to tilt yet
+    call grey_system
+    jr nz,turn_colour
+    call grey_turn_open     ; read as it is drawn, for want of memory
+    ret nz
+    ld a,1
+    ld [$d5b2],a
+    ld [$d5b5],a
+    ret
+turn_colour:
     call box_path
     ld hl,turn_file
     ld a,[static]
@@ -4256,22 +4453,36 @@ fill_sector:
     jr c,fill_bank
     ld a,1
     ld [$d5b2],a
+    ld c,6                  ; the top to bank 6 and the underside to 7: 24 tiles, 2 palettes
+end_sector:
+    push bc
+    ld de,$d200
+    call read_one
+    pop bc
+    ret nz                  ; art made before there was tilting
+    ld de,$de00
+    call across_banks
+    inc c
+    bit 3,c
+    jr z,end_sector
+    ld a,1
+    ld [$d5b5],a
     ret
-across_banks:               ; 384 bytes at d200 (itself banked) to de in bank c, by way
+across_banks:               ; 400 bytes at d200 (itself banked) to de in bank c, by way
     ld hl,$d200             ; of the text buffer
 across_half:
     push de
     ld de,$c145
-    ld b,192
+    ld b,200
     call copy_b
     pop de
     push hl
     ld hl,$c145
-    ld b,192
+    ld b,200
     call bank_copy
     pop hl
     ld a,l
-    cp $80                  ; both halves, to d380
+    cp $90                  ; both halves, to d390
     jr nz,across_half
     ret
 half_sector:                ; 256 bytes at hl to de in the bank being filled
@@ -4301,29 +4512,8 @@ draw_step:
     ld a,[$d5b1]
     or a
     call z,set_up
-    ld a,[$d430]
-    and 1
-    ld b,a
-    add a
-    add b
-    add a                   ; 6 for the spine-first quarters
-    ld b,a
-    ld a,[$d5b0]
-    dec a
-    add b
-    ld c,a
-    add a
-    add a
-    add c
-    add a
-    add c                   ; 11 bytes a step
-    ld c,a
-    ld b,0
-    ld hl,steps
-    add hl,bc
-    ld de,$d620
-    ld b,11
-    call copy_b
+    ld c,0
+    call far5               ; this step's figures
     ld a,[$d620]
     ld b,a
     ld a,[$d621]
@@ -4338,8 +4528,15 @@ draw_step:
     xor a
     ld [$d62b],a
     ld [$d632],a
-    ld hl,$c700             ; put aside what is in the way, list or not
-    ld de,$9000
+    call grey_system
+    jr nz,no_stream
+    call grey_turn_open
+    ret nz
+no_stream:
+    call aside_at           ; put aside what is in the way, list or not
+    ld e,l
+    ld d,h
+    ld hl,$c700
     call aside
 eight:
     ld hl,$c700
@@ -4358,15 +4555,17 @@ one_column:
     jr nz,one_column
     call put_tiles
     call turn_poll
-    call put_attrs
+    call grey_system
+    call nz,put_attrs
     call turn_poll
     ld a,[$d62b]
     cp 96
     jr c,eight
-    ld hl,$9000
+    call aside_at
     ld de,$c700
     call aside
-
+    call grey_system
+    jp z,grey_flip
     ld a,[$d430]            ; the big face's six for rows 0-5 and six for rows 6-11,
     bit 0,a                 ; then the spine's two
     jr z,big_is_q
@@ -4412,6 +4611,12 @@ thin_is_q:
     ret nz
     ld a,2
     ld [$d437],a            ; from now the lower rows' palettes go in every frame
+    ret
+aside_at:
+    ld hl,$9000
+    call grey_system
+    ret nz
+    ld h,$98
     ret
 aside:                      ; 608 bytes from hl to de; one of them is video memory
     ld a,1
@@ -4517,6 +4722,51 @@ poll_palette:
     dec c
     jr nz,poll_palette
     jr poll_again
+pal8:                       ; one palette; the turning, with less time, has its own
+    ld a,[hl+]
+    ldh [$69],a
+    ld a,[hl+]
+    ldh [$69],a
+    ld a,[hl+]
+    ldh [$69],a
+    ld a,[hl+]
+    ldh [$69],a
+    ld a,[hl+]
+    ldh [$69],a
+    ld a,[hl+]
+    ldh [$69],a
+    ld a,[hl+]
+    ldh [$69],a
+    ld a,[hl+]
+    ldh [$69],a
+    ret
+end_turned:                 ; from the back on an original: 384 bytes at d200 to de, turned right round
+    ld hl,$d37e
+turned_row:
+    ld a,[hl+]
+    call turned_byte
+    ld a,[hl-]
+    call turned_byte
+    dec hl
+    dec hl
+    ld a,h
+    cp $d1
+    jr nz,turned_row
+    jp end_there
+turned_byte:
+    ld c,a
+    ld b,8
+turned_bit:
+    rr c
+    rla
+    dec b
+    jr nz,turned_bit
+    ld c,a
+    call vwait
+    ld a,c
+    ld [de],a
+    inc de
+    ret
 polled:
     pop hl
     pop de
@@ -4524,7 +4774,9 @@ polled:
     ret
 hblank_next:                ; returns as a line's drawing ends, or at once below the screen
     ldh a,[$44]
-    cp 143
+    cp 153
+    jr z,hblank_next        ; too near the top to start: line 0's
+    cp 144
     ret nc
     ldh a,[$41]
     and 3
@@ -4621,6 +4873,10 @@ sample:                     ; a = the face
     ld a,[$d62f]
     add [hl]                ; the column among all four faces'
     ld c,2
+    ld b,a
+    call grey_system
+    ld a,b
+    jp z,grey_column
 which_bank:
     cp 37
     jr c,in_bank
@@ -4644,6 +4900,7 @@ in_bank:
     ld de,$c800
     ld b,96
     call bank_copy
+have_column:
     xor a
     ld [$c860],a            ; row 96 is the black above and below
     ld a,[$d631]
@@ -4699,58 +4956,6 @@ add_word:                   ; [de] += [hl], 16 bits
     adc [hl]
     ld [de],a
     ret
-map_rows:                   ; b = height: which face row (or 96) goes on each of 96 lines
-    ld a,b
-    ld [$d632],a
-    cpl
-    inc a
-    ld e,a
-    ld d,$ff                ; -height
-    ld hl,24576             ; 96 * 256
-    ld bc,0
-divide:
-    add hl,de
-    jr nc,divided
-    inc bc
-    jr divide
-divided:
-    call turn_poll
-    ld de,$c900
-    ld a,[$d632]
-    ld l,a
-    ld a,96
-    sub l
-    srl a                   ; lines above
-    jr z,rows_in
-    ld l,a
-    ld a,96
-above:
-    ld [de],a
-    inc de
-    dec l
-    jr nz,above
-rows_in:
-    ld a,[$d632]
-    ld [$d636],a
-    ld hl,0
-down:
-    ld a,h
-    ld [de],a
-    inc de
-    add hl,bc
-    ld a,[$d636]
-    dec a
-    ld [$d636],a
-    jr nz,down
-below:
-    ld a,e
-    cp 96
-    ret nc
-    ld a,96
-    ld [de],a
-    inc de
-    jr below
-
 tile_of:                    ; hl = tile number for row c of the column just drawn
     ld a,[$d62b]
     sub 8
@@ -4767,26 +4972,54 @@ tile_of:                    ; hl = tile number for row c of the column just draw
     ld de,144
     add hl,de
     ret
-put_tiles:
-    ld c,0
-tile_row:
-    call turn_poll
+tile_at:                    ; the same tile: a = its number in the map, hl = its address
+    xor a
+    ldh [$4f],a             ; with bank 1 in place a Color looks like an original
     call tile_of
+    ld de,$8000
+    call grey_system
+    jr z,grey_tile
     ld a,h
     or a
     ld a,1
     jr z,tile_bank
-    ld de,$ff80             ; 256 on are bank 0's 80 on
-    add hl,de
+    ld a,l
+    add $80                 ; 256 on are bank 0's 80 on
+    ld l,a
+    ld h,0
     xor a
 tile_bank:
     ldh [$4f],a
+    jr tile_place
+grey_tile:                  ; half 0 counts from 8000, half 1 from 9000 and then 8f00
+    ld a,[$d5b3]
+    or a
+    jr nz,tile_place
+    ld a,l
+    sub 144
+    ld l,a
+    ld h,0
+    ld d,$90
+    bit 7,a
+    jr z,tile_place
+    add 112
+    ld l,a
+    ld d,$80
+tile_place:
+    ld a,l
+    push af
     add hl,hl
     add hl,hl
     add hl,hl
     add hl,hl
-    ld de,$8000
     add hl,de
+    pop af
+    ret
+put_tiles:
+    ld c,0
+tile_row:
+    call turn_poll
+    call tile_at
     ld a,c
     swap a
     ld e,a
@@ -4919,103 +5152,18 @@ attr_low:
     jr c,attr_row
     ret
 
-set_up:                     ; black, an empty map, and both halves' tile numbers
-    xor a
-    ld [$d437],a            ; a flat face's line colours stop
-    call black_all
-    ld hl,$9c00
-empty_map:
-    call vwait
-    ld a,170
-    ld [hl],a
-    ld a,1
-    ldh [$4f],a
-    call vwait
-    xor a
-    ld [hl+],a
-    ldh [$4f],a
-    ld a,h
-    cp $a0
-    jr c,empty_map
-    ld hl,$8aa0             ; tile 170, black
-    ld b,16
-empty_tile:
-    call vwait
-    xor a
-    ld [hl+],a
-    dec b
-    jr nz,empty_tile
-    ld a,1
-    ld [$d5b3],a
-    call ids                ; half 0, then half 1
-    xor a
-    ld [$d5b3],a
-    call ids
-    ld a,1
-    ld [$d5b1],a
-    ret
-ids:                        ; tile numbers for the half that is not d5b3's
-    ld a,8
-    ld [$d62b],a
-ids_column:
-    ld c,0
-ids_row:
-    call tile_of
-    ld a,h
-    or a
-    ld a,l
-    jr z,id_known
-    sub 128
-id_known:
-    push af
-    ld a,[$d62b]
-    sub 8
-    rrca
-    rrca
-    rrca
-    and 15
-    ld e,a
-    call map_place
-    call vwait
-    pop af
-    ld [hl],a
-    inc c
-    ld a,c
-    cp 12
-    jr c,ids_row
-    ld a,[$d62b]
-    add 8
-    ld [$d62b],a
-    cp 104
-    jr c,ids_column
-    ret
-
 face_bases:
     db 0,93,109,202
+grey_turn_file:
+    db "/TURNGREYBIN",0
 turn_file:
     db "/TURNDATABIN",0
-steps:
-    db 88,8,14,1,0,2,94,5,0,64,1
-    db 80,8,41,1,0,2,92,12,0,0,1
-    db 64,16,116,1,0,1,90,24,0,128,0
-    db 48,16,240,1,0,1,88,42,0,96,0
-    db 32,16,232,2,0,1,88,64,0,64,0
-    db 16,16,208,5,0,1,86,160,0,32,0
-    db 16,16,0,1,208,5,94,32,0,160,0
-    db 16,32,0,1,232,2,92,64,0,64,0
-    db 16,48,0,1,240,1,90,96,0,42,0
-    db 16,64,0,1,116,1,88,128,0,24,0
-    db 8,80,0,2,41,1,88,0,1,12,0
-    db 8,88,0,2,14,1,86,64,1,5,0
-
 ; ---------------------------------------------------------------- the manual viewer
 ; "Read manual" in the same menu. A page is one file of screens in the box viewer's
 ; layout (see make_x7_manual.py): the whole page, then the zoomed grid, three across.
 ; The system cannot skip through a file, so the screens before the wanted one are read
 ; and dropped. d438 1 when line 4 is the manual's, d439 1 in a manual, d5ba/b the grid's
 ; last column and row, d5bc the page, d5bd the number of pages.
-man_line:
-    db "Read manual",0
 man_dir:
     db "/SYSTEM/SLOT/MANUALS/X7/"
 man_index:
@@ -5164,4 +5312,3825 @@ man_count:
     ld [de],a
     inc de
     pop af
+    ret
+
+; ---------------------------------------------------------------- part 6 of the file
+; Our menu, the settings and the favourites. The settings are 16 bytes behind the OS's own
+; at c02b, which it writes to its file with them but does not read back:
+; c135 $a7, or $a6 for an original Game Boy to show Color games too, c136 switches (1 = off: 0 wrapping, 1 animation, 2 sounds, 3 titles, 4 footer;
+; 5 thin letters; 6-7 start: 0 last game, 1 first shelf, 2 the shelf at c139), c137 theme,
+; c138 line colours off, c139 three folder ids.
+; In high memory: ff80 the folder's count / 256, ff81 the selected entry's id, ff85 depth,
+; ff86 the cartridge is to come up, ff87 scratch, ff88 favourites asked for, ff89 the icons'
+; palette and count, ff92 the count for an
+; original Game Boy + 1, fff8 the id of the system it leaves out, ff93 how long Select has been held.
+; ---------------------------------------------------------------- the title and the top line
+; The title is one line, row 14 drawn 5 lines higher to sit 3 under the cartridge, centred to
+; the half letter with SCX. One wider
+; than the screen waits, scrolls to its end, waits and starts again, as in the GBA menus:
+; a pixel every two frames, a second each end.
+title_set:                  ; 18: hl = it
+    push hl
+    ld hl,$c249             ; rows 13 to 17, where the stock menu has a bar
+    ld b,100
+no_bar:
+    ld a,$20
+    ld [hl+],a
+    dec b
+    jr nz,no_bar
+    pop hl
+    ld de,title_text
+    ld b,56
+title_char:
+    ld a,[hl+]
+    or a
+    jr z,title_ends
+    ld [de],a
+    inc de
+    dec b
+    jr nz,title_char
+title_ends:
+    ld a,$20
+    ld [de],a
+    ld a,56
+    sub b
+    ldh [$f2],a
+    ld b,a
+    xor a
+    ldh [$f3],a
+    ldh [$f6],a
+    ld a,60
+    ldh [$f5],a
+    ld a,b
+    cp 21
+    jr nc,title_wide
+    call title_blank
+    ld a,21
+    sub b
+    srl a
+    add $5d                 ; row 14
+    ld e,a
+    ld d,$c2
+    ld hl,title_text
+    ld a,b
+    or a
+    jr z,title_put
+title_middle:
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,title_middle
+    ldh a,[$f2]
+    and 1
+    add a
+    add a
+    ld b,a
+title_put:                  ; b = SCX for its row
+    ldh a,[$de]
+    or a
+    ld a,b
+    jr z,title_later        ; the screen is drawn later: with the rest
+    call vblank_line
+    call title_shown
+    ld a,b
+title_later:
+    ldh [$cc],a
+    ret
+title_wide:
+    call title_window
+    ld b,0
+    jr title_put
+title_blank:
+    ld hl,$c25d
+title_space:
+    ld [hl],$20
+    inc l
+    ld a,l
+    cp $71
+    jr nz,title_space
+    ld a,$20
+    ldh [$f7],a
+    ret
+title_window:               ; the 21 letters from $fff3
+    ldh a,[$f3]
+    ld hl,title_text
+    add l
+    ld l,a
+    jr nc,window_low
+    inc h
+window_low:
+    ld de,$c25d
+window_char:
+    ld a,[hl+]
+    ld [de],a
+    inc e
+    ld a,e
+    cp $71
+    jr nz,window_char
+    ld a,[hl]
+    ldh [$f7],a
+    ret
+title_shown:                ; the text's row 14 on the screen, in the vertical blank
+    ld a,$20                ; the row above can show some of the cell past its end
+    ld [$99b4],a
+    ld hl,$c25d
+    ld de,$99c0
+shown_char:
+    ld a,[hl+]
+    ld [de],a
+    inc e
+    ld a,l
+    cp $71
+    jr nz,shown_char
+    ldh a,[$f7]
+    ld [de],a
+    ret
+tick8:                      ; 19: once a frame, in the vertical blank
+    ldh a,[$de]
+    or a
+    call z,stops_on
+    ldh a,[$f2]
+    cp 21
+    ret c
+    ld hl,$fff5
+    ld a,[hl]
+    or a
+    jr z,title_moves
+    dec [hl]
+    ret nz
+    ldh a,[$f6]
+    or a
+    ret z
+    xor a                   ; back to its start
+    ldh [$f6],a
+    ldh [$f3],a
+    ld [hl],60
+    jr title_step
+title_moves:
+    ld hl,$fff4
+    ld a,[hl]
+    xor 1
+    ld [hl],a
+    ret z
+    ldh a,[$cc]
+    inc a
+    ldh [$cc],a
+    cp 8
+    ret nz
+    ld hl,$fff3
+    inc [hl]
+    ldh a,[$f2]
+    sub 20
+    cp [hl]
+    jr nz,title_step
+    ld a,1
+    ldh [$f6],a
+    ld a,60
+    ldh [$f5],a
+title_step:
+    xor a
+    ldh [$cc],a
+    call title_window
+    jr title_shown
+title_off:                  ; 20: a button that takes the shelf down
+    call stops_off
+    ld c,13
+    call far6
+    ldh a,[$f2]
+    or a
+    ret z
+    xor a
+    ldh [$f2],a
+    ldh [$cc],a
+    call title_blank
+    ld hl,$99c0
+title_cell:
+    call vwait
+    ld [hl],$20
+    inc l
+    ld a,l
+    cp $d5
+    jr nz,title_cell
+    ret
+; High memory: fff2 the title's length, f3 where it has scrolled to, f4 every other frame, f5
+; frames to wait, f6 at its end, f7 its last letter; ffeb-fff0 the last stop, fff1 a console.
+; The lines the screen stops at: 7 the icons' row, 15 the picture's, 103 the title's, 114 a
+; blank row, 119 the console, 144 the top again. On Color only from the title on.
+stops_on:
+    ld a,[$d43c]
+    cp $5a
+    call grey_only
+    jr z,stops_picture
+    ldh a,[$f2]
+    ld b,a
+    ldh a,[$f1]
+    or b
+    ret z                   ; no title, picture or console
+stops_picture:
+    ldh a,[$cc]
+    push af
+    ld hl,stops
+    ld de,$ffc0
+    ld b,30
+    call stops_copy
+    ld e,$eb
+    ld b,6
+    call stops_copy
+    pop af
+    ldh [$cc],a
+    call stop_greys
+    call grey_system
+    jr nz,stops_title
+    ld a,[$d43c]
+    cp $5a
+    jr nz,stops_title
+    ld a,$a5
+    ld [$d43c],a
+    ld a,[$d3dc]
+    ldh [$c0],a
+    ldh [$c6],a
+    ld hl,$ffce
+    ld [hl],$18
+    ld l,$ef
+    ld [hl],7
+    inc l
+    ld [hl],$c0
+stops_title:
+    ldh a,[$ef]
+    ldh [$45],a
+    ldh a,[$f0]
+    ldh [$a6],a
+    ld a,$40
+    ldh [$41],a
+    xor a
+    ldh [$0f],a
+    ld a,2
+    ldh [$ff],a
+    ldh [$de],a
+    ei
+    jp title_shown
+grey_only:                  ; keeps z only on an original Game Boy
+    ret nz
+    jp grey_system
+stop_greys:                 ; BGP for each stop: the text's, or the console's
+    ldh a,[$47]
+    ldh [$cf],a
+    ldh [$d5],a
+    ldh [$db],a
+    ldh [$ee],a
+    cp $23
+    ldh a,[$f1]
+    ld b,a
+    ld a,$f2                ; the console, dark
+    jr z,stops_console
+    ld a,$cd                ; and light
+stops_console:
+    dec b
+    ret nz
+    ldh [$db],a
+    ret
+stops_copy:
+    ld a,[hl+]
+    ld [de],a
+    inc e
+    dec b
+    jr nz,stops_copy
+    ret
+stops:
+    db 0,0,$08,$1b,15,$c6
+    db 0,0,$10,$1b,103,$cc
+    db 0,5,0,0,114,$d2
+    db 0,$f5,0,0,119,$d8
+    db 0,0,0,0,144,$eb
+    db 0,0,0,0,103,$cc
+stops_off:                  ; 21
+    ldh a,[$de]
+    or a
+    ret z
+    call vblank_line
+    di
+    xor a
+    ldh [$ff],a
+    ldh [$41],a
+    ldh [$42],a
+    ldh [$43],a
+    ldh [$de],a
+    ret
+title_text:                 ; 57 bytes from here
+piece16:
+part6:
+    dw part6,our_menu,settings_in,decorate,fav_toggle,fav_line,hash_name6,make_path6
+    dw from_start,hash_more,show_sides6,clear_sides6
+    dw side_greys,console_off,console_now
+our_menu:                   ; e: 0 back to the shelf, 1 the EverDrive's menu, 2 the path at d620
+    xor a
+    ld [$d690],a
+    ld [$d3f0],a            ; the line it opens on
+    ld c,16
+    call far                ; the browser's variables, to d5e0
+    ldh a,[$88]
+    or a
+    jr z,menu_again
+    xor a
+    ldh [$88],a
+    call favourites
+    ld e,a
+    ret
+menu_again:
+    call build
+    ld a,[$d3f0]
+    call pick
+    ld a,e
+    cp 13
+    jr nc,menu_done
+    ld [$d3f0],a
+    or a
+    jr z,menu_favourites
+    dec a
+    jp z,next_theme
+    cp 7
+    jr c,flip               ; 2 to 7 of the lines
+    jr z,next_start
+    cp 9
+    jr c,menu_help
+    jr z,menu_stock
+    cp 11
+    jp z,next_shell
+    call console_switch
+    ld a,[hl]
+    xor 1
+    ld [hl],a
+    jr menu_again
+menu_favourites:
+    call favourites
+    cp 2
+    jr nz,menu_again
+    call save_ours
+    ld e,2
+    ret
+menu_stock:
+    call save_ours
+    ld e,1
+    ret
+menu_done:
+    call save_ours
+    ld e,0
+    ret
+save_ours:
+    ld c,13
+    jp far
+menu_help:
+    ld c,7
+    call far7
+    jr menu_again
+flip:                       ; a = 1 to 6
+    ld c,a
+    ld b,0
+    ld hl,masks-1
+    add hl,bc
+    ld a,[$c136]
+    xor [hl]
+    ld [$c136],a
+    dec c
+    ld c,0
+    call z,far7             ; the letters
+    jp menu_again
+masks:
+    db $20,$08,$10,$02,$04,$01
+next_start:
+    ld a,[$c136]
+    add $40
+    cp $c0
+    jr c,start_set
+    and $3f
+start_set:
+    ld [$c136],a
+    ld hl,$d5fc             ; the shelf we are on: Games, system, shelf
+    ld de,$c139
+    ld b,12
+    call move6
+    jp menu_again
+move6:
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,move6
+    ret
+
+pick:                       ; a = the line to start on, the list at d300 -> e
+    push af
+    inc sp
+    call $217a              ; an empty screen to draw it on
+    ld hl,$d300
+    push hl
+    call $67f9
+    add sp,3
+    ret
+
+build:                      ; our menu's lines to d200, with a list of them at d300
+    ld hl,lines
+    ld de,$d200
+    ld bc,$d300
+build_one:
+    ld a,[hl]
+    or a
+    jr z,built
+    dec a
+    jr nz,build_line
+    inc hl                  ; 1: the rest is for Color only
+    call grey_system
+    jr nz,build_line
+    ld hl,grey_lines        ; and this for an original Game Boy
+build_line:
+    ld a,e
+    ld [bc],a
+    inc bc
+    ld a,d
+    ld [bc],a
+    inc bc
+build_char:
+    ld a,[hl+]
+    cp $20
+    jr c,build_value
+    ld [de],a
+    inc de
+    jr build_char
+built:
+    ld a,6                  ; ends the list: one line apart, from the left
+    ld [bc],a
+    inc bc
+    xor a
+    ld [bc],a
+    ret
+build_value:                ; 2 nothing, 3 theme, 4 start, 5 line colours or Color games, 6 letters, 8-12 a switch
+    push bc
+    push hl
+    cp 2
+    jr z,value_end
+    cp 8
+    jr nc,value_switch
+    cp 4
+    jp c,value_theme
+    jr z,value_start
+    cp 7
+    jp z,value_shell
+    cp 6
+    jr z,value_letters
+    call console_switch
+    ld a,[hl]
+    and 1
+    ld hl,on_off
+    jr value_word
+value_letters:
+    ld a,[$c136]
+    swap a
+    srl a
+    and 1
+    ld hl,letter_names
+    jr value_word
+value_start:
+    ld a,[$c136]
+    rlca
+    rlca
+    and 3
+    ld hl,start_names
+    jr value_word
+value_switch:
+    sub 7
+    ld b,a
+    ld a,[$c136]
+value_shift:
+    rrca
+    dec b
+    jr nz,value_shift
+    rlca
+    and 1
+    ld hl,on_off
+value_word:                 ; the a'th word at hl
+    or a
+    jr z,value_copy
+    ld b,a
+value_skip:
+    ld a,[hl+]
+    or a
+    jr nz,value_skip
+    dec b
+    jr nz,value_skip
+value_copy:
+    ld a,[hl+]
+    or a
+    jr z,value_end
+    ld [de],a
+    inc de
+    jr value_copy
+value_end:
+    xor a
+    ld [de],a
+    inc de
+    pop hl
+    pop bc
+    jr build_one
+lines:
+    db "Amoleo OS",2
+    db "Favourites",2
+    db "Theme: ",3
+    db "Font: ",6
+    db "Titles: ",11
+    db "Footer: ",12
+    db "Animation: ",9
+    db "Sounds: ",10
+    db "Wrap shelf: ",8
+    db "Start: ",4
+    db "Help",2
+    db "EverDrive menu",2,1
+    db "Line colours: ",5
+    db "Console: ",7,0
+grey_lines:                 ; in their place on an original Game Boy
+    db "Color games: ",5,0
+on_off:
+    db "On",0,"Off",0
+letter_names:
+    db "Bold",0,"Thin",0
+start_names:
+    db "Last game",0,"1st shelf",0,"This one",0
+
+; ---------------------------------------------------------------- the favourites
+; 32 entries of 16 bytes: the ids of the four folders that lead to a game, as the OS's
+; recent games carry them. The last is the game's own folder.
+favourites:                 ; a = 2 and its path at d620 when one is chosen, else 0
+    xor a
+    ld [$d3f1],a            ; the first one on this page
+fav_page:
+    ld bc,$d300
+    ld de,$d200
+    ld hl,fav_title
+    call list_line
+    xor a
+    ld [$d3f2],a            ; lines so far
+fav_name:
+    ld a,[$d3f2]
+    cp 12
+    jr z,fav_more
+    ld hl,$d3f1
+    add [hl]
+    cp 32
+    jr z,fav_listed
+    push bc
+    push de
+    call fav_entry
+    ld bc,12
+    add hl,bc
+    ld a,[hl+]              ; a folder's id is never 0
+    or [hl]
+    inc hl
+    or [hl]
+    inc hl
+    or [hl]
+    jr z,fav_last
+    dec hl
+    dec hl
+    dec hl
+    ld de,$d670
+    ld b,4
+    call move6
+    ld c,12
+    call far                ; its name, to d400
+    ld hl,$d400
+    ld a,e
+    or a
+    jr nz,fav_gone
+    ld a,[hl]
+    or a
+    jr z,fav_gone
+    ld c,10
+    call far7               ; hl = it without its tags
+    jr fav_read
+fav_gone:
+    ld [hl],0               ; an empty line
+fav_read:
+    pop de
+    pop bc
+    call list_line
+    ld hl,$d3f2
+    inc [hl]
+    jr fav_name
+fav_last:
+    pop de
+    pop bc
+    jr fav_listed
+fav_more:
+    ld hl,more_words
+    call list_line
+fav_listed:
+    ld a,[$d3f2]
+    or a
+    ld hl,none_words
+    call z,list_line
+    ld a,6
+    ld [bc],a
+    inc bc
+    xor a
+    ld [bc],a
+    call pick
+    ld a,e
+    ld hl,$d3f2
+    cp $ff
+    ld a,0
+    ret z
+    ld a,e
+    cp [hl]
+    jr c,fav_chosen
+    ld a,[hl]
+    or a
+    ret z                   ; the line that says there are none
+    ld a,[$d3f1]            ; the next page, or round to the first
+    add 12
+    cp 32
+    jr c,fav_turn
+    xor a
+fav_turn:
+    ld [$d3f1],a
+    jr fav_page
+fav_chosen:
+    ld hl,$d3f1
+    add [hl]
+    call fav_entry
+    ld de,$d620
+    ld b,16
+    call move6
+    ld a,2
+    ret
+list_line:                  ; up to 18 letters from hl to de, and its place to the list at bc
+    ld a,e
+    ld [bc],a
+    inc bc
+    ld a,d
+    ld [bc],a
+    inc bc
+    push bc
+    ld b,18
+list_char:
+    ld a,[hl+]
+    or a
+    jr z,list_end
+    ld [de],a
+    inc de
+    dec b
+    jr nz,list_char
+list_end:
+    xor a
+    ld [de],a
+    inc de
+    pop bc
+    ret
+fav_title:
+    db "Favourites",0
+more_words:
+    db "More...",0
+none_words:
+    db "None yet",0
+fav_words:
+    db "Unfavourite",0
+
+fav_find:                   ; de = a game folder's id: z, and hl at the id in its entry
+    ld hl,favs+12
+    ld b,32
+fav_one:
+    push hl
+    push de
+    call same_id
+    pop de
+    pop hl
+    ret z
+    ld a,l
+    add 16
+    ld l,a
+    jr nc,fav_low
+    inc h
+fav_low:
+    dec b
+    jr nz,fav_one
+    or 1
+    ret
+fav_line:                   ; the launch menu's words for this game, to d668
+    ld de,$d608
+    call fav_find
+    ld de,$d668
+    ld hl,fav_words
+    ld b,12
+    jp z,move6
+    ld a,$46                ; "F", then "avourite"
+    ld [de],a
+    inc de
+    inc hl
+    inc hl
+    inc hl
+    ld b,9
+    jp move6
+fav_toggle:                 ; 4
+    ld de,$d608
+    call fav_find
+    jr z,fav_remove
+    ld de,no_id
+    call fav_find
+    ret nz                  ; all 32 are taken
+    ld de,$fff4             ; back to the entry's start
+    add hl,de
+    ld d,h
+    ld e,l
+    ld hl,$d5fc             ; the browser's path: Games, system, shelf, game
+    ld b,16
+    call move6
+    jr fav_save
+fav_remove:                 ; the ones after it move up
+    ld bc,$fff4
+    add hl,bc
+    ld d,h
+    ld e,l
+    ld bc,16
+    add hl,bc
+fav_up:
+    ld a,h
+    cp favs_end_high
+    jr nz,fav_shift
+    ld a,l
+    cp favs_end_low
+    jr z,fav_blank
+fav_shift:
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    jr fav_up
+fav_blank:
+    ld b,16
+    xor a
+fav_zero:
+    ld [de],a
+    inc de
+    dec b
+    jr nz,fav_zero
+fav_save:
+    ld hl,favs
+    ld de,$d200
+    call sector6
+    ld c,11
+    jp far
+sector6:                    ; 512 bytes from hl to de
+    call half6
+half6:
+    ld b,0
+    jr move6
+no_id:
+    db 0,0,0,0
+
+; ---------------------------------------------------------------- at power on, and each draw
+settings_in:                ; e: 0 start with the last game, 1 the first shelf, 2 the path at d620
+    ld hl,settings_file
+    call read_file
+    jr nz,no_settings
+    ld hl,$d30a
+    ld a,[hl]
+    or 1                    ; bit 0 is a switch
+    cp $a7
+    jr nz,no_settings
+    ld de,$c135
+    ld b,16
+    call move6
+    jr have_settings
+no_settings:
+    ld hl,$c135
+    ld a,$a7
+    ld [hl+],a
+    ld b,15
+    xor a
+settings_zero:
+    ld [hl+],a
+    dec b
+    jr nz,settings_zero
+have_settings:
+    ld hl,name_file
+    call read_file
+    ld e,a
+    ld c,8
+    call far7               ; the player's name, and the theme and letters
+    ld hl,favs_file
+    call read_file
+    jr nz,no_favs
+    ld hl,$d200
+    ld de,favs
+    call sector6
+no_favs:
+    ld hl,$c139
+    ld de,$d620
+    ld b,12
+    call move6
+    xor a
+    ld [de],a               ; the shelf has no game picked out
+    inc de
+    ld [de],a
+    inc de
+    ld [de],a
+    inc de
+    ld [de],a
+    ld a,[$c136]
+    rlca
+    rlca
+    and 3
+    ld e,a
+    ret
+read_file:                  ; the file named at hl, its first sector to d200; z when read
+    ld de,$d400
+    ld b,24
+    call move6
+    ld c,9
+    call far
+    ld a,e
+    or a
+    ret nz
+    ld de,$d200
+    ld c,10
+    call far
+    ld a,e
+    or a
+    ret
+settings_file:
+    db "/GBCSYS/REGISTRYBIN",0
+name_file:
+    db "/USERNAMETXT",0
+favs_file:
+    db "/GBCSYS/favourites.bin",0
+
+decorate:                   ; 3: at the start of a draw, before the picture
+    ld c,6
+    call far7               ; the line at the foot
+    ldh a,[$85]
+    cp 3
+    ret nz
+    ld de,$ff81
+    call fav_find
+    ret nz
+    ld hl,$81e0             ; a star, in the top left corner
+    ld de,star
+star_row:
+    call vwait
+    ld a,[de]
+    ld [hl+],a
+    call vwait
+    xor a
+    ld [hl+],a
+    inc de
+    ld a,l
+    cp $f0
+    jr nz,star_row
+    ld a,$1e
+    ld [$c145],a
+    ret
+star:
+    db $10,$10,$fe,$7c,$38,$6c,$44,$00
+block:                      ; 4 x 11 from hl: d = value, e = step, c = rest of the row
+    ld b,11
+block_row:
+    call cell
+    call cell
+    call cell
+    call cell
+    ld a,l
+    add c
+    ld l,a
+    ld a,h
+    adc 0
+    ld h,a
+    dec b
+    jr nz,block_row
+    ret
+
+cell:
+    call vwait
+    ld a,d
+    ld [hl+],a
+    add e
+    ld d,a
+    ret
+show_sides6:
+    ldh a,[$e1]
+    or a
+    ret z
+    and 1
+    jr z,no_left_text
+    ld hl,$c145+40
+    ld de,$0001
+    ld c,16
+    call block
+no_left_text:
+    ldh a,[$e1]
+    and 2
+    jr z,no_right_text
+    ld hl,$c145+56
+    ld de,$2c01
+    ld c,16
+    call block
+no_right_text:
+    call borrow
+borrowed:                   ; black until both the tiles and their attributes are in
+    ldh a,[$40]
+    and 8                   ; not while a slide shows the other map in these greys
+    jr nz,no_black
+    ldh a,[$ea]             ; nor when they are up already
+    cp 3
+    call nz,black
+no_black:
+    ld a,1
+    ldh [$4f],a
+    ldh a,[$e1]
+    and 1
+    jr z,no_left_attr
+    ld hl,$9840
+    ld de,$0b00             ; bank 1, palette 3
+    ld c,28
+    call block
+no_left_attr:
+    ldh a,[$e1]
+    and 2
+    jr z,no_right_attr
+    ld hl,$9850
+    ld de,$0b00
+    ld c,28
+    call block
+no_right_attr:
+    xor a
+    ldh [$4f],a
+    call flush6
+    ld hl,greys6
+    call set_colours
+    xor a
+    ret
+
+console_off:                ; 13: the console goes, and the text's colours come back there
+    ld hl,$fff1
+    ld a,[hl]
+    or a
+    ret z
+    ld [hl],0
+console_line:               ; early in the vertical blank
+    ldh a,[$44]
+    sub 144
+    cp 3
+    jr nc,console_line
+    call grey_system
+    jr nz,console_wipe
+    ldh a,[$ee]
+    ldh [$47],a
+console_wipe:
+    ld hl,$99e0
+    ld b,84
+    ld a,$20
+console_gone:
+    ld [hl+],a
+    dec b
+    jr nz,console_gone
+console_back:               ; palette 1 as palette 0
+    ld a,b
+    ldh [$68],a
+    ldh a,[$69]
+    ld c,a
+    ld a,b
+    add 8
+    ldh [$68],a
+    ld a,c
+    ldh [$69],a
+    inc b
+    bit 3,b
+    jr z,console_back
+    ret
+side_greys:                 ; 12: palette 3 in greys
+    call borrow
+    ld hl,greys6
+    jp set_colours
+borrow:
+    ld a,[$d691]
+    or a
+    ret nz
+    inc a
+    ld [$d691],a
+    ld hl,$ffe2             ; borrow palette 3
+    ld c,$18
+save_colour:
+    ld a,c
+    ldh [$68],a
+    call vwait
+    ldh a,[$69]
+    ld [hl+],a
+    inc c
+    ld a,c
+    cp $20
+    jr nz,save_colour
+    ret
+
+black:                      ; palette 3 all in the paper's colour, so nothing of it shows
+    xor a
+    ldh [$68],a
+    call vwait
+    ldh a,[$69]
+    ld e,a
+    ld a,1
+    ldh [$68],a
+    call vwait
+    ldh a,[$69]
+    ld d,a
+    ld a,$98
+    ldh [$68],a
+    ld b,4
+black_one:
+    call vwait
+    ld a,e
+    ldh [$69],a
+    ld a,d
+    ldh [$69],a
+    dec b
+    jr nz,black_one
+    ret
+
+clear_sides6:               ; not by a flush: the text buffer may be the next screen's already
+    ldh a,[$e1]
+    or a
+    ret z
+    call black              ; so neither half of the change can be seen
+    ld hl,$c145+40
+    ld de,$2000
+    ld c,16
+    call block
+    ld hl,$c145+56          ; a side that isn't up is blank already
+    call block
+    ld hl,$9840
+    ld c,28
+    call block
+    ld hl,$9850
+    call block
+    ld a,1
+    ldh [$4f],a
+    ld hl,$9840             ; blank cells use palette 0 again
+    ld de,0
+    ld c,28
+    call block
+    ld hl,$9850
+    call block
+    xor a
+    ldh [$4f],a
+    ldh [$e1],a
+    ld hl,$ffe2
+    jp set_colours
+
+flush6:
+    ld hl,$0236
+    jp os_flush
+greys6:
+    db 0,0,$a5,$14,$4a,$29,$ef,$3d
+hash_name6:                  ; de = name; ffbc-ffbf = 5381, then hash * 33 + byte
+    ldh a,[$a4]
+    cp 4
+    jr nz,from_start
+    ld hl,228               ; a version's folder goes on from "<game>/"
+    add hl,de
+    ld a,[hl]
+    or a
+    jr z,from_start
+    push de
+    ld hl,$d68c
+    ld de,$ffbc
+    ld b,4
+hash_so_far:
+    ld a,[hl+]
+    ld [de],a
+    inc e
+    dec b
+    jr nz,hash_so_far
+    pop de
+    jr hash_more
+from_start:
+    ld hl,$ffbc
+    ld a,$05
+    ld [hl+],a
+    ld a,$15
+    ld [hl+],a
+    xor a
+    ld [hl+],a
+    ld [hl],a
+hash_more:
+    ld a,[de]
+    or a
+    ret z
+    inc de
+    push de
+    push af
+    ld hl,$ffbc
+    ld a,[hl+]
+    ld c,a
+    ld a,[hl+]
+    ld b,a
+    ld a,[hl+]
+    ld e,a
+    ld d,[hl]
+    ld a,5
+double:
+    sla c
+    rl b
+    rl e
+    rl d
+    dec a
+    jr nz,double
+    ld hl,$ffbc
+    ld a,c
+    add [hl]
+    ld c,a
+    inc hl
+    ld a,b
+    adc [hl]
+    ld b,a
+    inc hl
+    ld a,e
+    adc [hl]
+    ld e,a
+    inc hl
+    ld a,d
+    adc [hl]
+    ld d,a
+    pop af
+    add c
+    ld c,a
+    ld a,b
+    adc 0
+    ld b,a
+    ld a,e
+    adc 0
+    ld e,a
+    ld a,d
+    adc 0
+    ld d,a
+    ld hl,$ffbc
+    ld a,c
+    ld [hl+],a
+    ld a,b
+    ld [hl+],a
+    ld a,e
+    ld [hl+],a
+    ld [hl],d
+    pop de
+    jr hash_more
+
+make_path6:                  ; hl = where: /GBCSYS/A/<digit>/<hash>ART
+    ld d,h
+    ld e,l
+    ld hl,prefix
+path_copy:
+    ld a,[hl+]
+    or a
+    jr z,path_digits
+    ld [de],a
+    inc de
+    jr path_copy
+path_digits:
+    ld a,[$ffbf]
+    swap a
+    call hexdigit
+    ld a,$2f
+    ld [de],a
+    inc de
+    ld hl,$ffbf
+    ld b,4
+path_byte:
+    ld a,[hl-]
+    ld c,a
+    swap a
+    call hexdigit
+    ld a,c
+    call hexdigit
+    dec b
+    jr nz,path_byte
+    ld hl,art_end
+path_end:
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    or a
+    jr nz,path_end
+    ret
+art_end:
+    db "ART",0
+
+hexdigit:                   ; low nibble of a -> [de+]
+    and $0f
+    cp 10
+    jr c,digit
+    add 7
+digit:
+    add $30
+    ld [de],a
+    inc de
+    ret
+
+prefix:
+    db "/SYSTEM/SLOT/CARTS/X7/",0
+favs:
+
+; ---------------------------------------------------------------- part 7 of the file
+; The letters, themes, sounds, the footer, the loading screen's title, and the help.
+piece17:
+part7:
+    dw letters,part7,theme,load_words,load_name,sound,footer,page,start_look,plain,plain_here,plain_short,plain_line
+    dw split
+letters:                    ; 0: the ROM's 96 letters to 8200 and, the other way out, 8a00
+    ld hl,$8200
+    ld b,0
+    call letter_set
+    ld hl,$8a00
+    ld b,$ff
+letter_set:                 ; b = their second plane
+    ld de,$7d00
+letter_row:
+    ld a,[de]
+    ld c,a
+    ld a,[$c136]
+    bit 5,a
+    jr z,letter_put
+    push hl                 ; thin: a pixel off the right of every stroke, but not the last
+    ld h,c
+    ld a,c
+    add a
+    ld l,a                  ; its right-hand neighbours
+    and h
+    ld c,a                  ; those with one stay
+    ld a,h
+    srl a
+    or l
+    cpl
+    and h                   ; and those with neither
+    or c
+    ld c,a
+    pop hl
+letter_put:
+    call vwait
+    ld a,c
+    ld [hl+],a
+    call vwait
+    ld a,b
+    ld [hl+],a
+    inc de
+    ld a,d
+    cp $80
+    jr nz,letter_row
+    ret
+
+clock:                      ; the time to `now`; carry when it makes sense
+    add sp,$f0              ; the clock chip's first 16 bytes
+    ld hl,sp+$00
+    push hl
+    call $5acd
+    pop hl
+    inc hl
+    ld a,[hl+]
+    and $7f
+    ld [now+1],a
+    ld a,[hl]
+    and $3f
+    ld [now+2],a
+    ld b,a
+    add sp,$10
+    ld a,[now+1]
+    cp $60
+    ret nc
+    ld a,b
+    cp $24
+    ret
+now:
+    db 0,0,0
+theme_colours:              ; paper, letters, highlight, its letters
+    dw 0,$7fff,$2108,$7fff
+    dw $7fff,0,$5ad6,0
+    dw 0,$1adf,$04c9,$1adf
+    dw 0,$7ecd,$30c3,$7ecd
+    dw 0,$6a7f,$208b,$6a7f
+stock_colours:              ; the next of them: what the menu came with
+    dw 0,0,0,0
+
+start_look:                 ; 8: e = 0 when the player's name file is at d200
+    ld a,e
+    ld hl,$d200
+    ld de,player
+    ld b,10
+    or a
+    jr nz,name_over
+name_char:
+    ld a,[hl+]
+    cp $20
+    jr c,name_over
+    cp $7f
+    jr nc,name_over
+    ld [de],a
+    inc de
+    dec b
+    jr nz,name_char
+name_over:
+    xor a
+    ld [de],a
+    ld hl,stock_colours     ; what the menu came with, for "Standard"
+    call grey_system
+    jr nz,keep_colours
+    ldh a,[$47]
+    ld [hl],a
+    jr look_on7
+keep_colours:
+    ld a,b
+    ld c,0
+keep_colour:
+    ld a,c
+    ldh [$68],a
+    call vwait
+    ldh a,[$69]
+    ld [hl+],a
+    inc c
+    ld a,c
+    cp 8
+    jr nz,keep_colour
+look_on7:
+    ld c,17
+    call far
+    call theme
+    ld a,[$c136]
+    bit 5,a
+    jp nz,letters
+    ret
+
+footer:                     ; 6: the console, the player's name and the time, on the last lines
+    ldh a,[$85]
+    cp 3
+    ret c
+    call console
+    call grey_system
+    ld c,14
+    call nz,far6            ; on the screen at once
+    ld a,[$c136]
+    bit 4,a
+    ret nz
+    ld hl,player
+    ld de,$c145+340
+    call foot_text
+    call clock
+    ret nc
+    ld de,$c145+355
+    ld a,[now+2]
+    call foot_two
+    ld a,$3a
+    ld [de],a
+    inc de
+    ld a,[now+1]
+foot_two:                   ; a, two decimal digits
+    ld c,a
+    swap a
+    call foot_digit
+    ld a,c
+foot_digit:
+    and $0f
+    add $30
+    ld [de],a
+    inc de
+    ret
+foot_text:
+    ld a,[hl+]
+    or a
+    ret z
+    ld [de],a
+    inc de
+    jr foot_text
+
+
+; A game's versions slide out from behind it, and back when they are left. At each step the
+; one on the right has its left edge at column l (6 to 16), the other mirrors it. Only the
+; four columns that show at the end are in memory: until then the outer edge of each is the
+; other's, which has the same shell, and the two columns between are their neighbours' again.
+split:                      ; 13: e = 3 out, 0 back, or 4 for neither
+    ld a,e
+    cp 4
+    jr z,split_end
+    ldh a,[$e1]             ; both, or there is nothing to borrow
+    cp 3
+    jr nz,split_end
+    ld a,[$c136]
+    bit 1,a
+    jr nz,split_end         ; no animation
+    push de
+    ld e,1
+    call sound
+    call grey_system
+    ld c,12
+    call nz,far6
+    pop de
+    ld l,16
+    ld a,e
+    or a
+    jr z,split_step
+    ld l,6
+split_step:
+    push de
+    push hl
+    call split_wait
+    pop hl
+    ld c,15                 ; the columns right of the middle
+split_right:
+    ld a,c
+    sub l
+    call split_column
+    inc c
+    ld a,c
+    cp 20
+    jr nz,split_right
+    ld c,0
+split_left:
+    ld a,c
+    add l
+    sub 10
+    call split_column
+    inc c
+    ld a,c
+    cp 5
+    jr nz,split_left
+    pop de
+    ld a,e
+    or a
+    jr z,split_back
+    inc l
+    ld a,l
+    cp 17
+    jr nz,split_step
+split_end:
+    call grey_system
+    ret nz
+    ld c,9
+    jp far9                 ; the whole map, as it should be
+split_back:
+    dec l
+    ld a,l
+    cp 4
+    jr nz,split_step
+    ret
+split_wait:                 ; until the picture has been drawn
+    ld a,[static]
+    or a
+    jr nz,split_line
+    call grey_system
+    ld c,0
+    jp nz,far               ; the line colours of a frame
+split_line:
+    ldh a,[$44]
+    cp 104
+    jr nz,split_line
+    ret
+split_column:               ; c = column of the screen, a = the cartridge's column there
+    push hl
+    push bc
+    cp 10
+    jr nc,split_none
+    cp 4
+    jr c,split_near
+    cp 6
+    jr nc,split_far
+    cp 5                    ; the middle two
+    ld a,6
+    jr z,split_far
+    ld a,3
+split_near:                 ; 0-3: the right-hand one's
+    add 16
+    jr split_which
+split_far:                  ; 6-9: the left-hand one's
+    sub 6
+split_which:                ; a = the column of the screen where it is at the end
+    ld l,a
+    call grey_system
+    jr z,split_slot
+    ld a,l
+    ld de,$0b04             ; bank 1 in greys; four tiles to a row
+    cp 16
+    jr c,split_draw
+    add 28                  ; the right-hand one's from $2c
+    jr split_draw
+split_slot:
+    call split_edge
+    add l
+    and 31
+    ld l,a
+    ld h,$d3
+    ld a,[hl]
+    ld e,a
+    add a
+    add a
+    add e
+    add a
+    add e
+    ld e,1
+    jr split_draw
+split_edge:                 ; the column of the map at the left of the screen
+    ld a,[$d3dc]
+    rrca
+    rrca
+    rrca
+    ret
+split_none:
+    ld de,0
+    call grey_system
+    ld a,$20
+    jr nz,split_draw
+    ld a,$fd
+split_draw:                 ; a = tile, e = step, d = attribute, c = column of the screen
+    ld b,a
+    ld h,$98
+    call grey_system
+    ld a,c
+    jr nz,split_at
+    call split_edge
+    add c
+    and 31
+    ld h,$9c
+split_at:
+    add $40
+    ld l,a
+    ld c,11
+split_cell:
+    ld a,1
+    ldh [$4f],a
+    call vwait
+    ld [hl],d               ; an original Game Boy has the one bank: put right at once
+    xor a
+    ldh [$4f],a
+    call vwait
+    ld [hl],b
+    ld a,b
+    add e
+    ld b,a
+    push de
+    ld de,32
+    add hl,de
+    pop de
+    dec c
+    jr nz,split_cell
+    pop bc
+    pop hl
+    ret
+
+load_name:                  ; 4: de = the file's name, kept for both loading screens
+    ld hl,title
+    ld b,56
+load_char:
+    ld a,[de]
+    or a
+    jr z,load_kept
+    cp $2e                  ; up to ".gb"
+    jr nz,load_keep
+    inc de
+    ld a,[de]
+    dec de
+    and $df
+    cp $47
+    jr z,load_kept
+load_keep:
+    ld a,[de]
+    ld [hl+],a
+    inc de
+    dec b
+    jr nz,load_char
+load_kept:
+    ld [hl],0
+    ret
+load_words:                 ; 3: under the stock "Loading..."
+    ld hl,title
+    ld de,$c145+200
+load_line:                  ; a line's worth, centred, broken at a space where there is one
+    ld a,[hl]
+    or a
+    ret z
+    push hl
+    ld bc,0                 ; b letters seen, c where the last space was
+load_count:
+    ld a,[hl+]
+    or a
+    jr z,load_all
+    cp $20
+    jr nz,load_letter
+    ld c,b
+load_letter:
+    inc b
+    ld a,b
+    cp 21
+    jr nz,load_count
+    ld b,20
+    ld a,c
+    or a
+    jr z,load_all
+    ld b,c
+load_all:
+    pop hl
+    push de
+    ld a,20
+    sub b
+    srl a
+    add e
+    ld e,a
+    jr nc,load_put
+    inc d
+load_put:
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,load_put
+    ld a,[hl]
+    cp $20
+    jr nz,load_next
+    inc hl
+load_next:
+    pop de
+    ld a,e
+    add 20
+    ld e,a
+    jr nc,load_line
+    inc d
+    jr load_line
+
+sound:                      ; 5: e = 1 a tick, 2 a cartridge going in, 3 coming out
+    ld a,[$c136]
+    bit 2,a
+    ret nz
+    ld a,$80
+    ldh [$26],a
+    ld a,$77
+    ldh [$24],a
+    ld a,$ff
+    ldh [$25],a
+    ld hl,noises-4
+    ld bc,4
+sound_find:
+    add hl,bc
+    dec e
+    jr nz,sound_find
+    ld c,$20
+sound_put:                  ; length, volume, pitch, go: the noise channel
+    ld a,[hl+]
+    ldh [c],a
+    inc c
+    ld a,c
+    cp $24
+    jr nz,sound_put
+    ret
+noises:
+    db $3a,$41,$22,$c0
+    db $20,$c1,$63,$c0
+    db $10,$1b,$44,$c0
+
+; Tags such as [3DS eShop] have an icon above the cartridge, so titles leave them out, and
+; a version's [Japan] too. docs/TAGS.md has the rules.
+plain:                      ; 9: de = a name -> hl = the text to show
+    ld h,d
+    ld l,e
+    ldh a,[$80]
+    cp 2
+    ret nc                  ; a long list is in the way
+    ld hl,$d600             ; d200 has the colours of the picture that is still up
+plain_to:
+    ld b,60                 ; three lines
+plain_char:
+    ld a,[de]
+    or a
+    jr z,plain_end
+    cp $5b
+    jr nz,plain_keep
+    push hl
+    push de
+    inc de
+    call hidden_tag
+    jr nz,plain_tag
+    pop hl                  ; de is past it
+    pop hl
+plain_space:
+    ld a,[de]
+    cp $20
+    jr nz,plain_char
+    inc de
+    jr plain_space
+plain_tag:
+    pop de
+    pop hl
+plain_keep:
+    ld a,[de]
+    ld [hl+],a
+    inc de
+    dec b
+    jr nz,plain_char
+plain_end:
+    ld [hl],0
+    ld a,l
+    or a
+    jr z,plain_none
+    dec hl                  ; no space or dash left hanging
+    ld a,[hl]
+    cp $20
+    jr z,plain_end
+    cp $2d
+    jr z,plain_end
+    ld l,0
+    ret
+plain_here:                 ; 10: the same for a game's name at d400, in place
+    xor a
+    ldh [$a4],a
+    ld de,$d400
+    ld h,d
+    ld l,e
+    jr plain_to
+plain_none:                 ; nothing left. This part goes away, so in work memory too
+    push hl
+    ld de,first_words
+    ld b,9
+plain_word:
+    ld a,[de]
+    ld [hl+],a
+    inc de
+    dec b
+    jr nz,plain_word
+    pop hl
+    ret
+plain_line:                 ; 12: a folder's name at de, in place, for the top line
+    xor a
+    ldh [$a4],a
+    ld b,20
+    jr plain_some
+plain_short:                ; 11: the same for a file, or a version's folder, with no picture
+    ld a,1
+    ldh [$a5],a
+    ld b,14
+plain_some:
+    push bc
+    push de
+    call plain
+    pop de
+    pop bc
+short_letter:
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,short_letter
+    xor a
+    ld [de],a
+    ret
+
+hidden_tag:                 ; de = after a "[": z, and de past its "]", if it has a picture
+    push bc
+    ld hl,start_words9
+    call any_word
+    jr z,tag_past
+    push de
+tag_within:                 ; these count anywhere in it
+    ld hl,inner_words
+    call any_word
+    jr z,tag_inner
+    ld a,[de]
+    inc de
+    or a
+    jr z,tag_not_inner
+    cp $5d
+    jr nz,tag_within
+tag_not_inner:
+    pop de
+    ldh a,[$a4]
+    cp 4
+    jr nz,tag_shown         ; a region counts in a version's name only
+tag_region:                 ; every part of "USA, Europe" has to be one
+    ld hl,region_words
+region_word:
+    ld a,[hl]
+    or a
+    jr z,tag_shown
+    push de
+    call word_at
+    jr nz,region_next
+    ld a,[de]
+    cp $5d
+    jr z,region_whole
+    cp $2c
+    jr z,region_part
+    cp $20
+    jr z,region_part
+region_next:
+    pop de
+    jr region_word
+region_part:                ; over ", " or " & " to the next
+    pop bc
+region_gap:
+    inc de
+    ld a,[de]
+    cp $26
+    jr z,region_gap
+    cp $20
+    jr z,region_gap
+    jr tag_region
+region_whole:
+    pop bc
+    jr tag_past
+tag_inner:
+    pop bc
+tag_past:                   ; to the "]"
+    ld a,[de]
+    inc de
+    or a
+    jr z,tag_shown          ; there is none
+    cp $5d
+    jr nz,tag_past
+    pop bc
+    ret
+tag_shown:
+    pop bc
+    or 1
+    ret
+any_word:                   ; z when one of the words at hl is at de, which goes past it
+    ld a,[hl]
+    or a
+    jr z,no_word
+    call word_at
+    jr nz,any_word
+    ret
+no_word:
+    or 1
+    ret
+word_at:                    ; z when the word at hl is at de; hl goes to the next either way
+    push de
+word_letter:
+    ld a,[hl+]
+    or a
+    jr z,word_whole
+    ld c,a
+    ld a,[de]
+    inc de
+    or $20
+    cp c
+    jr z,word_letter
+word_skip:
+    ld a,[hl+]
+    or a
+    jr nz,word_skip
+    pop de
+    or 1
+    ret
+word_whole:
+    add sp,2
+    xor a
+    ret
+first_words:
+    db "Original",0
+start_words9:
+    db "3ds",0,"wii",0,"switch",0,"steam",0,"evercade",0,"itch",0,"no-intro",0
+    db "sonic advance +",0,"pokemon box",0,"teenage",0,"charlie",0,0
+inner_words:
+    db "collection",0,"remix",0,"anthology",0,0
+region_words:
+    db "japan",0,"japanese",0,"usa",0,"english",0,"europe",0,"pal",0,"germany",0
+    db "german",0,"france",0,"french",0,"italy",0,"italian",0,"spain",0,"spanish",0
+    db "korea",0,"china",0,"australia",0,"world",0,0
+
+page:                       ; 7: the help, and about; until a button
+    ld hl,help_words
+page_from:
+    push hl
+    call $217a              ; an empty screen
+    pop hl
+    ld de,$c145
+page_line:
+    ld b,20
+page_char:
+    ld a,[hl+]
+    cp 2
+    jr c,page_end
+    ld [de],a
+    inc de
+    dec b
+    jr page_char
+page_end:                   ; 1 a new line, 0 the end of a page
+    or a
+    jr z,page_show
+    ld a,b
+    add e
+    ld e,a
+    jr nc,page_line
+    inc d
+    jr page_line
+page_show:
+    push hl
+    call $09cc
+    call $1fb5
+    pop hl
+    ld a,[hl]
+    or a
+    jr z,page_over
+    bit 1,e
+    jr z,page_from
+page_over:
+    jp $217a
+help_words:
+    db "On the shelf",1,1
+    db "Left/Right  game",1
+    db "Up/Down     shelf",1
+    db "A  play, or versions",1
+    db "B  next letter",1
+    db "Select  launch menu,",1
+    db " box and manual",1
+    db "Hold Select",1
+    db " favourites",1
+    db "Start  settings",1,1
+    db "In a game: turn on",1
+    db "Sys Button (Options)",1
+    db "for save states",0
+    db "Settings",1,1
+    db "Footer: name from",1
+    db " USERNAME.TXT, time",1
+    db "Wrap: last to first",1
+    db "Start: where to open",0
+    db 1,1,"     Amoleo OS",1,1
+    db "for EverDrive GB X7",1,1
+    db "Inspired by",1
+    db " slot. advance",1
+    db "by frankiet19, and",1
+    db " slot.",1,1
+    db "Runs on EverDrive OS",1
+    db "by Krikzz",1,1
+    db "GPL-3.0-or-later",0,0
+front:                      ; rows 15 and 16
+    db $11,$13,$12,$12,$14,$15,$15,$15,$15,$15,$15,$15,$15,$15,$15,$16,$12,$12,$13,$17
+    db $18,$19,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$19,$18
+shells:                     ; shell, letters, lines: Grape, Berry, Kiwi, Dandelion, Teal
+    dw $44eb,$7fff,$1843
+    dw $28b7,$7fff,$0c27
+    dw $1f11,$0000,$04e4
+    dw $171e,$0000,$00ea
+    dw $4a20,$7fff,$1480
+player:
+    db 0,0,0,0,0,0,0,0,0,0,0
+title:
+    db 0
+
+; ---------------------------------------------------------------- part 9 of the file
+; The spinner, the start screen, the icons over a cartridge, the title and top line, and
+; everything an original Game Boy does for its shelf.
+piece18:
+part9:
+    dw part9,turn,start_words,grey_new,sort_sector,grey_up,button,grey_half9,grey_alone,columns
+    dw console_tiles,grey_off,part9,part9,part9,icons
+turn:
+    ldh a,[$4f]
+    ld c,a
+    push bc
+    xor a                   ; a Color with bank 1 in place would look like an original
+    ldh [$4f],a
+    ld hl,$d690
+    inc [hl]
+    call grey_system
+    jr z,grey_dots
+    call paper9
+    ld hl,dim
+    jr z,ring_colours
+    ld hl,dim_light
+ring_colours:
+    ld a,$90                ; palette 2, stepping
+    call set_palette
+    ld a,1
+    ldh [$4f],a
+    ld hl,$87d0             ; the three dot tiles
+    jr dot_place
+grey_dots:                  ; an original Game Boy keeps them once they are drawn, and has
+    ld a,[hl]               ; no palette for them
+    cp 2
+    jr nz,ring
+    ld hl,$81b0             ; it has one bank, with letters there
+dot_place:
+    ld bc,$00ff             ; plane bits: tile $7d low, $7e high, $7f both
+    call dot_tile
+    ld bc,$ff00
+    call dot_tile
+    ld bc,$ffff
+    call dot_tile
+    xor a
+    ldh [$4f],a
+ring:                       ; ages 0 white, 1-2 light, the rest dim
+    ld hl,places
+    ld b,0
+ring_dot:
+    ld a,[$d690]
+    sub b
+    and 7
+    ld d,a
+    ldh a,[$4f]
+    inc a
+    ld a,d
+    ld c,$7d
+    jr nz,ring_age
+    ld c,$1b                ; black, then grey for all the rest
+    or a
+    jr z,aged
+    ld a,1
+ring_age:
+    or a
+    jr z,aged
+    inc c
+    cp 3
+    jr c,aged
+    inc c
+aged:
+    ld a,[hl+]
+    ld e,a
+    ld a,[hl+]
+    ld d,a                  ; de = place in the map
+    push hl
+    call grey_system
+    jr z,ring_tile
+    ld a,1
+    ldh [$4f],a
+    call vwait
+    ld a,$0a                ; bank 1 tile, palette 2
+    ld [de],a
+    xor a
+    ldh [$4f],a
+ring_tile:
+    call vwait
+    ld a,c
+    ld [de],a
+    pop hl
+    ld a,[hl+]
+    ld e,a
+    ld a,[hl+]
+    ld d,a                  ; the same place in the text buffer
+    ld a,c
+    ld [de],a
+    inc b
+    ld a,b
+    cp 8
+    jr nz,ring_dot
+    pop bc
+    ld a,c
+    ldh [$4f],a
+    ret
+dot_tile:                   ; b and c: whether the high and low planes carry the dot
+    ld de,shape
+    ld a,8
+dot_row:
+    push af
+    ld a,[de]
+    and c
+    call put
+    ld a,[de]
+    and b
+    call put
+    inc de
+    pop af
+    dec a
+    jr nz,dot_row
+    ret
+put:
+    push af
+    call vwait
+    pop af
+    ld [hl+],a
+    ret
+places:                     ; map address, text buffer address
+    db $c9,$98,$c6,$c1
+    db $ca,$98,$c7,$c1
+    db $eb,$98,$dc,$c1
+    db $0b,$99,$f0,$c1
+    db $2a,$99,$03,$c2
+    db $29,$99,$02,$c2
+    db $08,$99,$ed,$c1
+    db $e8,$98,$d9,$c1
+
+
+shape:
+    db $00,$18,$3c,$7e,$7e,$3c,$18,$00
+dim:
+    db 0,0,$ff,$7f,$94,$52,$08,$21
+dim_light:                  ; on white paper
+    db $ff,$7f,0,0,$ce,$39,$b5,$56
+paper9:                     ; de = the paper; z when it is black
+    xor a
+    ldh [$68],a
+    call vwait
+    ldh a,[$69]
+    ld e,a
+    ld a,1
+    ldh [$68],a
+    call vwait
+    ldh a,[$69]
+    ld d,a
+    or e
+    ret
+start_words:                ; 2
+    ld hl,$c145
+    ld bc,360
+wipe:
+    ld a,$20
+    ld [hl+],a
+    dec bc
+    ld a,b
+    or c
+    jr nz,wipe
+    call credits
+    xor a
+    ld [$d691],a
+    ld [$d692],a
+    inc a
+    ld [$d690],a
+    ld c,3
+    call far                ; no line colours
+white_name:                 ; "Amoleo OS" in white, not the menu's green: palette 3, which
+    ldh a,[$4f]             ; the neighbours load for themselves; returns a = 0
+    inc a
+    ret z                   ; original Game Boy
+    ld a,$9a                ; colours 1-3, stepping
+    ldh [$68],a
+    ld b,6
+white_byte:
+    call vwait
+    ld a,$ff
+    ldh [$69],a
+    dec b
+    jr nz,white_byte
+    ld a,1
+    ldh [$4f],a
+    ld hl,$9885
+    call vwait
+    ld a,3                  ; the name's nine places
+    ld b,9
+white_place:
+    ld [hl+],a
+    dec b
+    jr nz,white_place
+    xor a
+    ldh [$4f],a
+    ret
+credits:                    ; 7: the start screen's words
+    ld hl,name_word
+    ld de,$c145+85          ; row 4
+    ld b,9
+    call copy9
+    ld de,$c145+244         ; row 12
+    ld b,11
+    call copy9
+    ld de,$c145+263         ; row 13
+    ld b,13
+    jp copy9
+name_word:
+    db "Amoleo OS"
+    db "Inspired by"
+    db "slot. advance"
+copy9:                      ; b bytes from hl to de
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,copy9
+    ret
+; Up to 16 tiles of icons sit in the spare ends of the art file's tiles, so they are in video
+; memory with the picture; ff89 has their palette, ff91 how many. They go in row 1.
+icon_place:                 ; b = how many, c = 0; hl in the text, de on the screen; z when none
+    ldh a,[$91]
+    ld b,a
+    dec a
+    cp 16
+    jr c,some_icons
+    xor a
+    ret
+some_icons:
+    ld a,20
+    sub b
+    srl a
+    ld c,a
+    add $20
+    ld e,a
+    ld d,$98
+    ld a,c
+    add $59
+    ld l,a
+    ld h,$c1
+    ld c,0
+    or 1
+    ret
+icons:                      ; 5: Color, tiles ee-fd of bank 1 in palette 2
+    ldh a,[$4f]
+    inc a
+    ret z
+    call icon_place
+    ret z
+    push hl
+    push bc
+    ld hl,$ff89             ; on black whatever the paper: some of them are white
+    ld a,$90
+    call set_palette
+    pop bc
+    pop hl
+icon_cell:
+    ld a,c
+    add $ee
+    ld [hl+],a
+    push af
+    call vwait
+    ld a,1
+    ldh [$4f],a
+    ld a,$0a
+    ld [de],a
+    xor a
+    ldh [$4f],a
+    call vwait
+    pop af
+    ld [de],a
+    inc de
+    inc c
+    dec b
+    jr nz,icon_cell
+    ret
+button:                     ; 6: e = the button just pressed
+    ld a,e
+    and $f0
+    ld e,1
+    ld c,5
+    call nz,far7
+    ldh a,[$a5]
+    or a
+    jr z,icons_away
+    xor a                   ; a name was in the picture's place: the ends that reach past it
+    ldh [$a5],a
+    ld a,$20
+    ld hl,$c1e8
+    ld [hl+],a
+    ld [hl],a
+    ld hl,$c1f4
+    ld [hl+],a
+    ld [hl],a
+icons_away:
+    call icon_place
+    ret z
+    xor a
+    ldh [$91],a
+    call grey_system
+    jp z,grey_no_icons
+icon_gone:
+    ld a,$20
+    ld [hl+],a
+    call vwait
+    ld a,$20
+    ld [de],a
+    call grey_system
+    jr z,icon_plain
+    ld a,1
+    ldh [$4f],a
+    call vwait
+    xor a
+    ld [de],a
+    ldh [$4f],a
+icon_plain:
+    inc de
+    dec b
+    jr nz,icon_gone
+    ret
+
+; ---------------------------------------------------------------- an original Game Boy's shelf
+; The picture's rows have a map of their own (9C00) and all of the tiles from 8800 to 97FF:
+; 23 columns of 11, of which the shelf shows 18. The text's map and its letters, at 8200, are
+; in use above and below, so the highlighted letters are lost while a picture is up. Each
+; column of the map holds one column of a cartridge: d300 has which tiles, $ff for none.
+; Moving along the shelf only scrolls that map: the neighbour's columns are there already,
+; and those that are new are loaded into the five spare ones out of sight. d320 keeps the one
+; there was no room for until the first has gone. d3d0 = where each column of the file being
+; read goes ($ff nowhere, $fe d320), d3dc = SCX. d43c = $5a ready to be shown, $a5 shown.
+grey_new:                   ; 3: a new picture, unless this is a move along the shelf
+    call grey_system
+    ret nz
+    ldh a,[$80]
+    cp 2
+    ret nc
+    ld a,[$d692]
+    or a
+    ret nz
+    ld [$d43c],a
+    ld [$d3dc],a
+    ld hl,$d300
+new_column:
+    ld [hl],$ff
+    inc l
+    bit 5,l
+    jr z,new_column
+    ret
+across_from:                ; d = the map's column at the left of the screen
+    ld a,[$d3dc]
+    rrca
+    rrca
+    rrca
+    and 31
+    ld d,a
+    ret
+plan_middle:                ; the ten columns of the game to show
+    call across_from
+    ld bc,$000a
+    ld e,1
+    ld a,[$d692]
+    or a
+    ld a,5
+    jr z,plan_from
+    ld a,[$d692]
+    dec a
+    ld a,16                 ; the next game: 11 further on
+    jr z,plan_from
+    ld b,9                  ; the one before: its last column comes in first
+    ld e,$ff
+    ld a,$fa
+plan_from:
+    add d
+    ld d,a
+plan:                       ; d = the map's column for column 0; from column b, c of them, e = step
+    ld hl,$d3d0
+plan_none:
+    ld [hl],$ff
+    inc l
+    ld a,l
+    cp $da
+    jr nz,plan_none
+plan_one:
+    ld a,d
+    add b
+    and 31
+    ld l,a
+    ld h,$d3
+    ld a,[hl]
+    inc a
+    ld a,$ff
+    jr nz,plan_put          ; there already
+    call spare
+    cp $fe
+    jr z,plan_put
+    ld [hl],a
+plan_put:
+    ld h,a
+    ld a,b
+    add $d0
+    ld l,a
+    ld a,h
+    ld h,$d3
+    ld [hl],a
+    ld a,b
+    add e
+    ld b,a
+    dec c
+    jr nz,plan_one
+    ret
+spare:                      ; a = 11 tiles no column has, or $fe
+    push hl
+    push bc
+    ld b,0
+spare_next:
+    ld hl,$d300
+spare_look:
+    ld a,[hl+]
+    cp b
+    jr z,spare_used
+    bit 5,l
+    jr z,spare_look
+    ld a,b
+    jr spare_found
+spare_used:
+    inc b
+    ld a,b
+    cp 23
+    jr nz,spare_next
+    ld a,$fe
+spare_found:
+    pop bc
+    pop hl
+    ret
+tiles_of:                   ; a = a column's tiles, c = row -> hl = the address
+    ld l,a
+    add a
+    ld h,a
+    add a
+    add a
+    add h
+    add l                   ; 11 to a column
+    add c
+    ld l,a
+    ld h,0
+    add hl,hl
+    add hl,hl
+    add hl,hl
+    add hl,hl
+    bit 3,h
+    ld a,h
+    jr nz,tiles_high
+    add $10
+tiles_high:
+    add $80
+    ld h,a
+    ret
+sort_sector:                ; 4: hl = one of the middle picture's four sectors, d = 90, 92, 94, 96
+    ld a,d
+    sub $90
+    rra
+    ld e,a
+    or a
+    jr nz,sort_all
+    push hl
+    push de
+    call plan_middle
+    pop de
+    pop hl
+sort_all:
+    ld a,1
+    jr sort
+grey_half9:                 ; 7: hl = half a neighbour, e = the side times 2, and the half
+    bit 0,e
+    jr nz,sort_side
+    push hl
+    push de
+    call across_from
+    ld a,e
+    or a
+    ld bc,$0604             ; the last four columns of the game before
+    ld e,1
+    ld a,$fa
+    jr z,side_from9
+    ld b,0                  ; the first four of the game after
+    ld a,16
+side_from9:
+    call plan_from
+    pop de
+    pop hl
+sort_side:
+    push de
+    xor a
+    call sort
+    pop de
+    ldh a,[$ea]
+    cp 3
+    ret z                   ; they are to slide out
+    bit 0,e
+    jp nz,columns
+    ret
+sort:                       ; e = which sector of the greys is at hl; a = 1 with its icons
+    ld [$d3da],a
+    ld a,e
+    swap a
+    add a
+    ld b,a                  ; the number of its first tile
+sort_tile:
+    ld a,b
+    and 63
+    cp 55
+    jr nc,sort_icon
+    cp 44
+    jr nc,sort_fifth
+    ld c,a
+    srl c
+    srl c                   ; row
+    and 3
+    bit 6,b
+    jr nz,sort_to
+    add 6
+    jr sort_to
+sort_fifth:
+    sub 44
+    ld c,a
+    ld a,4
+    bit 6,b
+    jr z,sort_to
+    inc a
+sort_to:                    ; a = column, c = row
+    push hl
+    add $d0
+    ld l,a
+    ld h,$d3
+    ld a,[hl]
+    cp $ff
+    jr z,sort_not
+    cp $fe
+    jr z,sort_late
+    call tiles_of
+    jr sort_copy
+sort_late:
+    ld a,c
+    swap a
+    add $20
+    ld l,a
+    ld h,$d3
+sort_copy:
+    ld d,h
+    ld e,l
+    pop hl
+sort_copy16:
+    ld c,16
+sort_byte:
+    call vwait
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec c
+    jr nz,sort_byte
+    jr sort_next
+sort_not:
+    pop hl
+sort_skip:
+    ld de,16
+    add hl,de
+sort_next:
+    inc b
+    ld a,b
+    and 31
+    jr nz,sort_tile
+    ret
+sort_icon:                  ; eight tiles of icons after each half: tiles 0 to 15 of the text's
+    cp 63
+    jr z,sort_skip
+    sub 55
+    ld c,a
+    ld a,[$d3da]
+    or a
+    jr z,sort_skip
+    ld a,c
+    bit 6,b
+    jr z,sort_icon_at
+    add 8
+sort_icon_at:
+    swap a
+    ld e,a
+    ld d,$80
+    jr sort_copy16
+columns:                    ; the map, from d300
+    ld hl,$d300
+map_column:
+    ld a,[hl]
+    ld bc,$fd00             ; tile $fd is the paper
+    cp $ff
+    jr z,column_from
+    push hl
+    ld l,a
+    add a
+    ld h,a
+    add a
+    add a
+    add h
+    add l
+    pop hl
+    ld b,a
+    ld c,1
+column_from:
+    ld a,l
+    add $40                 ; row 2
+    ld e,a
+    ld d,$9c
+column_cell:
+    call vwait
+    ld a,b
+    ld [de],a
+    add c
+    ld b,a
+    ld a,e
+    add 32
+    ld e,a
+    jr nc,column_low
+    inc d
+column_low:
+    ld a,d
+    cp $9d
+    jr nz,column_cell
+    ld a,e
+    cp $a0
+    jr c,column_cell
+    inc l
+    bit 5,l
+    jr z,map_column
+    ret
+grey_up:                    ; 5: the picture is in: show it, or scroll to it
+    ldh a,[$80]
+    cp 2
+    ret nc
+    ld a,[$d692]
+    or a
+    jr nz,grey_scroll
+    ldh a,[$47]             ; the paper: white, or black in a dark theme
+    cpl
+    and 3
+    jr z,paper
+    ld a,$ff
+paper:
+    ld c,a
+    ld hl,$8fd0
+    call paper_tile
+    ld hl,$8100
+    call paper_tile
+    ld hl,$9da0             ; all of the map but the picture's rows and the icons'
+    ld b,$fd
+map_paper:
+    call vwait
+    ld [hl],b
+    inc hl
+    ld a,h
+    cp $a0
+    jr nz,map_paper
+    call grey_no_icons
+    call columns
+    call grey_icons
+    ld a,$5a
+    ld [$d43c],a
+    ld a,$53
+    ld [$d500],a
+grey_placed:
+    ld a,1
+    ld [$d692],a            ; art_show is for the coloured tiles: not wanted
+    ret
+paper_tile:
+    ld b,16
+paper_row:
+    call vwait
+    ld a,c
+    ld [hl+],a
+    dec b
+    jr nz,paper_row
+    ret
+grey_scroll:
+    call columns
+    call grey_step
+    call across_from        ; the column that has just left: at the left or the right
+    ld a,[$d692]
+    dec a
+    ld a,$ff
+    jr z,left_out
+    ld a,20
+left_out:
+    call column_gone
+    call plan_again         ; its tiles are for the one still waiting
+    ld hl,$d3d0
+late_look:
+    ld a,[hl+]
+    cp $ff
+    jr nz,late_in
+    ld a,l
+    cp $da
+    jr nz,late_look
+    jr late_done
+late_in:
+    ld de,$d320
+    ld c,0
+late_tile:                  ; one at a time: a column can run past the end at 97ff, to 8800
+    push af
+    call tiles_of
+    ld b,16
+late_byte:
+    call vwait
+    ld a,[de]
+    ld [hl+],a
+    inc de
+    dec b
+    jr nz,late_byte
+    pop af
+    inc c
+    ld b,a
+    ld a,c
+    cp 11
+    ld a,b
+    jr nz,late_tile
+    call columns
+late_done:
+    ld b,10
+grey_steps:
+    push bc
+    ld a,[$c136]
+    bit 1,a
+    call z,vblank9          ; no animation: the rest all at once
+    call grey_add
+    pop bc
+    dec b
+    jr nz,grey_steps
+    call vblank9
+    call grey_set
+    call across_from
+    ld b,12                 ; the columns out of sight
+    ld a,20
+gone_column:
+    push af
+    call column_gone
+    pop af
+    inc a
+    dec b
+    jr nz,gone_column
+    call columns
+    call grey_icons
+    jr grey_placed
+column_gone:                ; a = columns from the left of the screen
+    add d
+    and 31
+    ld l,a
+    ld h,$d3
+    ld [hl],$ff
+    ret
+plan_again:                 ; as before the step
+    ld a,[$d3dc]
+    push af
+    ld a,[$d3dd]
+    ld [$d3dc],a
+    call plan_middle
+    pop af
+    ld [$d3dc],a
+    ret
+grey_step:
+    ld a,[$d3dc]
+    ld [$d3dd],a
+    call vblank9
+grey_add:                   ; 8 pixels further
+    ld a,[$d692]
+    dec a
+    ld a,8
+    jr z,grey_right
+    ld a,$f8
+grey_right:
+    ld hl,$d3dc
+    add [hl]
+    ld [hl],a
+    ld a,[$c136]
+    bit 1,a
+    ret nz
+grey_set:
+    ld a,[$d3dc]
+    ldh [$c0],a
+    ldh [$c6],a
+    ret
+vblank9:                    ; the start of the vertical blank
+    ldh a,[$44]
+    cp 144
+    jr z,vblank9
+vblank_start:
+    ldh a,[$44]
+    cp 144
+    jr nz,vblank_start
+    ret
+grey_no_icons:              ; row 1 of the picture's map: the paper, by the text's numbering
+    ld hl,$9c00
+no_icon:
+    call vwait
+    ld [hl],$10
+    inc l
+    bit 6,l
+    jr z,no_icon
+    ret
+grey_icons:
+    call icon_place
+    ret z
+    push bc
+    call across_from
+    pop bc
+    ld a,e
+    and 31
+    add d
+    ld e,a
+grey_icon:
+    ld a,e
+    and 31
+    add $20
+    ld l,a
+    ld h,$9c
+    call vwait
+    ld [hl],c
+    inc e
+    inc c
+    dec b
+    jr nz,grey_icon
+    ret
+grey_alone:                 ; 8: only the middle cartridge
+    call across_from
+    ld b,4
+alone_one:
+    ld a,b
+    dec a
+    push af
+    call column_gone
+    pop af
+    add 16
+    call column_gone
+    dec b
+    jr nz,alone_one
+    jp columns
+grey_off:                   ; 11: the picture goes; the highlighted letters come back
+    ld a,[$d43c]
+    or a
+    ret z
+    ld c,21
+    call far
+    xor a
+    ld [$d43c],a
+    ld c,a
+    jp far7
+; ---------------------------------------------------------------- the ends of parts 6, 7 and 9
+; The stock code of these parts keeps its variables in the first few bytes from BC00, like
+; part 4; from BC20 to BCFF is spare.
+piece19:
+next_theme:
+    call grey_system
+    ld b,4
+    jr z,theme_count
+    ld b,7
+theme_count:
+    ld hl,$c137
+    ld a,[hl]
+    and $f0
+    ld c,a
+    ld a,[hl]
+    and $0f
+    inc a
+    cp b
+    jr c,theme_set
+    xor a
+theme_set:
+    or c
+    ld [hl],a
+    ld c,2
+    call far7
+    jp menu_again
+console_now:                ; 14: rows 15 to 17 of the text, to the screen
+    ld hl,$99e0
+    ld de,$c145+300
+now_cell:
+    call vwait
+    ld a,[de]
+    ld [hl+],a
+    inc de
+    ld a,l
+    cp $f4
+    jr nz,now_row
+    ld hl,$9a00
+now_row:
+    cp $14
+    jr nz,now_cell
+    ret
+next_shell:                 ; the console's colour, in the high half of the theme
+    ld hl,$c137
+    ld a,[hl]
+    add $10
+    cp $50
+    jr c,shell_set
+    and $0f
+shell_set:
+    ld [hl],a
+    jp menu_again
+value_theme:
+    ld a,[$c137]
+    and $0f
+    ld hl,grey_themes
+    ld b,a
+    call grey_system
+    ld a,b
+    jp z,value_word
+    ld hl,theme_names
+    jp value_word
+value_shell:
+    ld a,[$c137]
+    swap a
+    and $0f
+    ld hl,shell_names
+    jp value_word
+theme_names:
+    db "Dark",0,"Light",0,"Amber",0,"Blue",0,"Pink",0,"Original",0,"Time of day",0
+grey_themes:
+    db "Standard",0,"Light",0,"Dark",0,"Time of day",0
+shell_names:
+    db "Grape",0,"Berry",0,"Kiwi",0,"Dandelion",0,"Teal",0
+piece20:
+theme:                      ; 2: the text's colours
+    ld a,[$c137]
+    and $0f
+    ld c,a
+    call grey_system
+    jr z,grey_theme
+    ld a,c
+    cp 6
+    jr nz,theme_fixed
+    call night
+    ld a,0                  ; Light by day, Dark at night
+    jr c,theme_fixed
+    inc a
+theme_fixed:
+    add a
+    add a
+    add a
+    ld c,a
+    ld b,0
+    ld hl,theme_colours
+    add hl,bc
+    push hl
+    ld a,$80
+    call set_palette
+    pop hl
+    push hl
+    ld a,$88                ; the foot's too, until there is a console there
+    call set_palette
+    pop hl
+    ld a,$98                ; and the start screen's name
+    jp set_palette
+grey_theme:
+    ld a,c
+    or a
+    ld a,[stock_colours]
+    jr z,grey_put
+    ld a,c
+    cp 3
+    jr nz,grey_fixed
+    call night
+    ld c,1
+    jr nc,grey_fixed
+    inc c
+grey_fixed:
+    dec c
+    ld a,$dc                ; black on white, the highlight light grey
+    jr z,grey_put
+    ld a,$23                ; white on black, dark grey
+grey_put:
+    ldh [$47],a
+    ret
+night:                      ; carry from 7 in the evening to 7 in the morning
+    call clock
+    ld a,[now+2]
+    cp $19
+    ccf
+    ret c
+    cp $07
+    ret
+console:                    ; the top of the console the cartridge goes into, rows 15 to 17: its
+    ld c,10                 ; tiles have the shell as colour 0, so the letters of the text fit in
+    call far9
+    ld hl,front
+    ld de,$c145+300
+    ld b,40
+console_cell:
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,console_cell
+    ld a,1
+    ldh [$f1],a             ; it is up: for the frame's own work
+    call grey_system
+    ret z                   ; an original Game Boy changes its greys at line 119
+    ld hl,$c145+329
+    ld a,$1b                ; a Color has its infrared window there
+    ld [hl+],a
+    inc a
+    ld [hl],a
+    xor a
+    ldh [$68],a
+    call vwait
+    ldh a,[$69]
+    ld e,a                  ; the paper
+    ld a,1
+    ldh [$68],a
+    call vwait
+    ldh a,[$69]
+    ld d,a
+    ld a,[$c137]
+    swap a
+    and $0f
+    ld c,a
+    add a
+    add c
+    add a
+    ld c,a
+    ld b,0
+    ld hl,shells
+    add hl,bc
+    ld a,$88                ; palette 1: shell, letters, paper, lines
+    ldh [$68],a
+    ld b,4
+    call console_colours
+    call vwait
+    ld a,e
+    ldh [$69],a
+    ld a,d
+    ldh [$69],a
+    ld b,2
+    call console_colours
+    ld a,1
+    ldh [$4f],a
+    ld hl,$99e0
+    ld b,84
+console_attr:
+    call vwait
+    ld a,1
+    ld [hl+],a
+    dec b
+    jr nz,console_attr
+    xor a
+    ldh [$4f],a
+    ret
+console_colours:
+    call vwait
+    ld a,[hl+]
+    ldh [$69],a
+    dec b
+    jr nz,console_colours
+    ret
+piece21:
+console_tiles:              ; 10: 11 to 19, and 1b and 1c for a Color
+    ld hl,front_tiles
+    ld de,$8110
+    ld b,144
+    call console_tile
+    call grey_system
+    ret z                   ; the spinner's there
+    ld de,$81b0
+    ld b,32
+console_tile:
+    call vwait
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,console_tile
+    ret
+front_tiles:
+    db $00,$ff,$00,$ff,$00,$ff,$03,$ff,$0c,$fc,$10,$f0,$20,$e0,$40,$c0   ; tl
+    db $00,$ff,$00,$ff,$00,$ff,$ff,$ff,$00,$00,$00,$00,$00,$00,$00,$00   ; edge
+    db $00,$ff,$00,$ff,$00,$ff,$ff,$ff,$10,$10,$10,$10,$10,$10,$10,$10   ; notch
+    db $07,$ff,$08,$f8,$09,$f9,$f9,$f9,$01,$01,$01,$01,$00,$00,$00,$00   ; slotl
+    db $ff,$ff,$00,$00,$ff,$ff,$ff,$ff,$ff,$ff,$ff,$ff,$00,$00,$00,$00   ; slot
+    db $e0,$ff,$10,$1f,$90,$9f,$9f,$9f,$80,$80,$80,$80,$00,$00,$00,$00   ; slotr
+    db $00,$ff,$00,$ff,$00,$ff,$c0,$ff,$30,$3f,$08,$0f,$04,$07,$02,$03   ; tr
+    db $00,$00,$00,$00,$ff,$ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00   ; groove
+    db $10,$10,$10,$10,$ff,$ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00   ; tick
+    db $1f,$1f,$3f,$3f,$ff,$ff,$3f,$3f,$3f,$3f,$1f,$1f,$00,$00,$00,$00   ; irl
+    db $f8,$f8,$fc,$fc,$ff,$ff,$fc,$fc,$fc,$fc,$f8,$f8,$00,$00,$00,$00   ; irr
+
+piece22:
+; ---------------------------------------------------------------- part 8, past its variables
+box_again:                  ; a button other than A or B with a picture up
+    ld a,[$d5b2]
+    cp 2
+    jr nz,box_back          ; Left and the rest do nothing to a picture
+    ld a,c                  ; there is no box to go back to: another face's picture
+    ld [$d5bf],a
+    ld c,1
+    call far5
+    jr box_drawn
+box_back:                   ; B: the box, that side on
+    bit 1,c
+    jp z,view_loop
+    xor a
+    ld [$d5b8],a
+box_drawn:
+    jp redraw
+; Up and Down tilt the box from the front or back. Its faces stay as they were drawn; each
+; line of the screen is given a row of the map by SCY, so a face squashes as it goes. The map
+; has the top's two rows above the big face and the underside's below. d5b6 how far, 0 to 36
+; (2.5 degrees each), d5b7 0 the top or 1 the underside, d5b9 which way it is going, d5be
+; steps to go, d5bf the button. d43c the line before the box, d43d its lines, d230 the
+; lines: SCY, then 0 or 8 times the lower palette (1 to 6) whose upper one is finished with.
+tilt_rows:                  ; the lines for d5b6
+    ld a,[$d5b6]
+    ld e,a
+    ld a,36
+    sub e
+    call sine
+    ld b,a                  ; the big face's lines
+    ld a,e
+    call sine
+    ld c,$ff
+sixth:                      ; the box is a sixth as deep as it is high
+    inc c
+    sub 6
+    jr nc,sixth
+    ld a,b
+    add c
+    inc a                   ; and one to put the screen back
+    ld [$d43d],a
+    dec a
+    srl a
+    cpl
+    add 72
+    ld [$d43c],a
+    cpl                     ; -(first line)
+    ld l,a
+    ld de,$d230
+    ld a,[$d5b7]
+    or a
+    ld a,l
+    jr nz,tilt_down
+    push bc
+    add 8
+    ld b,a
+    ld h,16
+    call tilt_face
+    ld a,e
+    ld [$d43e],a
+    ld l,b
+    pop bc
+    push bc
+    ld c,b
+    ld b,l
+    ld h,96
+    call tilt_face
+    ld a,120                ; from here on, only blank rows
+    jr tilt_foot
+tilt_down:
+    push bc
+    ld l,c
+    ld c,b
+    add 24
+    ld b,a
+    ld h,96
+    ld a,e
+    ld [$d43e],a
+    push hl
+    call tilt_face
+    pop hl
+    ld c,l
+    ld h,16
+    call tilt_face
+    ld a,136
+tilt_foot:
+    ld [de],a
+    inc e
+    xor a
+    ld [de],a
+    pop bc
+    ld a,[static]
+    or a
+    ret nz                  ; plain colours: one set of palettes
+    ld a,[$d43e]            ; palette n goes in before the first line of row n + 1
+    ld l,a
+    ld h,$d2
+    inc l
+    ld c,8
+    xor a
+tilt_mark:                  ; ceil(n lines / 12) lines down
+    add b
+tilt_twelfth:
+    or a
+    jr z,tilt_put
+    bit 7,a
+    jr nz,tilt_put
+    sub 12
+    inc l
+    inc l
+    jr tilt_twelfth
+tilt_put:
+    ld [hl],c
+    ld e,a
+    ld a,c
+    add 8
+    ld c,a
+    cp 56
+    ld a,e
+    jr nz,tilt_mark
+    ret
+tilt_face:                  ; h rows of the map on c lines; b = row - line, kept up
+    ld a,c
+    or a
+    jr nz,tilt_lines
+    ld a,b
+    add h
+    ld b,a
+    ret
+tilt_lines:
+    ld [$d43f],a
+    ld l,0
+tilt_line:
+    ld a,b
+    ld [de],a
+    inc e
+    xor a
+    ld [de],a
+    inc e
+    dec b
+    ld a,l
+    add h
+tilt_row:
+    cp c
+    jr c,tilt_same
+    sub c
+    inc b
+    jr tilt_row
+tilt_same:
+    ld l,a
+    ld a,[$d43f]
+    dec a
+    ld [$d43f],a
+    jr nz,tilt_line
+    ret
+piece23:
+; ---------------------------------------------------------------- part 5 of the file
+part5:
+    dw step_figures,other_face,facing
+other_face:                 ; 1: from picture to picture, by the button in d5bf
+    ld a,[$d5bf]
+    ld c,a
+    ld hl,$d5b6             ; 0, or 36 for the top or underside
+    and $30
+    jr z,over_under
+    ld a,[hl]
+    or a
+    ld [hl],0
+    ret nz                  ; back to the side it was on
+    ld b,1
+    bit 4,c
+    jr nz,face_by
+    ld b,3
+face_by:
+    ld a,[$d430]
+    add b
+    and 3
+    ld [$d430],a
+    ret
+over_under:
+    ld a,c
+    and $c0
+    ret z
+    rlca                    ; 1 for Down
+    and 1
+    ld b,a
+    ld a,[hl]
+    or a
+    ld [hl],0
+    jr z,tip_over
+    ld a,[$d5b7]
+    cp b
+    ret nz                  ; the other way: upright
+tip_over:
+    ld [hl],36
+    ld a,b
+    ld [$d5b7],a
+    ret
+step_figures:               ; 0: for d430 and d5b0, to d620
+    ld a,[$d430]
+    rra
+    ld a,[$d5b0]
+    jr nc,big_first
+    add 7                   ; the spine first
+big_first:
+    ld c,a
+    add a
+    add a
+    add c
+    add a
+    add c                   ; 11 bytes a step
+    ld c,a
+    ld b,0
+    ld hl,steps
+    add hl,bc
+    ld de,$d620
+    ld b,11
+    jp move
+
+piece24:
+facing:                     ; 2: d430 and d5b0 for the front or back it is turned from
+    ld hl,$d5b0
+    ld a,[$d430]
+    rra
+    jr nc,face_kept         ; already its first side
+    ld a,[hl]
+    or a
+    jr z,face_front         ; a spine: the front
+    ld a,[$d430]
+    inc a
+    and 3
+face_front:
+    ld [$d430],a
+face_kept:
+    ld [hl],0
+    ret
+steps:                      ; 11 bytes each: face on, then six angles to the next
+    db 96,0,248,0,0,0,96,0,0,0,0
+    db 88,8,14,1,0,2,94,5,0,64,1
+    db 80,8,41,1,0,2,92,12,0,0,1
+    db 64,16,116,1,0,1,90,24,0,128,0
+    db 48,16,240,1,0,1,88,42,0,96,0
+    db 32,16,232,2,0,1,88,64,0,64,0
+    db 16,16,208,5,0,1,86,160,0,32,0
+    db 16,0,0,1,0,0,96,0,0,0,0
+    db 16,16,0,1,208,5,94,32,0,160,0
+    db 16,32,0,1,232,2,92,64,0,64,0
+    db 16,48,0,1,240,1,90,96,0,42,0
+    db 16,64,0,1,116,1,88,128,0,24,0
+    db 8,80,0,2,41,1,88,0,1,12,0
+    db 8,88,0,2,14,1,86,64,1,5,0
+
+; ---------------------------------------------------------------- in place of stock ROM routines nothing calls
+; These are part 8's: only its code may call them, as they call it back.
+piece25:
+; ---- tilting
+tilt_start:                 ; the end's tiles, palettes and map cells; nz when there is none
+    ld a,[$d5b5]
+    dec a
+    ret nz
+    ld de,$8ab0             ; tiles 171 to 194 of bank 0
+    call grey_system
+    jr z,dmg_end
+    ld a,[$d5b7]
+    add 6
+    ld c,a
+    ld hl,$de00
+    call end_half
+    call end_half
+    ld de,$c145
+    ld b,16
+    call bank_copy
+    jr end_there
+dmg_end:
+    push de
+    call grey_file_open
+    pop de
+    ret nz
+    ld a,[$d5b7]
+    inc a
+dmg_end_read:
+    push af
+    push de
+    ld de,$d200
+    call read_one
+    pop de
+    pop af
+    dec a
+    jr nz,dmg_end_read
+    ld a,[$d430]
+    or a
+    jp nz,end_turned
+    call end_whole
+end_there:
+    call tilt_rows
+    call view_frame
+    ld hl,$c145
+    ld a,$b0                ; the spine's palettes: it is out of sight
+    ld b,16
+    call put_pal
+    ld a,[$d430]
+    or a
+    ld bc,$01ab             ; from the front, tile 171 on
+    ld de,$0106
+    jr z,end_cells
+    call grey_system        ; its tiles were turned round themselves
+    jr z,end_cells
+    ld bc,$ffc2             ; from the back, turned right round
+    ld de,$ff67
+end_cells:
+    call tilt_cells
+    ld a,[$d5b7]
+    swap a
+    add 120
+    ldh [$42],a             ; 120 or 136: only blank rows, where the box is not
+    ld a,4
+    ld [$d437],a
+    xor a
+    ret
+end_half:                   ; 192 bytes at hl in bank c to video memory at de
+    push de
+    ld de,$c145
+    ld b,192
+    call bank_copy
+    pop de
+    push hl
+    push bc
+    ld hl,$c145
+    ld b,192
+    call end_bytes
+    pop bc
+    pop hl
+    ret
+end_bytes:
+    ld a,e
+    and 15
+    call z,turn_poll
+    call vwait
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,end_bytes
+    ret
+tilt_cells:                 ; two rows: tile c, b more each cell; attribute e, d more each row
+    ld hl,$9c24
+    ld a,[$d5b7]
+    or a
+    jr z,cells_above
+    ld hl,$9de4
+cells_above:
+    ld a,[$d5b3]
+    swap a
+    add l
+    ld l,a
+    call cell_row
+    ld a,e
+    add d
+    ld e,a
+    ld a,l
+    add 20
+    ld l,a
+    jr nc,cell_row
+    inc h
+cell_row:
+    push de
+    ld d,12
+one_cell:
+    ld a,1
+    ldh [$4f],a
+    ld [hl],e
+    xor a
+    ldh [$4f],a
+    ld [hl],c               ; second, as in `empty_map`
+    inc hl
+    ld a,c
+    add b
+    ld c,a
+    dec d
+    jr nz,one_cell
+    pop de
+    ret
+
+piece26:
+; ---- the original Game Boy's box: the same drawing, its columns read from the card as they
+; are wanted (TURNGREY.BIN: the left side, front, right, back and left again, 21 to a sector)
+grey_file_open:
+    call box_path
+    ld hl,grey_turn_file
+    ld b,13
+    call copy_b
+    ld a,$98
+    call put_away_at
+    xor a
+    call raw_open
+    push af
+    ld a,$98
+    call bring_back_at
+    pop af
+    or a
+    ret
+grey_turn_open:             ; past the top and underside
+    call grey_file_open
+    ret nz
+    ld a,$fd                ; sectors 0 and 1 are those
+    ld [$d5b4],a
+    ld c,$ff
+    jr grey_seek
+grey_sector_on:
+    inc [hl]
+    push bc
+    ld de,$d200
+    call read_one
+    pop bc
+    ret nz
+grey_seek:                  ; read on to sector c of the columns
+    ld hl,$d5b4
+    ld a,[hl]
+    cp c
+    jr nz,grey_sector_on
+    ret
+grey_column:                ; a = the column among all four faces', to c800
+    add 16
+    ld c,a
+    ld a,[$d430]
+    cp 3
+    ld a,c
+    jr nz,grey_order
+    cp 218
+    jr c,grey_order
+    sub 218                 ; the left side leading to the front is the first one
+grey_order:
+    ld c,0
+grey_which:
+    cp 21
+    jr c,grey_in
+    sub 21
+    inc c
+    jr grey_which
+grey_in:
+    push af
+    call grey_seek
+    pop af
+    ld l,a
+    ld h,0
+    add hl,hl
+    add hl,hl
+    add hl,hl
+    ld e,l
+    ld d,h
+    add hl,hl
+    add hl,de               ; 24 to a column
+    ld de,$d200
+    add hl,de
+    ld de,$c800
+grey_four:                  ; four rows a byte
+    ld a,[hl+]
+    ld c,a
+    ld b,4
+grey_pixel:
+    xor a
+    rlc c
+    rla
+    rlc c
+    rla
+    ld [de],a
+    inc e
+    dec b
+    jr nz,grey_pixel
+    ld a,e
+    cp 96
+    jr nz,grey_four
+    jp have_column
+grey_flip:
+    call vblank_line
+    ldh a,[$40]
+    or $10
+    ld b,a
+    ld a,[$d5b3]
+    xor 1
+    ld [$d5b3],a
+    jr z,flip_half
+    res 4,b                 ; half 1's tiles count from 9000
+flip_half:
+    rrca
+    ldh [$43],a
+    ld a,b
+    ldh [$40],a
+    ld a,$1b                ; 0 is black, as in Color's
+    ldh [$47],a
+    xor a
+    ret
+ids:                        ; tile numbers for the half that is not d5b3's
+    ld a,8
+    ld [$d62b],a
+ids_column:
+    ld c,0
+ids_row:
+    call tile_at
+    push af
+    xor a
+    ldh [$4f],a
+    ld a,[$d62b]
+    sub 8
+    rrca
+    rrca
+    rrca
+    and 15
+    ld e,a
+    call map_place
+    call vwait
+    pop af
+    ld [hl],a
+    inc c
+    ld a,c
+    cp 12
+    jr c,ids_row
+    ld a,[$d62b]
+    add 8
+    ld [$d62b],a
+    cp 104
+    jr c,ids_column
+    ret
+
+piece27:
+tilt_show:                  ; one frame, to just below the box
+    ld a,[$d43d]
+    ld b,a
+    ld hl,$d230
+tilt_wait:
+    ld a,[$d43c]
+    ld c,a
+    ldh a,[$44]
+    cp c
+    jr nz,tilt_wait
+tilt_drawing:
+    ldh a,[$41]
+    and 3
+    cp 3
+    jr nz,tilt_drawing
+    ld a,[hl+]
+    ld e,a
+    ld a,[hl+]
+    or a
+    jr z,tilt_blank
+    push hl
+    ld l,a
+    add $78
+    ldh [$68],a
+    ld a,l
+    sub 8
+    ld l,a
+    ld h,$d2
+tilt_colours:
+    ldh a,[$41]
+    and 3
+    jr nz,tilt_colours
+    ld a,e
+    ldh [$42],a
+    call pal8
+    pop hl
+    jr tilt_next
+tilt_blank:
+    ldh a,[$41]
+    and 3
+    jr nz,tilt_blank
+    ld a,e
+    ldh [$42],a
+tilt_next:
+    dec b
+    jr nz,tilt_drawing
+    ld a,[static]
+    or a
+    ret nz
+    ld hl,$d550             ; the upper rows' palettes back
+    ld a,$80
+    ldh [$68],a
+    ld b,6
+tilt_back:
+    call hblank_next
+    call pal8
+    dec b
+    jr nz,tilt_back
+    ret
+tilt_end:                   ; upright again
+    call vblank_line
+    ld bc,170
+    ld de,0
+    call tilt_cells
+    xor a
+    ldh [$42],a
+    ld [$d43a],a
+    ld [$d437],a
+    ld a,[static]
+    or a
+    ret nz
+    call grey_system
+    ret z
+    ld a,2
+    ld [$d437],a
+    ret
+set_up:                     ; black, an empty map, and both halves' tile numbers
+    xor a
+    ld [$d437],a            ; a flat face's line colours stop
+    call black_all
+    xor a
+    ldh [$42],a
+    ldh a,[$40]
+    or $18
+    ldh [$40],a
+    ld hl,$9c00
+empty_map:
+    ld a,1
+    ldh [$4f],a
+    call vwait
+    xor a
+    ld [hl],a
+    ldh [$4f],a
+    call vwait
+    ld a,170                ; second: an original Game Boy has only the one map
+    ld [hl+],a
+    ld a,h
+    cp $a0
+    jr c,empty_map
+    ld hl,$8aa0             ; tile 170, black
+    ld b,16
+empty_tile:
+    call vwait
+    xor a
+    ld [hl+],a
+    dec b
+    jr nz,empty_tile
+    ld a,1
+    ld [$d5b3],a
+    call ids                ; half 0, then half 1
+    xor a
+    ld [$d5b3],a
+    call ids
+    ld a,1
+    ld [$d5b1],a
+    ret
+stand_up:                   ; upright, then a turn by the button in c
+    ld a,c
+    ld [$d5bf],a
+    ld a,$ff
+    ld [$d5b9],a
+    ld a,37
+    jp tilt_far
+
+piece28:
+sine:                       ; 96 sin(2.5 a degrees)
+    ld hl,sines
+    add l
+    ld l,a
+    ld a,[hl]
+    ret
+sines:
+    db 0,4,8,13,17,21,25,29,33,37,41,44,48,52,55,58,62,65,68,71,74,76,79,81,83,85,87,89,90,92,93,94,95,95,96,96,96
+end_whole:                  ; 384 bytes at d200
+    ld hl,$d200
+    ld b,192
+    call end_bytes
+    ld b,192
+    jp end_bytes
+
+piece29:
+map_rows:                   ; b = height: which face row (or 96) goes on each of 96 lines
+    ld a,b
+    ld [$d632],a
+    cpl
+    inc a
+    ld e,a
+    ld d,$ff                ; -height
+    ld hl,24576             ; 96 * 256
+    ld bc,0
+divide:
+    add hl,de
+    jr nc,divided
+    inc bc
+    jr divide
+divided:
+    call turn_poll
+    ld de,$c900
+    ld a,[$d632]
+    ld l,a
+    ld a,96
+    sub l
+    srl a                   ; lines above
+    jr z,rows_in
+    ld l,a
+    ld a,96
+above:
+    ld [de],a
+    inc de
+    dec l
+    jr nz,above
+rows_in:
+    ld a,[$d632]
+    ld [$d636],a
+    ld hl,0
+down:
+    ld a,h
+    ld [de],a
+    inc de
+    add hl,bc
+    ld a,[$d636]
+    dec a
+    ld [$d636],a
+    jr nz,down
+below:
+    ld a,e
+    cp 96
+    ret nc
+    ld a,96
+    ld [de],a
+    inc de
+    jr below
+to_face:                    ; from an angle or a spine to the front or back
+    ld c,2
+    call far5
+    jp draw_step
+; two stock library routines of part 4 that nothing calls
+piece30:
+step_left:
+    call count
+    ld a,h
+    or l
+    jp z,$a079
+    ld a,[$bc84]
+    ld c,a
+    ld a,[$bc85]
+    ld b,a
+    or c
+    jr nz,has_before
+    ld a,[$c136]
+    rra
+    jp c,$a079
+    ld b,h
+    ld c,l
+has_before:
+    dec bc
+    ld a,c
+    ld [$bc84],a
+    ld a,b
+    ld [$bc85],a
+    jp $a079
+settle:                     ; before entering: finished, unless a shelf is still to be chosen
+    ld a,[$bc9b]
+    ld [$bc9a],a
+    ret
+piece31:
+initial:                    ; a = the selected entry's first letter; digits count as one
+    ld hl,sp+2
+    ld d,h
+    ld e,l
+    call selected
+    ld hl,sp+2
+    ld a,[hl]
+    cp $30
+    ret c
+    cp $3a
+    jr c,number
+    or $20
+    ret
+number:
+    ld a,$30
     ret

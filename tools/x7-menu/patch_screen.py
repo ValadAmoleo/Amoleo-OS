@@ -10,26 +10,119 @@ from asm import assemble
 
 STOCK = 'c61824768584b01f7fabe290eccc5dd9e10d78c49cc948a9addba1fb86204635'
 CHUNK = 0x8000                          # browser overlay, runs at A000
-BANK8, BANK8_END = 0xa768, 0xbc00       # blank in part 8 of the file, which also runs at A000
+ROUTES = 0xbbfe                         # in parts 6 to 9: the address of the list of routines there
+BANK8, BANK8_END = 0xa768, ROUTES       # blank in part 8 of the file, which also runs at A000
 BANK8_AT = 8 * 0x2000 + BANK8 - 0xa000
-BANK5, BANK5_END = 0xbb95, 0xbc00       # blank in part 5, where the Start menu runs
-BANK5_AT = 5 * 0x2000 + BANK5 - 0xa000
 LOOP, LOOP_END = 0xa6f8, 0xa871         # the stock row loop we replace
 SPARE, SPARE_END = 0xb95d, 0xbc00       # blank in the file; variables start at BC00
 KEYWAIT = 0xa0a0                        # `call $b81d` that waits for a button
 ATTRS = 110
 PENDING = 0xbc9a                        # a shelf change in progress
 ENTER = 0xabbd                          # where A on a folder enters it
+WIPES = 0xb765, 0xb7b8                  # `call $b6fd`, a blank screen, entering and leaving folders
 SELECT = 0xa2e2
 START = 0xa2ca                          # what Start runs
 PICK = 0xaed5                           # the launch menu's `call $b81d` to pick a line
 BACK = 0xa2b7                           # B: `call $b7ae`, up one folder
 ROM, ROM_END = 0x73e1, 0x7d00           # blank in the OS's own ROM, mapped at all times
+# more blank ends of parts, for the menu, looks and icons; the last number is memory each
+# needs after its code (the favourites, the loading screen's title)
+TAILS = 6, 7, 9                         # and from BC20, past the stock code's own variables there
+# part 8's own variables end at BC19 and part 5's before BC40
+LATER = (8, 0xbc20, 0xbd00), (5, 0xbb95, ROUTES), (5, 0xbc40, 0xbd00), (8, 0x6c69, 0x6d4c), (8, 0x3c40, 0x3d1c), (8, 0x6e6b, 0x6f48), (8, 0x6d8c, 0x6dca), (8, 0x2e9c, 0x2efa), (4, 0xb85b, 0xb89b), (4, 0xb82d, 0xb84b)
+# those two of part 4 hold stock library routines that nothing calls: their SHA-256
+UNUSED = {0xb85b: '354d066c467a4b418483e55d4051724ace38375b77dc10c2725462206ae64004', 0xb82d: '43e2ac84e26a12f7faab3e113729d5127b0dc01137521a2d41027cbebb813609'}
+EXTRA = {6: (0xb30a, 512), 7: (0xb49d, 58), 9: (0xb663, 0)}
+# where our settings are kept, and flags in high memory, which the OS does not use
+FIXED = {'static': 0xc138, 'many': 0xff80}
 LAUNCH = 0xabc7                         # A on a file: `ld hl,$bc03`, then the launch menu
 
 
 def off(address):
     return address if address < 0x8000 else CHUNK + address - 0xa000
+
+# Four stock routines pop their arguments and then move the stack back down over them. With
+# the line interrupt on, that would lose the address they return to: these read in place.
+UNSAFE = {
+    0x05b5: ('e1e1d1010dbde8fa3eff021bfa0cbde68020f90a223e00bb20eeba20ebc9', """
+    ld hl,sp+5              ; from the card: de bytes to hl
+    ld d,[hl]
+    dec hl
+    ld e,[hl]
+    dec hl
+    ld a,[hl-]
+    ld l,[hl]
+    ld h,a
+    ld bc,$bd0d
+get_byte:
+    ld a,$ff
+    ld [bc],a
+    dec de
+get_wait:
+    ld a,[$bd0c]
+    and $80
+    jr nz,get_wait
+    ld a,[bc]
+    ld [hl+],a
+    ld a,d
+    or e
+    jr nz,get_byte
+    ret
+"""),
+    0x05d3: ('e1e1d1010cbde8fa2aea0dbd0ae68020fb1d20f4c9', """
+    ld hl,sp+4              ; to the card: e bytes from hl
+    ld e,[hl]
+    dec hl
+    ld a,[hl-]
+    ld l,[hl]
+    ld h,a
+put_byte:
+    ld a,[hl+]
+    ld [$bd0d],a
+put_wait:
+    ld a,[$bd0c]
+    rla
+    jr c,put_wait
+    dec e
+    jr nz,put_byte
+    ret
+"""),
+    0x09ef: ('e1e1c1d1e8f82a02031b3e00bb20f7ba20f4c9', """
+    ld hl,sp+7              ; copy de bytes from hl to bc
+    ld d,[hl]
+    dec hl
+    ld e,[hl]
+    dec hl
+    ld b,[hl]
+    dec hl
+    ld c,[hl]
+    dec hl
+    ld a,[hl-]
+    ld l,[hl]
+    ld h,a
+    jp copy_bytes
+"""),
+    0x0a02: ('e1e1c1e8ffd1e8f979221b3e00bb20f8ba20f5c9', """
+    ld hl,sp+6              ; fill de bytes at hl with c
+    ld a,[hl-]
+    ld d,a
+    ld a,[hl-]
+    ld e,a
+    ld a,[hl-]
+    ld c,a
+    ld a,[hl-]
+    ld l,[hl]
+    ld h,a
+fill:
+    ld a,c
+    ld [hl+],a
+    dec de
+    ld a,d
+    or e
+    jr nz,fill
+    ret
+"""),
+}
 
 
 def build(stock: bytes):
@@ -38,35 +131,66 @@ def build(stock: bytes):
     parts = re.split(r'^piece\d+:$', source, flags=re.M)
     # where each piece goes and where that space ends: the row loop, the blank space, and
     # the two page up/down routines that shelves replace, and blank space after the variables
-    places = [(LOOP, LOOP_END), (SPARE, SPARE_END), (0xa1a6, 0xa20b), (0xa212, 0xa297), (0xbcc0, 0xbd00), (ROM, ROM_END), (0x0150, 0x01f0), (0x0067, 0x0100), (0x0043, 0x0066), (0xa0e2, 0xa13b), (0xa145, 0xa191), (0xa56a, 0xa613), (BANK8, BANK8_END)]
+    places = [(LOOP, LOOP_END), (SPARE, SPARE_END), (0xa1a6, 0xa20b), (0xa212, 0xa297), (0xbcc0, 0xbd00), (ROM, ROM_END), (0x0150, 0x01f0), (0x0067, 0x0100), (0x0048, 0x0066), (0xa0e2, 0xa13b), (0xa145, 0xa191), (0xa56a, 0xa613), (BANK8, BANK8_END - 57)]
+    places += [(start, ROUTES - after) for start, after in EXTRA.values()]
+    places += [(0xbc20, 0xbd00)] * len(TAILS)
+    places += [(start, end) for _, start, end in LATER]
     symbols = {name: LOOP for name in re.findall(r'^(\w+):', source, flags=re.M)}
+    symbols.update(FIXED)
+    symbols.update(favs_end_high=0, favs_end_low=0)
     # The pieces call into each other, so assemble until the addresses settle.
-    for _ in range(4):
+    before = None
+    while symbols != before:
+        before = dict(symbols)
         code = []
         for part, (origin, limit) in zip(parts, places):
             blob, labels = assemble(part, origin, symbols)
             symbols.update(labels)
             code.append((origin, blob, limit))
+        end = symbols['favs'] + 512
+        symbols.update(favs_end_high=end >> 8, favs_end_low=end & 0xff)
 
-    # part 8 takes part 4's place, so its code can only call ROM and itself
-    for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', parts[12], flags=re.M):
-        assert not 0x8000 <= symbols.get(target, 0) < BANK8, f'part 8 code calls {target}, which is not mapped'
+    # these parts take part 4's place, so their code can only call ROM and itself
+    number_of = [4] * 12 + [8, *EXTRA, *TAILS, *(number for number, _, _ in LATER)]
+    for n, part in enumerate(parts[12:], 12):
+        own = {name for other, number in zip(parts, number_of) if number == number_of[n] for name in re.findall(r'^(\w+):', other, flags=re.M)}
+        for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', part, flags=re.M):
+            assert target in own or target in ('hl', 'c', 'z', 'nc', 'nz') or symbols[target] < 0x8000, f'{target} is not mapped when it is called'
+    # and ROM code, only itself or part 4 (which is mapped for it)
+    names = [set(re.findall(r'^(\w+):', part, flags=re.M)) for part in parts]
+    for n, part in enumerate(parts[:12]):
+        for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', part, flags=re.M):
+            assert not any(target in outside for outside, number in zip(names[12:], number_of[12:]) if number != 4), f'{target} is not mapped when it is called'
     d = bytearray(stock)
+    fits = all(origin + len(blob) + (ATTRS if n == 2 else 0) <= limit for n, (origin, blob, limit) in enumerate(code, 1))
     assert set(d[off(SPARE):off(SPARE_END)]) == {0xff}, 'spare area is not blank'
     assert d[off(0xa1a3):off(0xa1a6)] == bytes.fromhex('ca0ba2')       # around page down
     assert d[off(0xa20f):off(0xa212)] == bytes.fromhex('ca97a2')       # around page up
     for n, (origin, blob, limit) in enumerate(code, 1):
         # attrs is the last thing in the art code: its 110 bytes must stay free after it
         need = len(blob) + (ATTRS if n == 2 else 0)
-        print(f'piece {n}: {need} of {limit - origin} bytes at {origin:04x}')
-        assert origin + need <= limit
-        at = {BANK8: BANK8_AT, BANK5: BANK5_AT}[origin] if origin in (BANK8, BANK5) else off(origin)
+        print(f'piece {n}: {need} of {limit - origin} bytes at {origin:04x}', '' if origin + need <= limit else ' TOO BIG')
+        at = BANK8_AT if origin == BANK8 else off(origin)
+        if n > 13:
+            number = number_of[n - 1]
+            at = off(origin) if origin < 0x8000 else number * 0x2000 + origin - 0xa000
+            there = stock[at:at + limit - origin]
+            assert origin < 0x8000 or set(there) == {0xff} or hashlib.sha256(there).hexdigest() == UNUSED.get(origin), f'part {number} is not free there'
         d[at:at + len(blob)] = blob
-    for a, b in ((ROM, ROM_END), (0x0067, 0x0100), (0x0150, 0x01f0), (0x0043, 0x0066)):
+        if n == 14:
+            d[at + len(blob):at + len(blob) + 512] = bytes(512)            # no favourites yet
+    assert fits, 'some pieces are too big'
+    for a, b in ((ROM, ROM_END), (0x0067, 0x0100), (0x0150, 0x01f0), (0x0048, 0x0066)):
         assert set(stock[a:b]) == {0xff}, 'the ROM space is not blank'
     assert set(stock[BANK8_AT:BANK8_AT + BANK8_END - BANK8]) == {0xff}, 'part 8 is not blank there'
-    # the Start menu: our line after the list is built, and its action
-    assert set(stock[BANK5_AT:BANK5_AT + BANK5_END - BANK5]) == {0xff}, 'part 5 is not blank there'
+    for number, name in ((5, 'part5'), (8, 'bank8'), (6, 'part6'), (7, 'part7'), (9, 'part9')):
+        at = number * 0x2000 + ROUTES - 0xa000
+        d[at:at + 2] = symbols[name].to_bytes(2, 'little')
+    for address, (old, new) in UNSAFE.items():
+        assert d[address:address + len(old) // 2].hex() == old
+        blob, _ = assemble(new, address, symbols)
+        assert len(blob) <= len(old) // 2, f'{address:04x} is {len(blob)} of {len(old) // 2} bytes'
+        d[address:address + len(blob)] = blob
     # the wait for a button gets the colours rewritten in its pause
     assert d[0x1fd8:0x1fdb] == bytes.fromhex('cdc109')
     d[0x1fd8:0x1fdb] = bytes([0xcd]) + symbols['frame'].to_bytes(2, 'little')
@@ -80,6 +204,9 @@ def build(stock: bytes):
     d[0x0d85:0x0d88] = bytes([0xcd]) + symbols['power_on'].to_bytes(2, 'little')
     assert d[off(LAUNCH):off(LAUNCH) + 3] == bytes.fromhex('2103bc')
     d[off(LAUNCH):off(LAUNCH) + 3] = bytes([0xcd]) + symbols['stash'].to_bytes(2, 'little')
+    for address in WIPES:
+        assert d[off(address):off(address) + 3] == bytes.fromhex('cdfdb6')
+        d[off(address) + 1:off(address) + 3] = symbols['wiped'].to_bytes(2, 'little')
     assert d[off(ENTER):off(ENTER) + 3] == bytes.fromhex('cd5ab7')     # call enter folder
     d[off(ENTER):off(ENTER) + 3] = bytes([0xcd]) + symbols['enter_a'].to_bytes(2, 'little')
     assert d[off(PICK):off(PICK) + 3] == bytes.fromhex('cd1db8')
@@ -107,9 +234,14 @@ def build(stock: bytes):
         assert d[off(address)] == 0xf8 and d[off(address) + 1] == 0x05      # ld hl,sp+5
         d[off(address):off(address) + 3] = bytes([0xc3]) + symbols[name].to_bytes(2, 'little')
 
-    # Start opens the main menu, in place of running the last game (still in Recently Played)
+    # Start opens our menu, in place of running the last game (still in Recently Played)
     assert d[off(START):off(START) + 2].hex() == '0303'
-    d[off(START):off(START) + 6] = bytes.fromhex('211200c3e5a2')
+    d[off(START):off(START) + 6] = bytes([0xc3]) + symbols['start_key'].to_bytes(2, 'little') + bytes(3)
+
+    # the loading screens name the game
+    for address, name in ((0x17bf, 'loading'), (0x196d, 'loading_again')):
+        assert d[address:address + 3] == bytes.fromhex('cd5b17')
+        d[address + 1:address + 3] = symbols[name].to_bytes(2, 'little')
 
     for old, new in ((b'SELECT-main menu', b'SELECT-versions'), (b'START-run last game', b'START-main menu')):
         at = d.find(old + b'\0')

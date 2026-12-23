@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from patch_screen import build              # noqa: E402
 
-MOUNT, DISK_READ, KEY_WAIT = 0x2efa, 0x28e1, 0x1fb5
+MOUNT, DISK_READ, DISK_WRITE, READ_CLOCK, KEY_WAIT = 0x2efa, 0x28e1, 0x2ac7, 0x5acd, 0x1fb5
 A, B, SELECT, START, RIGHT, LEFT, UP, DOWN = (1 << i for i in range(8))
 
 
@@ -91,6 +91,11 @@ class Card:
 
 
 class Cpu:
+    card_time = 0                       # machine cycles a sector takes, for a Console
+
+    def wait(self, cycles):
+        pass
+
     def __init__(self, rom, card, keys):
         self.mem = bytearray(0x10000)
         self.mem[:0x8000] = rom[:0x8000]
@@ -106,6 +111,7 @@ class Cpu:
         self.z = self.n = self.hc = self.cy = 0
         self.sp = self.low = 0xdfff
         self.screens, self.reads, self.ly = [], [], 0
+        self.writes, self.clock = [], bytes([0x30, 0x42, 0x18]) + bytes(13)    # 18:42:30
 
     def read(self, a):
         if a == 0xff4f:
@@ -215,7 +221,23 @@ class Cpu:
                     for i, byte in enumerate(self.card.sectors.get(first + n, bytes(512))):
                         self.write(buf + n * 512 + i, byte)
                 self.r['e'] = 0
+                self.wait(self.card_time * count)
                 self.sp += moved
+                pc = self.pop()
+                continue
+            if pc == DISK_WRITE:
+                lo, hi, buf, count = (self.word(self.sp + i) for i in (2, 4, 6, 8))
+                for n in range(count):
+                    first = (lo | hi << 16) + n
+                    self.card.sectors[first] = bytes(self.read(buf + n * 512 + i) for i in range(512))
+                    self.writes.append(first)
+                self.r['e'] = 0
+                pc = self.pop()
+                continue
+            if pc == READ_CLOCK:
+                buf = self.word(self.sp + 2)
+                for i, byte in enumerate(self.clock):
+                    self.write(buf + i, byte)
                 pc = self.pop()
                 continue
             if pc == KEY_WAIT:
@@ -405,6 +427,168 @@ class Cpu:
             return pc + 2
         self.push(pc + 1)
         return y * 8
+
+
+# machine cycles for each instruction (jumps as if taken), four clocks each
+CYCLES = [int(c) for c in (
+    '1322112152221121' '1322112132221121' '3322112132221121' '3322333132221121'
+    '1111112111111121' * 1 + '1111112111111121' * 3).ljust(0x80, '0')[:0x80]]
+CYCLES[0x70:0x78] = [2, 2, 2, 2, 2, 2, 1, 2]
+CYCLES += [2 if i % 8 == 6 else 1 for i in range(64)]
+CYCLES += [int(c) for c in '5344644254432664' '5340644254406024' '3320042441400024' '3321042432410024'.replace(' ', '')]
+
+
+class Console(Cpu):
+    """With a picture: palettes, sprites, and registers changed part way down the screen.
+
+    The screen moves on with the time the code takes, so `dropped` lists the writes to
+    video memory and palettes that a real console would lose (code, address)."""
+    def __init__(self, rom, card, keys, colour=True):
+        super().__init__(rom, card, keys)
+        self.colour, self.index = colour, [0, 0]
+        self.pal = [bytearray(64), bytearray(64)]           # background, sprites
+        self.pal[0][:8] = bytes.fromhex('0000e0030002ff7f') # as the cart's boot code leaves things
+        self.mem[0xff40], self.mem[0xff47] = 0x91, 0x3c
+        self.mem[0xd7d6] = 0xff         # the OS's windows go in the middle
+        for i in range(0x300):
+            self.vram[0][0x200 + i * 2] = self.vram[0][0xa00 + i * 2] = rom[0x7d00 + i]
+            self.vram[0][0xa01 + i * 2] = 0xff
+        self.lines, self.last, self.frames, self.film = [None] * 144, None, 0, None
+        self.beat, self.blank, self.dropped, self.at = 0, 0, {}, 0
+        self.ly, self.mode = 144, 1
+        self.passed = 0                 # lines
+        self.ime, self.stopped, self.stops = 0, 0, 0        # interrupts: only the line one is ever on
+
+    def wait(self, cycles):
+        """Time passing elsewhere, such as in the card, with interrupts served."""
+        pc, end = 0x09be, self.passed * 114 + self.beat + cycles    # `jr` to itself
+        while pc != 0x09be or self.passed * 114 + self.beat < end:
+            pc = self.step(pc)
+
+    def step(self, pc):
+        if self.ime:                # an interrupt may land here: what is under the stack is lost
+            self.mem[self.sp - 8:self.sp] = b'\x5a\xa5\x5a\xa5\x5a\xa5\x5a\xa5'
+        if self.ime and self.stopped and self.mem[0xffff] & 2:
+            self.push(pc)
+            self.ime = self.stopped = 0
+            self.stops += 1
+            self.beat += 5
+            pc = 0x48
+        self.at = pc
+        op = self.mem[pc]
+        pc = super().step(pc)
+        if op in (0xf3, 0xfb, 0xd9):
+            self.ime = int(op != 0xf3)
+        if op == 0xcb:
+            sub = self.mem[self.at + 1]
+            self.beat += (3 if 0x40 <= sub < 0x80 else 4) if sub & 7 == 6 else 2
+        else:
+            self.beat += CYCLES[op]
+        if not self.mem[0xff40] & 0x80:
+            self.ly = self.beat = self.mode = 0
+            return pc
+        beat = self.beat
+        if beat >= 114:
+            self.beat = beat = beat - 114
+            self.ly = (self.ly + 1) % 154
+            self.passed += 1
+            if self.ly == self.mem[0xff45] and self.mem[0xff41] & 0x40:
+                self.stopped = 1
+            if self.ly == 144:
+                self.blank = 1
+                self.mode = 1
+                self.frame_done()
+        if self.ly < 144:
+            mode = 2 if beat < 20 else 3 if beat < 63 else 0
+            if mode != self.mode:
+                self.mode = mode
+                if mode == 3:
+                    self.lines[self.ly] = (*(self.mem[a] for a in (0xff40, 0xff42, 0xff43, 0xff47, 0xff48)),
+                                           bytes(self.pal[0]))
+        return pc
+
+    def frame_done(self):
+        self.frames += 1
+        self.last = list(self.lines)
+        if self.film is not None:
+            self.film.append(self.picture())
+
+    def read(self, a):
+        if a == 0xff4f and not self.colour:
+            return 0xff
+        if a == 0xff41:
+            return self.mode
+        if a == 0xff44:
+            return self.ly
+        if a == 0xff0f:
+            return self.blank
+        if a in (0xff69, 0xff6b):
+            return self.pal[(a - 0xff69) // 2][self.index[(a - 0xff69) // 2] & 63]
+        return super().read(a)
+
+    def write(self, a, v):
+        if a == 0xff4f and not self.colour:
+            return
+        if a == 0xff0f:
+            self.blank, self.stopped = v & 1, v >> 1 & 1
+        if self.mode == 3 and (0x8000 <= a < 0xa000 or a in (0xff69, 0xff6b) and self.colour) or self.mode > 1 and 0xfe00 <= a < 0xfea0:
+            self.dropped[self.at, self.mem[0xbd08]] = self.dropped.get((self.at, self.mem[0xbd08]), 0) + 1
+        if a in (0xff68, 0xff6a) and self.colour:
+            self.index[(a - 0xff68) // 2] = v & 0xff
+        elif a in (0xff69, 0xff6b) and self.colour:
+            n = (a - 0xff69) // 2
+            i = self.index[n]
+            self.pal[n][i & 63] = v & 0xff
+            if i & 128:
+                self.index[n] = 128 | (i + 1) & 63
+        super().write(a, v)
+
+    def picture(self):
+        from PIL import Image
+        img = Image.new('RGB', (160, 144), (255, 0, 255))
+        put = img.load()
+        def shades(pal, n):
+            return [tuple(((pal[n * 8 + i * 2] | pal[n * 8 + i * 2 + 1] << 8) >> s & 31) * 255 // 31 for s in (0, 5, 10)) for i in range(4)]
+        def greys(reg):
+            return [(255 - 85 * (reg >> i * 2 & 3),) * 3 for i in range(4)]
+        for y, line in enumerate(self.last or []):
+            if line is None:
+                continue
+            lcdc, scy, scx, bgp, obp, pal = line
+            colours = [shades(pal, n) for n in range(8)] if self.colour else [greys(bgp)]
+            zero = [True] * 160
+            for x in range(160):
+                mx, my = x + scx & 255, y + scy & 255
+                cell = (0x1c00 if lcdc & 8 else 0x1800) + my // 8 * 32 + mx // 8
+                tile, attr = self.vram[0][cell], self.vram[1][cell] if self.colour else 0
+                row = 7 - my % 8 if attr & 0x40 else my % 8
+                bit = mx % 8 if attr & 0x20 else 7 - mx % 8
+                at = (tile if lcdc & 16 or tile > 127 else tile + 256) * 16 + row * 2
+                bank = self.vram[attr >> 3 & 1]
+                v = bank[at] >> bit & 1 | (bank[at + 1] >> bit & 1) << 1
+                zero[x] = v == 0
+                put[x, y] = colours[attr & 7][v]
+            if not lcdc & 2:
+                continue
+            tall, shown = 16 if lcdc & 4 else 8, 0
+            for i in range(40):
+                sy, sx, tile, attr = self.mem[0xfe00 + i * 4:0xfe04 + i * 4]
+                row = y - sy + 16
+                if not 0 <= row < tall:
+                    continue
+                shown += 1
+                if shown > 10:
+                    break
+                if tall == 16:
+                    tile &= 0xfe
+                bank = self.vram[attr >> 3 & 1 if self.colour else 0]
+                cols = shades(self.pal[1], attr & 7) if self.colour else greys(obp)
+                for k in range(8):
+                    x = sx - 8 + k
+                    v = bank[tile * 16 + row * 2] >> 7 - k & 1 | (bank[tile * 16 + row * 2 + 1] >> 7 - k & 1) << 1
+                    if v and 0 <= x < 160:
+                        put[x, y] = cols[v]
+        return img
 
 
 TREE = {

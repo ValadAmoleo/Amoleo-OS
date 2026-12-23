@@ -256,6 +256,51 @@ class ConverterTests(unittest.TestCase):
         glitter,_=c.compose('GBC','A',None,c.Shell('rounded','8855cc','glitter'),skeuomorphic=False)
         self.assertNotEqual(solid.tobytes(),clear.tobytes());self.assertNotEqual(clear.tobytes(),glitter.tobytes())
         self.assertEqual(solid.getpixel((0,0))[3],0);self.assertEqual(clear.getpixel((0,0))[3],0)
+    def test_x7_icons_follow_the_tags(self):
+        import gbc_art,x7_icons
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);shelf=root/'roms/Games/GB/Backups';labels=root/'in/Labels/GB';labels.mkdir(parents=True)
+            Image.new('RGB',(40,40),(200,30,30)).save(labels/'Tetris.png')
+            game=shelf/'Tetris [3DS eShop]';version=game/'Tetris DX [Japan]';plain=shelf/'Zelda'
+            for folder,rom in ((game,'Tetris.gb'),(version,'Tetris DX.gb'),(plain,'Zelda.gb')):
+                folder.mkdir(parents=True);(folder/rom).write_bytes(bytes(0x150))
+            (game/'[USA].txt').touch();(game/'[Rumble Support].txt').touch()
+            c.convert_x7(root/'in',root/'out',root/'roms')
+            def art(key):
+                name=gbc_art.file_name(key)
+                return (root/'out/SYSTEM/SLOT/CARTS/X7'/name[0]/name).read_bytes()
+            first,second=art(game.name),art(f'{game.name}/{version.name}')
+            self.assertEqual({len(first),len(second)},{gbc_art.SIZE})
+            self.assertEqual((first[150],art('Zelda')[150]),(5,0))      # flag, 3DS, crossed-out rumble
+            self.assertEqual(second[150],5);self.assertNotEqual(first[4320:4576],second[4320:4576])
+            bare=x7_icons.add(first)
+            self.assertFalse(any(bare[142:151]));self.assertEqual(x7_icons.add(bare,(2,),'3DS',('rumble',)),first)
+        self.assertEqual(x7_icons.plain_name('Tetris [3DS eShop] [Rev A]'),'Tetris [Rev A]')
+        self.assertEqual(x7_icons.plain_name('[Japan]',True),'Original')
+
+    def test_x7_box_turning_files(self):
+        import make_x7_box as b
+        sizes=dict(F=(280,280),R=(48,280),B=(280,280),L=(48,280),T=(280,48),U=(280,48))
+        shade=dict(F=0,R=85,B=170,L=255,T=85,U=255)
+        faces={k:Image.new('RGB',s,(shade[k],)*3) for k,s in sizes.items()}
+        grey=b.turn_grey(faces);self.assertEqual(len(grey)%512,0)
+        # Two sectors of tiles for the top and underside, then 21 packed columns a sector.
+        self.assertEqual(grey[:384],bytes((255,0))*192);self.assertEqual(grey[512:896],b'\xff'*384)
+        columns=[grey[1024+n//21*512+n%21*24:][:24] for n in range(16+93+16+93+16)]
+        self.assertEqual(columns,[b'\xff'*24]*16+[b'\0'*24]*93+[b'\x55'*24]*16+[b'\xaa'*24]*93+[b'\xff'*24]*16)
+        for rows in (8,16):
+            data=b.turn_data(faces,rows);self.assertEqual(len(data),45*512)
+            for part in (data[43*512:44*512],data[44*512:]):self.assertFalse(any(part[400:]))
+
+    def test_x7_box_needs_only_a_front(self):
+        import make_x7_box as b
+        d=self.base/'faces';d.mkdir()
+        with self.assertRaises(SystemExit):b.load_faces(d)
+        Image.new('RGB',(144,150),'red').save(d/'front.png')
+        faces=b.load_faces(d);self.assertEqual(''.join(faces),'FRBLTU')
+        self.assertEqual(faces['B'].size,(144,150));self.assertEqual(faces['L'].size,(26,150));self.assertEqual(faces['T'].size,(144,26))
+        for k in 'RBLTU':self.assertEqual(faces[k].getcolors()[0][1],(128,128,128))
+        self.assertEqual(len(list(b.screens(faces))),56)
 
 if __name__=='__main__':
     runner=unittest.main(verbosity=2,exit=False)
