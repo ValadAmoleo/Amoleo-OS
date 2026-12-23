@@ -81,7 +81,7 @@ parks in bank 1 9000, out of sight. Flags D690-D692; the OS itself uses D696.
 The code is scattered over many pieces (`patch_screen.py` lists them) and almost every spare byte is used. Among them are
 BC20-BCFF of parts 6, 7, 8 and 9 and the ends of part 5, which the stock code leaves alone, and five stock
 library routines below 8000 that nothing calls (2E9C, 3C40, 6C69, 6D8C and 6E6B). Those five hold part 8's
-code, and only part 8 may call them. Two more in part 4 (B82D and B85B) hold part 4's.
+code, and only part 8 may call them. More of them in part 4 (B81E-B8B4) and part 5 (BA83-BAD2) hold those parts' own.
 
 **The title** is under the cartridge, and scrolls when it is too long. **A game with versions** splits:
 its cartridge stays while the folder is read, and the versions come out from behind it. Going back
@@ -100,6 +100,22 @@ which only fits at double speed, where the menu runs on a Color.
 
 The simulator runs a Color at double speed. It stops at a block copy that is off 16 bytes, from
 video memory, or with the screen off, and counts one that would run into the drawing as lost.
+
+## Kept art (Color)
+
+Work RAM banks 2 to 7 hold the last four art files (`cache_find`, `cache_sector`), 12 sectors of
+room each. The hashes are at FFAC-FFBB, FFAB is the sector to come and FFFC the place filled last.
+`open_art` looks there first, and `sector_at` then takes each sector from there, or keeps what it
+reads from the card. A file always has to be read to its end, so a game at the side is too: it is
+the next one in the middle. A failed read spoils the hash. The box and manual viewers use the same
+banks and clear the hashes. None of it is used in a folder of 512 or more, whose list covers the
+line colours, so those two sectors would never be read.
+
+The stack is in bank 1 at the same addresses, so `cache_sector` copies two bytes at a time with
+interrupts off, about 5 ms a sector. In the simulator, which has no card delay, a step back to a
+game just seen takes 527 ms as before with 5 reads for 36, a change of shelf 430 ms for 469 with
+17 reads for 59, and a step to a new game 606 ms for 531 with 24 reads for 39: that one only gains
+if a read takes the card more than 5 ms. Not tried on a real X7 yet.
 
 ## Changes part way down the screen
 

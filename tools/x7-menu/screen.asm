@@ -249,24 +249,7 @@ art:                        ; de = the game's file name
     call hash_name          ; /GBCSYS/A/<digit>/<djb2 of the name>ART
     ld hl,741
     add hl,sp
-    call make_path
-
-    ; open(path, fil, read)
-    call guard
-    ld hl,0
-    push hl
-    ld hl,514               ; 512 + one push
-    add hl,sp
-    push hl
-    ld hl,745               ; 741 + two pushes
-    add hl,sp
-    push hl
-    ld hl,$0248
-    call os_go
-    add sp,6
-    call unguard
-    ld a,e
-    or a
+    call open_art
     jp nz,fail
 
     call sector             ; sector 0: palettes and attributes
@@ -397,7 +380,11 @@ number:
 sector:                     ; read the next sector into the buffer at frame 0
     ld hl,2                 ; + our return address
     add hl,sp
-sector_at:                  ; hl = buffer
+sector_at:                  ; hl = buffer, which it keeps; z when read, from the card or the cache
+    push hl
+    ldh a,[$ab]
+    rla
+    jr c,sector_kept
     ld d,h
     ld e,l
     ld a,1
@@ -409,8 +396,19 @@ sector_at:                  ; hl = buffer
     ld hl,$024a
     call os_go
     add sp,5
+    pop hl
     ld a,e
     or a
+    jp nz,art_bad
+    push hl
+sector_kept:
+    ldh a,[$ab]
+    or a
+    ld c,3
+    ld a,5
+    call nz,far_to
+    xor a
+    pop hl
     ret
 
 flush:
@@ -644,6 +642,10 @@ picked:                     ; where the launch menu's picker returns when it has
     call far
     ld e,$ff                ; then as B: back to the shelf
     jp $aed8
+settle:                     ; before entering: finished, unless a shelf is still to be chosen
+    ld a,[$bc9b]
+    ld [$bc9a],a
+    ret
 
 piece4:
 previous_shelf:
@@ -732,6 +734,15 @@ short_name:                 ; the name under the return address: no tags, 14 cha
     ld e,l
     ld c,11
     jp far7
+art_bad:                    ; the file is missing or can't be read: what the cache has of it doesn't count
+    ldh a,[$fc]
+    add $ac
+    ld l,a
+    ld h,$ff
+    inc [hl]
+    or 1
+    ret
+
 piece5:
 find:                       ; select the folder's ROM (runs in the drawing frame)
     xor a
@@ -1572,36 +1583,16 @@ which:
     call hash_name
     ld hl,745
     add hl,sp
-    call make_path
-    call guard
-    ld hl,0
-    push hl
-    ld hl,518
-    add hl,sp
-    push hl
-    ld hl,749
-    add hl,sp
-    push hl
-    ld hl,$0248
-    call os_go
-    add sp,6
-    call unguard
-    ld a,e
-    or a
+    call open_art
     jr nz,side_done
     pop af
     push af
     add a
     inc a                   ; past the palettes, and the other side's piece
     ld b,a
-pass:
-    push bc
-    ld hl,sp+6
-    call sector_at
-    pop bc
+    ld hl,sp+4
+    call sectors
     jr nz,side_done
-    dec b
-    jr nz,pass
     ld hl,sp+4
     call sector_at
     jr nz,side_done
@@ -1625,6 +1616,19 @@ first_half:
     ld hl,sp+4
     ld bc,192
     call to_vram
+    ldh a,[$ab]             ; the rest goes in the cache, for when it's in the middle
+    dec a
+    cp $80
+    jr nc,side_up           ; it came from there, or there is none
+    pop af
+    push af
+    cpl
+    inc a
+    add a
+    add 8
+    ld b,a                  ; 8 more, or 6
+    ld hl,sp+4
+    call sectors
 side_up:
     pop af
     push af
@@ -2248,6 +2252,16 @@ console_switch:             ; hl = the switch only this console has: line colour
     ret nz
     ld l,$35                ; c135, whose bit 0 is 0 when they are shown
     ret
+sector_in:                  ; sector_at, from any part
+    ld a,[$bd08]
+    push af
+    ld a,4
+    ld [$bd08],a
+    call sector_at
+    pop bc
+    ld a,b
+    ld [$bd08],a
+    ret
 
 piece7:
 ; ---------------------------------------------------------------- the spinner
@@ -2276,7 +2290,7 @@ start_screen:                     ; a black screen, the name, and the ring turni
     ret
 power_on:                   ; in place of mounting the card: show the start screen first
     ld hl,$ff80             ; our flags; nothing else uses this memory
-    ld b,124
+    ld b,125
     xor a
 clear_flags:
     ld [hl+],a
@@ -2831,11 +2845,11 @@ load_lines:                 ; the next two sectors of the open art file -> D200
     ret nc
     xor a
     ld [$d500],a
-    ld de,$d200
-    call read_one
+    ld hl,$d200
+    call sector_in
     ret nz
-    ld de,$d400
-    call read_one
+    ld hl,$d400
+    call sector_in
     ret nz
     ldh a,[$86]
     or a
@@ -3311,6 +3325,8 @@ view_run:                   ; c = 6: a line past the stock four was picked, e = 
 to_view:
     call hash_game
     ret nz
+    ld c,4                  ; a viewer has the cache's memory for its own
+    call far5
     ld a,4                  ; the zoom grid's last column and row; a manual's are its own
     ld [$d5ba],a
     ld [$d5bb],a
@@ -3327,14 +3343,17 @@ to_view:
     ld [$d5ba],a
 box_grid:
     xor a
-    ld [$d436],a
-    ld [$d437],a
     ld [$d500],a
-    ld [$d430],a
-    ld [$d431],a
-    ld [$d5b0],a
-    ld [$d5b1],a
-    ld [$d5b2],a
+    ld hl,$d436
+    ld [hl+],a
+    ld [hl+],a
+    ld hl,$d430
+    ld [hl+],a
+    ld [hl+],a
+    ld hl,$d5b0
+    ld [hl+],a
+    ld [hl+],a
+    ld [hl+],a
     ld [$d5b6],a
     ld [$d5b8],a
     ldh a,[$4f]
@@ -7285,9 +7304,37 @@ title:
 ; The spinner, the start screen, the icons over a cartridge, the title and top line, and
 ; everything an original Game Boy does for its shelf.
 piece18:
+cache_find:                 ; the hash at ffbc: sets ffab, and gives it a place if it has none
+    ld hl,$ffac
+find_art:
+    ld de,$ffbc
+find_byte:
+    ld a,[de]
+    cp [hl]
+    jr nz,find_next
+    inc l
+    inc e
+    bit 6,e
+    jr z,find_byte
+    ld a,$80
+    jp cache_at
+find_next:
+    ld a,l
+    or 3
+    inc a
+    ld l,a
+    cp $bc
+    jr nz,find_art
+    ldh a,[$fc]             ; the one that has been there longest goes
+    add 4
+    and 12
+    ldh [$fc],a
+    add $ac
+    ld l,a
+    jp cache_name
 part9:
     dw part9,turn,start_words,grey_new,sort_sector,grey_up,button,grey_half9,grey_alone,columns
-    dw console_tiles,grey_off,part9,part9,part9,icons
+    dw console_tiles,grey_off,cache_find,part9,part9,icons
 turn:
     ldh a,[$4f]
     ld c,a
@@ -8373,6 +8420,21 @@ front_tiles:
     db $10,$10,$10,$10,$ff,$ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00   ; tick
     db $1f,$1f,$3f,$3f,$ff,$ff,$3f,$3f,$3f,$3f,$1f,$1f,$00,$00,$00,$00   ; irl
     db $f8,$f8,$fc,$fc,$ff,$ff,$fc,$fc,$fc,$fc,$f8,$f8,$00,$00,$00,$00   ; irr
+cache_name:
+    ld e,$bc
+name_byte:
+    ld a,[de]
+    ld [hl+],a
+    inc e
+    bit 6,e
+    jr z,name_byte
+    xor a
+cache_at:                   ; l = past its hash: its first sector is 3 times that
+    add l
+    add l
+    add l
+    ldh [$ab],a
+    ret
 
 piece22:
 ; ---------------------------------------------------------------- part 8, past its variables
@@ -8533,7 +8595,7 @@ tilt_same:
 piece23:
 ; ---------------------------------------------------------------- part 5 of the file
 part5:
-    dw step_figures,other_face,facing
+    dw step_figures,other_face,facing,cache_sector,cache_clear
 other_face:                 ; 1: from picture to picture, by the button in d5bf
     ld a,[$d5bf]
     ld c,a
@@ -8629,6 +8691,16 @@ steps:                      ; 11 bytes each: face on, then six angles to the nex
 
 ; ---------------------------------------------------------------- in place of stock ROM routines nothing calls
 ; These are part 8's: only its code may call them, as they call it back.
+cache_clear:                ; 4
+    ld hl,$ffac
+    ld b,16
+    xor a
+cache_none:
+    ld [hl+],a
+    dec b
+    jr nz,cache_none
+    ret
+
 piece25:
 ; ---- tilting
 tilt_start:                 ; the end's tiles, palettes and map cells; nz when there is none
@@ -9121,10 +9193,6 @@ has_before:
     ld a,b
     ld [$bc85],a
     jp $a079
-settle:                     ; before entering: finished, unless a shelf is still to be chosen
-    ld a,[$bc9b]
-    ld [$bc9a],a
-    ret
 nth:                        ; hl = the a'th id in the folder's list
     ld l,a
     ld h,0
@@ -9137,7 +9205,6 @@ nth:                        ; hl = the a'th id in the folder's list
     adc h
     ld h,a
     ret
-piece31:
 initial:                    ; a = the selected entry's first letter; digits count as one
     ld hl,sp+2
     ld d,h
@@ -9153,4 +9220,109 @@ initial:                    ; a = the selected entry's first letter; digits coun
     ret
 number:
     ld a,$30
+    ret
+open_art:                   ; hl = where its path goes, the FIL before it; z when there
+    xor a
+    ldh [$ab],a
+    call grey_system
+    jr z,from_card
+    ldh a,[many]
+    cp 2                    ; its last two sectors are never read in so big a folder
+    jr nc,from_card
+    push hl
+    ld c,12
+    call far9
+    pop hl
+    ldh a,[$ab]
+    cpl
+    and $80
+    ret z                   ; the cache has it
+from_card:
+    push hl
+    call make_path
+    call guard
+    pop bc
+    ld hl,$ff1b             ; -229
+    add hl,bc
+    ld de,0
+    push de
+    push hl
+    push bc
+    ld hl,$0248
+    call os_go
+    add sp,6
+    call unguard
+    ld a,e
+    or a
+    ret z
+    jp art_bad
+sectors:                    ; b sectors through the buffer at hl; z when read
+    push bc
+    call sector_at
+    pop bc
+    ret nz
+    dec b
+    jr nz,sectors
+    ret
+
+piece31:
+; ---------------------------------------------------------------- the art cache (Color)
+; Work RAM banks 2 to 7 hold the last four art files: 12 sectors of room each, 11 used.
+; ffac-ffbb their hashes, fffc the one filled last (0, 4, 8 or 12), ffab the sector to come,
+; 16 to 63 (an eighth of it is the bank), with bit 7 when it is there already; without, a
+; sector read from the card is kept there. 0 is no cache. A file is always read to its end.
+cache_sector:               ; 3: that sector to hl, or from hl
+    ldh a,[$ab]
+    ld b,a
+    inc a
+    ldh [$ab],a
+    ld a,b
+    add a
+    and $0e
+    or $d0
+    ld d,a
+    ld e,0
+    ld a,b
+    rrca
+    rrca
+    rrca
+    and 7
+    ld c,1
+    bit 7,b
+    jr z,cache_way
+    ld c,a
+    ld a,1
+    push hl
+    ld h,d
+    ld l,e
+    pop de
+cache_way:
+    ldh [$fa],a             ; to this bank
+    ld a,c
+    ldh [$f9],a             ; from this one
+    xor a
+    ldh [$fb],a
+cache_pair:                 ; both are at d000, and so is the stack, in bank 1: two bytes at a
+    di                      ; time, and no interrupt while another bank is there
+    ldh a,[$f9]
+    ldh [$70],a
+    ld a,[hl+]
+    ld b,a
+    ld a,[hl+]
+    ld c,a
+    ldh a,[$fa]
+    ldh [$70],a
+    ld a,b
+    ld [de],a
+    inc de
+    ld a,c
+    ld [de],a
+    inc de
+    ld a,1
+    ldh [$70],a
+    ei
+    ldh a,[$fb]
+    dec a
+    ldh [$fb],a
+    jr nz,cache_pair
     ret

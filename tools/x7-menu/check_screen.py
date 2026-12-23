@@ -621,6 +621,30 @@ def sorting(colour):
     assert not c.keys, f'{len(c.keys)} buttons were never asked for'
 
 
+def cached(colour):
+    """A Color keeps the last four art files in work RAM: a game just seen needs no art from the card."""
+    games = [f'Game {i:02d}' for i in range(12)]
+    card = tree({'GB': {'Backups': games}})
+    files = {bytes.fromhex(name[:8]): data for folder in card['SYSTEM']['SLOT']['CARTS']['X7'].values() for name, data in folder.items()}
+    at, held = [], []
+
+    def look(c):
+        at.append(len(c.reads))
+        for slot in range(4):
+            name = bytes(c.mem[0xffac + slot * 4:0xffb0 + slot * 4])
+            data = files.get(name, files.get(name[::-1]))
+            if data:
+                kept = b''.join(c.wrams[2 + (n >> 3)][(n & 7) * 512:(n & 7) * 512 + 512] for n in range(slot * 12, slot * 12 + 11))
+                assert kept[:len(data)] == data, f'the art kept in place {slot} is not the file'
+                held.append(name)
+    go(card, [look, RIGHT, look, LEFT, look, RIGHT, look], colour)
+    if colour:
+        assert len(set(held)) == 4, f'{len(set(held))} files kept'
+        assert max(b - a for a, b in zip(at[1:], at[2:])) < 10, f'reads for each step: {[b - a for a, b in zip(at, at[1:])]}'
+    else:
+        assert not held, 'an original Game Boy has no memory for this'
+
+
 def ring(colour):
     """The ring's dots stay whole while it turns, and a wait of over 255 reads does not stop it."""
     dots = b''.join(bytes([b & low, b & high]) for low, high in ((255, 0), (0, 255), (255, 255))
@@ -687,7 +711,7 @@ def starting(colour):
 
 
 SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, settings, pinned, themes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
-             sorting, ring, holding, starting]
+             sorting, cached, ring, holding, starting]
 
 
 def one(job):
