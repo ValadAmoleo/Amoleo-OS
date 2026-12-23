@@ -1380,6 +1380,8 @@ game_menu:                  ; in place of the menu's line picker: hl = picker, e
     ld e,0                  ; "Select And Start"
     ret
 ask:
+    ld a,2
+    ldh [$a7],a             ; with a help line
     ld c,5                  ; spinner off, and add the box viewer if there is a box
     call far
     jp $b81d
@@ -2656,7 +2658,7 @@ far5:                       ; the same for part 5
 bank8:                      ; what `far` runs, by number
     dw paint,load_lines,slide_rows,lines_gone,combo,offer,view_run,lines_gone
     dw dot,file_open,read_one,save_list,name_get,save_settings,insert,rise,mirror_in
-    dw blank_below,title_set,tick8,title_off,stops_off
+    dw blank_below,title_set,tick8,title_off,stops_off,help_stops
 lines_gone:                 ; 3
     call roomy
     ret nc
@@ -5326,7 +5328,7 @@ man_count:
 ; In high memory: ff80 the folder's count / 256, ff81 the selected entry's id, ff85 depth,
 ; ff86 the cartridge is to come up, ff87 scratch, ff88 favourites asked for, ff89 the icons'
 ; palette and count, ff92 the count for an
-; original Game Boy + 1, fff8 the id of the system it leaves out, ff93 how long Select has been held.
+; original Game Boy + 1, ffa7 set when the stock picker is to have a help line (Select's), fff8 the id of the system it leaves out, ff93 how long Select has been held.
 ; ---------------------------------------------------------------- the title and the top line
 ; The title is one line, row 14 drawn 5 lines higher to sit 3 under the cartridge, centred to
 ; the half letter with SCX. One wider
@@ -5416,35 +5418,27 @@ title_space:
     ldh [$f7],a
     ret
 title_window:               ; the 21 letters from $fff3
-    ldh a,[$f3]
-    ld hl,title_text
-    add l
-    ld l,a
-    jr nc,window_low
-    inc h
-window_low:
-    ld de,$c25d
+    call scroll_from
 window_char:
     ld a,[hl+]
     ld [de],a
     inc e
-    ld a,e
-    cp $71
+    dec b
     jr nz,window_char
     ld a,[hl]
     ldh [$f7],a
     ret
-title_shown:                ; the text's row 14 on the screen, in the vertical blank
+title_shown:                ; the text's row 14, or the help line's 17, on the screen, in the vertical blank
     ld a,$20                ; the row above can show some of the cell past its end
     ld [$99b4],a
-    ld hl,$c25d
-    ld de,$99c0
+    call scroll_row
 shown_char:
     ld a,[hl+]
     ld [de],a
     inc e
-    ld a,l
-    cp $71
+    ld a,e
+    and $1f
+    cp 20
     jr nz,shown_char
     ldh a,[$f7]
     ld [de],a
@@ -5559,6 +5553,9 @@ stops_picture:
     ld [hl],7
     inc l
     ld [hl],$c0
+    jr stops_title
+help_stops:                 ; 22: the help line's own two, which are ready
+    call vblank_line
 stops_title:
     ldh a,[$ef]
     ldh [$45],a
@@ -5629,7 +5626,10 @@ part6:
 our_menu:                   ; e: 0 back to the shelf, 1 the EverDrive's menu, 2 the path at d620
     xor a
     ld [$d690],a
-    ld [$d3f0],a            ; the line it opens on
+    ld hl,$d5b0             ; the row and page it opens on
+    ld [hl+],a
+    ld [hl+],a
+    ld [hl],a
     ld c,16
     call far                ; the browser's variables, to d5e0
     ldh a,[$88]
@@ -5640,98 +5640,94 @@ our_menu:                   ; e: 0 back to the shelf, 1 the EverDrive's menu, 2 
     call favourites
     ld e,a
     ret
-menu_again:
-    call build
-    ld a,[$d3f0]
-    call pick
-    ld a,e
-    cp 13
-    jr nc,menu_done
-    ld [$d3f0],a
-    or a
+menu_again:                 ; the menu itself is in menu.asm
+    ld a,[$d5e8]
+    add $40
+    ld a,[$d5e9]
+    adc 0
+    cp 2
+    ld e,1
+    ret nc                  ; the list of 448 games or more is where it would go
+    ld b,3
+    call load_menu
+    ld e,1
+    ret nz                  ; not on the card, or another build's
+    call $ce04
+    cp 1
     jr z,menu_favourites
-    dec a
-    jp z,next_theme
-    cp 7
-    jr c,flip               ; 2 to 7 of the lines
-    jr z,next_start
-    cp 9
-    jr c,menu_help
-    jr z,menu_stock
-    cp 11
-    jp z,next_shell
-    call console_switch
-    ld a,[hl]
-    xor 1
-    ld [hl],a
-    jr menu_again
+    push af
+    ld c,13
+    call far                ; our settings, to the card
+    pop af
+    ld e,0
+    or a
+    ret z
+    inc e
+    cp 3
+    ret nz
+    ld b,6                  ; the stock OS: leave.asm, the file's second half
+    call load_menu
+    ld e,1
+    ret nz
+    jp $ce04
 menu_favourites:
     call favourites
     cp 2
     jr nz,menu_again
-    call save_ours
+    ld c,13
+    call far
     ld e,2
     ret
-menu_stock:
-    call save_ours
-    ld e,1
-    ret
-menu_done:
-    call save_ours
-    ld e,0
-    ret
-save_ours:
-    ld c,13
-    jp far
-menu_help:
-    ld c,7
-    call far7
-    jr menu_again
-flip:                       ; a = 1 to 6
-    ld c,a
-    ld b,0
-    ld hl,masks-1
-    add hl,bc
-    ld a,[$c136]
-    xor [hl]
-    ld [$c136],a
-    dec c
-    ld c,0
-    call z,far7             ; the letters
-    jp menu_again
-masks:
-    db $20,$08,$10,$02,$04,$01
-next_shell:                 ; the console, in the high half of the theme: 5 and 6 are the Pocket
-    ld hl,$c137
-    call grey_system
-    ld a,[hl]
-    jr nz,shell_add
-    cp $50                  ; an original Game Boy only has the one with the Pocket or without
-    jr nc,shell_first
-    and $0f
-    or $40
-shell_add:
-    add $10
-    cp $70
-    jr c,shell_set
-shell_first:
-    and $0f
-shell_set:
-    ld [hl],a
-    jp menu_again
-next_start:
-    ld a,[$c136]
-    add $40
-    cp $c0
-    jr c,start_set
-    and $3f
-start_set:
-    ld [$c136],a
-    ld hl,$d5fc             ; the shelf we are on: Games, system, shelf
-    ld de,$c139
-    ld b,12
+load_menu:                  ; b sectors of the file, three at a time to ce00; z when they are ours
+    push bc
+    ld hl,menu_file
+    ld de,$d400
+    ld b,20
     call move6
-    jp menu_again
+    ld c,9
+    call far
+    pop bc
+    ld a,e
+    or a
+    ret nz
+load_from:
+    ld de,$ce00
+load_one:
+    push bc
+    push de
+    ld c,10
+    call far
+    ld a,e
+    pop de
+    pop bc
+    or a
+    ret nz
+    inc d
+    inc d
+    dec b
+    jr z,loaded
+    ld a,d
+    cp $d4
+    jr z,load_from
+    jr load_one
+loaded:
+    ld hl,$ce00
+    ld de,menu_mark
+    jp same_id
+; Rows of the menu, as menu.asm has them.
+everdrive:
+    db "EverDrive settings",0
+    db "Cheats",24,17,0
+    db "Swap A/B",25,18,0
+    db "Hide GBCSYS",26,19,0
+    db "Sys button",27,20,0
+    db "Pocket fix",28,21,0
+    db "Clock and tools",6,22,0
+    db "Exit to stock OS",7,23,0,0
+menu_file:
+    db "/GBCSYS/AMOLEOOSBIN",0
+menu_mark:                  ; the build's, as in the file
+    db 0,0,0,0
 move6:
     ld a,[hl+]
     ld [de],a
@@ -5746,142 +5742,14 @@ pick:                       ; a = the line to start on, the list at d300 -> e
     call $217a              ; an empty screen to draw it on
     ld hl,$d300
     push hl
-    call $67f9
+    call wide_list
     add sp,3
     ret
-
-build:                      ; our menu's lines to d200, with a list of them at d300
-    ld hl,lines
-    ld de,$d200
-    ld bc,$d300
-build_one:
-    ld a,[hl]
-    or a
-    jr z,built
-    dec a
-    jr nz,build_line
-    inc hl                  ; 1: the rest is for Color only
-    call grey_system
-    jr nz,build_line
-    ld hl,grey_lines        ; and this for an original Game Boy
-build_line:
-    ld a,e
-    ld [bc],a
-    inc bc
-    ld a,d
-    ld [bc],a
-    inc bc
-build_char:
-    ld a,[hl+]
-    cp $20
-    jr c,build_value
-    ld [de],a
-    inc de
-    jr build_char
-built:
-    ld a,6                  ; ends the list: one line apart, from the left
-    ld [bc],a
-    inc bc
-    xor a
-    ld [bc],a
-    ret
-build_value:                ; 2 nothing, 3 theme, 4 start, 5 line colours or Color games, 6 letters, 8-12 a switch
-    push bc
-    push hl
-    cp 2
-    jr z,value_end
-    cp 8
-    jr nc,value_switch
-    cp 4
-    jp c,value_theme
-    jr z,value_start
-    cp 7
-    jp z,value_shell
-    cp 6
-    jr z,value_letters
-    call console_switch
-    ld a,[hl]
-value_on:
-    and 1
-    ld hl,on_off
-    jr value_word
-value_pocket:               ; on from 5 up
-    cp $50
-    sbc a
-    jr value_on
-value_letters:
-    ld a,[$c136]
-    swap a
-    srl a
-    and 1
-    ld hl,letter_names
-    jr value_word
-value_start:
-    ld a,[$c136]
-    rlca
-    rlca
-    and 3
-    ld hl,start_names
-    jr value_word
-value_switch:
-    sub 7
-    ld b,a
-    ld a,[$c136]
-value_shift:
-    rrca
-    dec b
-    jr nz,value_shift
-    rlca
-    and 1
-    ld hl,on_off
-value_word:                 ; the a'th word at hl
-    or a
-    jr z,value_copy
-    ld b,a
-value_skip:
-    ld a,[hl+]
-    or a
-    jr nz,value_skip
-    dec b
-    jr nz,value_skip
-value_copy:
-    ld a,[hl+]
-    or a
-    jr z,value_end
-    ld [de],a
-    inc de
-    jr value_copy
-value_end:
-    xor a
-    ld [de],a
-    inc de
-    pop hl
-    pop bc
-    jr build_one
-lines:
-    db "Amoleo OS",2
-    db "Favourites",2
-    db "Theme: ",3
-    db "Font: ",6
-    db "Titles: ",11
-    db "Footer: ",12
-    db "Animation: ",9
-    db "Sounds: ",10
-    db "Wrap shelf: ",8
-    db "Start: ",4
-    db "Help",2
-    db "EverDrive menu",2,1
-    db "Line colours: ",5
-    db "Case: ",7,0
-grey_lines:                 ; in their place on an original Game Boy
-    db "Color games: ",5
-    db "Pocket: ",7,0
-on_off:
-    db "On",0,"Off",0
-letter_names:
-    db "Bold",0,"Thin",0
-start_names:
-    db "Last game",0,"1st shelf",0,"This one",0
+wide_list:                  ; the stock list, never narrower than 18 letters
+    add sp,$ed
+    ld hl,sp+$12
+    ld [hl],18
+    jp $67ff
 
 ; ---------------------------------------------------------------- the favourites
 ; 32 entries of 16 bytes: the ids of the four folders that lead to a game, as the OS's
@@ -5955,7 +5823,11 @@ fav_listed:
     or a
     ld hl,none_words
     call z,list_line
-    call built
+    ld a,6                  ; ends the list: one line apart, from the left
+    ld [bc],a
+    inc bc
+    xor a
+    ld [bc],a
     call pick
     ld a,e
     ld hl,$d3f2
@@ -6538,7 +6410,7 @@ favs:
 piece17:
 part7:
     dw letters,part7,theme,load_words,load_name,sound,footer,page,start_look,plain,plain_here,plain_short,plain_line
-    dw split
+    dw split,about
 letters:                    ; 0: the ROM's 96 letters to 8200 and, the other way out, 8a00
     ld hl,$8200
     ld b,0
@@ -7194,7 +7066,10 @@ region_words:
     db "german",0,"france",0,"french",0,"italy",0,"italian",0,"spain",0,"spanish",0
     db "korea",0,"china",0,"australia",0,"world",0,0
 
-page:                       ; 7: the help, and about; until a button
+about:                      ; 14
+    ld hl,about_words
+    jr page_from
+page:                       ; 7: the help; until a button
     ld hl,help_words
 page_from:
     push hl
@@ -7246,11 +7121,8 @@ help_words:
     db "In a game: turn on",1
     db "Sys Button (Options)",1
     db "for save states",0
-    db "Settings",1,1
-    db "Footer: name from",1
-    db " USERNAME.TXT, time",1
-    db "Wrap: last to first",1
-    db "Start: where to open",0
+    db 0
+about_words:
     db 1,1,"     Amoleo OS",1,1
     db "for EverDrive GB X7",1,1
     db "Inspired by",1
@@ -8160,28 +8032,6 @@ grey_off:                   ; 11: the picture goes; the highlighted letters come
 ; The stock code of these parts keeps its variables in the first few bytes from BC00, like
 ; part 4; from BC20 to BCFF is spare.
 piece19:
-next_theme:
-    call grey_system
-    ld b,4
-    jr z,theme_count
-    ld b,7
-theme_count:
-    ld hl,$c137
-    ld a,[hl]
-    and $f0
-    ld c,a
-    ld a,[hl]
-    and $0f
-    inc a
-    cp b
-    jr c,theme_set
-    xor a
-theme_set:
-    or c
-    ld [hl],a
-    ld c,2
-    call far7
-    jp menu_again
 console_now:                ; 14: rows 15 to 17 of the text, to the screen
     ld hl,$99e0
     ld de,$c145+300
@@ -8198,35 +8048,20 @@ now_row:
     cp $14
     jr nz,now_cell
     ret
-value_theme:
-    ld a,[$c137]
-    and $0f
-    ld c,a
-    call grey_system
-    ld a,c
-    jr nz,theme_named
-    ld b,0
-    ld hl,grey_themes
-    add hl,bc
-    ld a,[hl]
-theme_named:
-    ld hl,theme_names
-    jp value_word
-value_shell:
-    ld a,[$c137]
-    ld c,a
-    call grey_system
-    ld a,c
-    jr z,value_pocket
-    swap a
-    and $0f
-    ld hl,shell_names
-    jp value_word
+; what the settings can be, for menu.asm
+switch_names:
+    db "On"
+none:
+    db 0,"Off",0
+letter_names:
+    db "Chunky",0,"Thin",0
+start_names:
+    db "Last",0,"First",0,"This",0
 grey_themes:                ; an original Game Boy's, as places in the list
     db 7,1,0,6
 theme_names:
     db "Dark",0,"Light",0,"Amber",0,"Blue",0,"Pink",0,"Original",0,"Time of day",0,"Standard",0
-shell_names:
+console_names:
     db "Grape",0,"Berry",0,"Kiwi",0,"Dandelion",0,"Teal",0,"Pocket Black",0,"Pocket White",0
 piece20:
 theme:                      ; 2: the text's colours
@@ -9234,4 +9069,219 @@ store_none:
     ldh [$4f],a
     ld a,h
     pop hl
+    ret
+piece34:
+; ---------------------------------------------------------------- the help line
+; What the picked line of a menu does, on the bottom row, as in the GBA menus (help_text.py has
+; the words). One too wide scrolls as the title does, by the same code, between two stops of
+; the screen: line 135, and 144 for the top again. The pieces are where the stock menu has
+; routines that nothing calls. This one is in the OS's ROM.
+help_wait:                  ; in place of the stock picker's own drawing and wait; e = the button
+    ldh a,[$a7]
+    or a
+    jr nz,help_wanted
+    call $09cc
+    jp $1fb5
+help_wanted:
+    ld hl,sp+$19            ; the picker's own argument, the line picked
+    ld e,[hl]
+    ld a,[$bd08]
+    push af
+    ld a,5                  ; the rest of this is there
+    ld [$bd08],a
+    add sp,-96
+    ld hl,sp+$00            ; room for the words
+    call help_on
+    call $1fb5
+    call help_off
+    add sp,96
+    pop af
+    ld [$bd08],a
+    ret
+scroll_from:                ; hl = the letters to show, of the title or the help line; de = where
+    ld de,$c25d             ; they go in the OS's copy of the screen, b = 20
+    ld b,20
+    ld hl,title_text
+    ldh a,[$ef]
+    cp 135                  ; the help line's own stop
+    jr nz,scroll_add
+    ldh a,[$c0]
+    ld l,a
+    ldh a,[$c1]
+    ld h,a
+    ld e,$99
+scroll_add:
+    ldh a,[$f3]
+    add l
+    ld l,a
+    ret nc
+    inc h
+    ret
+scroll_row:                 ; hl = that place, de = its row on the screen
+    ld hl,$c25d
+    ld de,$99c0
+    ldh a,[$ef]
+    cp 135
+    ret nz
+    ld l,$99
+    ld de,$9a20
+    ret
+help_unpack:                ; the b'th line of help to de, a space after it; c = its length
+    ld hl,help_text
+unpack_from:                ; of those at hl
+    ld a,[$bd08]
+    push af
+    ld a,4                  ; some of the words are there
+    ld [$bd08],a
+    ld c,0
+    inc b
+unpack_skip:
+    dec b
+    jr z,unpack_line
+unpack_over:
+    call help_byte
+    or a
+    jr nz,unpack_over
+    jr unpack_skip
+unpack_line:
+    call help_byte
+    or a
+    jr z,unpack_done
+    call unpack_put
+    jr unpack_line
+unpack_done:
+    ld a,$20
+    ld [de],a
+    pop af
+    ld [$bd08],a
+    ret
+unpack_put:
+    bit 7,a
+    jr nz,unpack_pair
+    ld [de],a
+    inc de
+    inc c
+    ret
+unpack_pair:                ; two others, each a letter or a pair itself
+    push hl
+    ld hl,help_pairs
+    add a
+    add l
+    ld l,a
+    jr nc,pair_low
+    inc h
+pair_low:
+    ld a,[hl+]
+    push hl
+    call unpack_put
+    pop hl
+    ld a,[hl]
+    pop hl
+    jr unpack_put
+help_byte:                  ; the next one; 1 and an address: it goes on there
+    ld a,[hl+]
+    cp 1
+    ret nz
+    ld a,[hl+]
+    ld h,[hl]
+    ld l,a
+    jr help_byte
+help_on:                    ; hl = room for the words, e = the line picked
+    push hl
+    call help_select
+    pop de
+    push de
+    call help_unpack
+    ld hl,$c299             ; row 17
+    ld b,20
+    ld a,$20
+help_blank:
+    ld [hl+],a
+    dec b
+    jr nz,help_blank
+    pop hl
+    jp help_placed
+piece35:
+help_placed:                ; a short one goes in the middle
+    ld de,$c299
+    ld a,20
+    sub c
+    jp c,help_wide
+    srl a
+    add e
+    ld e,a
+    call help_letters
+    jp $09cc
+piece36:
+help_select:
+    ld a,e
+    cp 4
+    jr c,help_stock
+    add $70
+    ld l,a
+    ld h,$d6
+    ld a,[hl]               ; 0 the box, 1 the manual, 2 favourite
+    add 4
+help_stock:
+    ld b,a
+    ret
+help_off:                   ; e = the button, kept
+    ld a,e
+    and 3
+    jr z,help_stays
+    xor a                   ; A or B: what comes next has none
+    ldh [$a7],a
+help_stays:
+    ldh a,[$f2]
+    or a
+    ret z
+    push de
+    ld c,21
+    call far
+    pop de
+    xor a
+    ldh [$ef],a
+    ldh [$f2],a
+    ldh [$cc],a
+    ret
+help_first:                 ; SCX, SCY, LCDC, BGP, the next line and stop
+    db 0,0,0,0,144,$d2
+    db 0,0,0,0,135,$cc
+piece37:
+help_wide:                  ; from the start, after a second
+    ld a,c
+    ldh [$f2],a
+    ld a,l
+    ldh [$c0],a             ; the shelf's own stops are not in use
+    ld a,h
+    ldh [$c1],a
+    ld c,20
+    call help_letters
+    ld a,[hl]
+    ldh [$f7],a
+    xor a
+    ldh [$f3],a
+    ldh [$f6],a
+    ld a,60
+    ldh [$f5],a
+    call $09cc
+    ld hl,help_first
+    ld de,$ffcc
+    ld c,12
+    call help_letters
+    ldh a,[$47]
+    ldh [$cf],a
+    ldh [$d5],a
+    ld a,135
+    ldh [$ef],a
+    ld a,$cc
+    ldh [$f0],a
+    ld c,22
+    jp far
+help_letters:               ; c of them from hl to de
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec c
+    jr nz,help_letters
     ret

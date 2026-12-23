@@ -119,11 +119,11 @@ The [web patcher](https://valadamoleo.github.io/Amoleo-OS/) patches your own cop
 
 1. Copy `GBCSYS/GBCOS.BIN` from the card to somewhere safe.
 2. Open the [web patcher](https://valadamoleo.github.io/Amoleo-OS/), choose that copy and download the ZIP.
-3. Unzip it, and copy the `GBCSYS` folder to the top level of the card, replacing `GBCOS.BIN`.
+3. Unzip it, and copy the `GBCSYS` folder to the top level of the card, adding to what is there and replacing `GBCOS.BIN`. It also adds `AMOLEOOS.BIN`, which holds the **Start** menu. The two go together: when updating, copy both.
 
-To uninstall, restore your copy of `GBCOS.BIN`.
+To uninstall, restore your copy of `GBCOS.BIN` and delete `AMOLEOOS.BIN`.
 
-To build it yourself instead, make a working folder outside the repository, copy the stock `GBCOS.BIN` to `out/GBCOS.BIN` inside it, run `python path/to/Amoleo-OS/tools/x7-menu/patch_screen.py` from that folder, and copy `out/GBCOS-screen.BIN` over `GBCSYS/GBCOS.BIN`.
+To build it yourself instead, make a working folder outside the repository, copy the stock `GBCOS.BIN` to `out/GBCOS.BIN` inside it, run `python path/to/Amoleo-OS/tools/x7-menu/patch_screen.py` from that folder, and copy `out/GBCOS-screen.BIN` over `GBCSYS/GBCOS.BIN` and `out/AMOLEOOS.BIN` into `GBCSYS`.
 
 ### Building from source
 
@@ -270,7 +270,7 @@ In the box and manual viewers, the D-pad moves, **R** or **A** zooms in, **L** z
 | B | Next letter; inside a game, back |
 | Select | Launch menu, favourite, box art and manual; hold for Favourites |
 | Select + Start | Line colours off and on (Game Boy Color); a small magenta square in the top right corner shows they are off |
-| Start | Favourites, settings, help and the EverDrive menu |
+| Start | Settings, favourites, help and the EverDrive's settings |
 
 In the box viewer, **Left** and **Right** turn the box, and **Up** and **Down** tilt it. Switching between the two goes back to the front or back first, then moves one step. **A** at any angle shows the most visible side as a full picture, and **A** again zooms in on the front or back, where the D-pad moves around. **B** goes back a step.
 
@@ -288,17 +288,19 @@ In the manual viewer, Left and Right turn pages, **A** zooms in and **B** closes
 
 ### GB X7
 
-Press **Start** on a shelf. **A** changes a setting and **B** saves and goes back.
+Press **Start** on a shelf. The menu is laid out like the GBA one: **Up** and **Down** choose, **A** or **Right** changes a setting, **Left** changes it back, and **B** saves and goes back. The bottom line says what each setting does, scrolling if it is long.
 
-- **Theme:** Dark is white on black, and Light is black on white. Game Boy Color also has Amber, Blue, Pink and Original, the EverDrive's green. An original Game Boy also has Standard, the EverDrive's own greys. Time of day is Light from 07:00 and Dark from 19:00.
-- **Case** (Game Boy Color): the console at the foot of the shelf: a Game Boy Color in Grape, Berry, Kiwi, Dandelion or Teal, or an Analogue Pocket in black or white.
-- **Pocket** (original Game Boy): shows an Analogue Pocket at the foot of the shelf instead.
-- **Font, Titles, Footer, Animation, Sounds, Wrap shelf:** each is a choice of two.
-- **Start:** the last game, the first shelf or the shelf you are on.
-- **Footer:** the time, and a name from `USERNAME.TXT` as above. The time changes when you move, not while you wait.
-- **Line colours** (Game Boy Color): many more colours in each cartridge label.
+- **Appearance → Theme:** Dark is white on black, and Light is black on white. Game Boy Color also has Amber, Blue, Pink and Original, the EverDrive's green. An original Game Boy also has Standard, the EverDrive's own greys. Time of day is Light from 07:00 and Dark from 19:00.
+- **Appearance → Case** (Game Boy Color): the console at the foot of the shelf: a Game Boy Color in Grape, Berry, Kiwi, Dandelion or Teal, or an Analogue Pocket in black or white.
+- **Appearance → Pocket** (original Game Boy): shows an Analogue Pocket at the foot of the shelf instead.
+- **Appearance → Line colours** (Game Boy Color): many more colours in each cartridge label.
+- **Animation, Wrap carousel, UI sounds, Show footer, Font, Show titles:** each is a choice of two.
+- **Start shelf:** open on the last game, the first shelf or this one, the shelf you are on.
+- **Show footer:** the time, and a name from `USERNAME.TXT` as above. The time changes when you move, not while you wait.
 - **Color games** (original Game Boy): off at first, which hides the `Games/GBC` folder and any favourites in it. Keep Game Boy Color games that also run on an original Game Boy in `Games/GB`.
-- **EverDrive menu:** the original menu, with its options, cheats, clock and recently played games.
+- **EverDrive settings:** the cartridge's own options: Cheats, Swap A/B, Hide GBCSYS (which also hides our art), Sys button and Pocket fix.
+  - **Clock and tools** opens the EverDrive's main menu, for setting the clock, cheats, recently played games and diagnostics.
+  - **Exit to stock OS** leaves Amoleo OS for Krikzz's own file browser until you power off.
 
 Settings and favourites are kept on the card, in `GBCSYS`. There is room for 32 favourites.
 

@@ -13,7 +13,8 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 from emulate import A, B, DISK_WRITE, DOWN, LEFT, MOUNT, RIGHT, SELECT, START, UP, Card, Console    # noqa: E402,F401
-from patch_screen import build                                                                  # noqa: E402
+from patch_screen import build, companion, filled, restoring                                                                  # noqa: E402
+import help_text                                                                                # noqa: E402
 import gbc_art                                                                                  # noqa: E402
 import make_x7_box                                                                              # noqa: E402
 import make_x7_manual                                                                           # noqa: E402
@@ -47,7 +48,7 @@ class Shown(Console):
     def frame(self):                            # what the wait does in every frame
         kept = dict(self.r), self.z, self.n, self.hc, self.cy, self.sp
         self.push(0xfff2)
-        pc = SYM['frame']
+        pc = self.word(0x1fd9)      # `frame`, or the stock wait once the stock OS is back
         while pc != 0xfff2:
             pc = self.step(pc)
         self.r = dict(kept[0])
@@ -61,14 +62,16 @@ class Shown(Console):
 
 
 def rom():
-    global ROM, SYM
-    ROM, SYM = build(Path('out/GBCOS.BIN').read_bytes())
+    global STOCK, ROM, SYM, MENU
+    STOCK = Path('out/GBCOS.BIN').read_bytes()
+    ROM, SYM = build(STOCK)
+    MENU = filled(*companion(STOCK, ROM, SYM), STOCK)
 
 
 def tree(shelves, versions=None, tags=None, extra=None, registry=True):
     """shelves: {system: {shelf: [game]}}. A game called "No ..." has no art."""
     x7, n = {}, 0
-    out = {'GBCSYS': {'GBCOS.BIN': b'x' * 1024}, 'Games': {}, 'SYSTEM': {'SLOT': {'CARTS': {'X7': x7}}}}
+    out = {'GBCSYS': {'GBCOS.BIN': b'x' * 1024, 'AMOLEOOS.BIN': MENU}, 'Games': {}, 'SYSTEM': {'SLOT': {'CARTS': {'X7': x7}}}}
     if registry:
         out['GBCSYS']['REGISTRY.BIN'] = bytes(512)
     for system, all_of in shelves.items():
@@ -118,8 +121,23 @@ def colours(box, least):
     return check
 
 
-def menu(n):
-    return [START] + [DOWN] * n + [A]
+ROWS = 'Appearance', 'Animation', 'Wrap', 'UI sounds', 'Start shelf', 'Show footer', 'Font', 'Show titles', 'Color games', 'Favourites', 'EverDrive', 'Help', 'About'
+
+
+def menu(row, colour):
+    """Start, down to a row of the menu, and A."""
+    rows = [name for name in ROWS if name != 'Color games' or not colour]
+    return [START] + [DOWN] * rows.index(row) + [A]
+
+
+def fits(c):
+    """The menu's title and rows are where they always are, whatever they are set to."""
+    raw = c.mem[0xc145:0xc145 + 360]
+    lines = [bytes(b & 127 for b in raw[y * 20:y * 20 + 20]).decode() for y in range(18)]
+    assert lines[1].strip() and not any(lines[y].strip() for y in (0, 2, 4, 6, 8, 10, 12, 14, 15, 16)), lines
+    assert all(line[0] == line[19] == ' ' for line in lines[:17]), lines
+    bars = [y for y in range(18) if all(b & 128 for b in raw[y * 20:y * 20 + 20])]
+    assert len(bars) == 1 and bars[0] in (3, 5, 7, 9, 11, 13) and sum(b >> 7 for b in raw) == 20, bars
 
 
 SHELF = {'GB': {'Backups': ['Tetris', 'Wario Land', 'Zelda'], 'Extras': ['Homebrew One', 'Homebrew Two']},
@@ -135,7 +153,7 @@ def no_letters(c):
 def shelf(colour):
     go(tree(SHELF), [see('Tetris'), colours(CART, 3), RIGHT, see('Wario Land'), RIGHT, see('Zelda'), RIGHT, see('Tetris'),
                      LEFT, see('Zelda'), DOWN, see(['Extras', 'Homebrew One']),
-                     *([] if colour else menu(11) + [see('Color games: On'), B]), DOWN, see(['GBC', 'No Art Here']),
+                     *([] if colour else menu('Color games', colour) + [see('Color games     On'), B]), DOWN, see(['GBC', 'No Art Here']),
                      RIGHT, see('Shantae'), colours(CART, 3),
                      no_letters, B, see('No Art')], colour)
 
@@ -151,25 +169,25 @@ def color_games(colour):
         found.append(bytes(c.mem[0xbca0:0xbcac]) + bytes(c.mem[at:at + 4]))
     go(card, [RIGHT, see('Wario Land'), SELECT, *[DOWN] * 4, A, UP, see('GBC'), RIGHT, see('Shantae'), here,
               SELECT, *[DOWN] * 4, A, LEFT, SELECT, *[DOWN] * 4, A, DOWN, RIGHT, RIGHT, see('Zelda'), SELECT, *[DOWN] * 4, A,
-              *menu(0), see(['Wario Land', 'Shantae', 'No Art Here', 'Zelda'])], True)
+              *menu('Favourites', True), see(['Wario Land', 'Shantae', 'No Art Here', 'Zelda'])], True)
     gone = [] if colour else ['Shantae', 'No Art Here']
     kept = ['Wario Land', 'Zelda'] + (['Shantae', 'No Art Here'] if colour else [])
-    go(card, [*menu(0), see(kept, *gone), DOWN, *([DOWN] * 2 if colour else []), A, see('Zelda', 'GBC')], colour)
+    go(card, [*menu('Favourites', colour), see(kept, *gone), DOWN, *([DOWN] * 2 if colour else []), A, see('Zelda', 'GBC')], colour)
     if colour:
         return
     go(card, [see(['GB', 'Tetris'], 'GBC'), UP, see(['Extras', 'Homebrew One']), DOWN, see(['Backups', 'Tetris'], 'GBC'),
-              DOWN, DOWN, see(['Backups', 'Tetris'], 'GBC'), START, see(['Color games: Off', 'Pocket: Off'], 'Line colours', 'Case')], False)
+              DOWN, DOWN, see(['Backups', 'Tetris'], 'GBC'), START, *[DOWN] * 8, see('Color games    Off'), *[UP] * 8, A, see('Theme', 'Line colours', 'Case'), see('Pocket         Off')], False)
     # shown, and hidden again while on one of its shelves
-    go(card, [*menu(11), see('Color games: On'), UP, see('Color games: On'), DOWN, *[UP] * 11, A, see(['Wario Land', 'Shantae', 'Zelda']),
+    go(card, [*menu('Color games', False), see('Color games     On'), DOWN, see('Color games     On'), A, see(['Wario Land', 'Shantae', 'Zelda']),
               B, B, see('Tetris'), DOWN, DOWN, see(['GBC', 'No Art Here']), RIGHT, see('Shantae')], False)
-    go(card, [see('Tetris'), UP, see(['GBC', 'No Art Here']), *menu(11), see('Color games: Off'), B, see('No Art Here'),
+    go(card, [see('Tetris'), UP, see(['GBC', 'No Art Here']), *menu('Color games', False), see('Color games    Off'), B, see('No Art Here'),
               DOWN, see(['Backups', 'Tetris'], 'GBC')], False)
     # the last game played, or the pinned shelf, is a Color one
     recent = Card({**data, 'GBCSYS': {**data['GBCSYS'], 'recentlist.bin': (bytes(0xc8) + b'\x5a\xa5' + found[0]).ljust(1024, b'\0')}})
     go(recent, [see(['GBC', 'Shantae'])], True)
     go(recent, [see(['GB', 'Tetris'], 'GBC'), RIGHT, see('Wario Land')], False)
     pin = Card(data)
-    go(pin, [UP, see('GBC'), *menu(8), A, see('Start: This one'), B], True)
+    go(pin, [UP, see('GBC'), *menu('Start shelf', True), A, see('Start shelf   This'), B], True)
     go(pin, [see(['GBC', 'No Art Here'])], True)
     go(pin, [see(['GB', 'Tetris'], 'GBC')], False)
     # and with nothing else on the card it stays
@@ -185,10 +203,10 @@ def lines_switch(colour):
 def favourites(colour):
     card = Card(tree(SHELF))
     go(card, [RIGHT, SELECT, see('Favourite', 'Unfavourite'), *[DOWN] * 4, A, see('Wario Land'),
-              START, A, see(['Favourites', 'Wario Land']), A, see('Wario Land')], colour)
-    go(card, [see('Tetris'), START, A, see('Wario Land'), A, see('Wario Land'), SELECT, see('Unfavourite'), *[DOWN] * 4, A,
-              START, A, see('None yet')], colour)
-    go(card, [START, A, see('None yet')], colour)
+              *menu('Favourites', colour), see(['Favourites', 'Wario Land']), A, see('Wario Land')], colour)
+    go(card, [see('Tetris'), *menu('Favourites', colour), see('Wario Land'), A, see('Wario Land'), SELECT, see('Unfavourite'), *[DOWN] * 4, A,
+              *menu('Favourites', colour), see('None yet'), B, see('Favourites', 'None yet'), fits, B, see('Wario Land')], colour)
+    go(card, [*menu('Favourites', colour), see('None yet')], colour)
 
 
 def many_favourites(colour):
@@ -200,7 +218,7 @@ def many_favourites(colour):
     path = bytes(c.mem[0xbca0:0xbcac])
     shelf_of['GBCSYS']['favourites.bin'] = b''.join(path + bytes(c.mem[ids + i * 4:ids + i * 4 + 4]) for i in range(13))
     shelf_of['GBCSYS']['favourites.bin'] += (path + b'\x99\x99\x01\0').ljust(512 - 13 * 16, b'\0')     # one that is gone
-    go(shelf_of, [LEFT, SELECT, *[DOWN] * 4, A, START, A, see(['Game A', 'Game L', 'More...'], 'Game M'), *[DOWN] * 12, A,
+    go(shelf_of, [LEFT, SELECT, *[DOWN] * 4, A, *menu('Favourites', colour), see(['Game A', 'Game L', 'More...'], 'Game M'), *[DOWN] * 12, A,
        see(['Game M', 'Game N'], 'Game A', 'Original'), DOWN, DOWN, A, see('Game N')], colour)
 
 
@@ -224,7 +242,7 @@ def tags(colour):
     go(alone, [lambda c: strips.append(c.picture().crop((0, 8, 160, 16))), icons(3)], colour)
     _same(strips[0].tobytes() == strips[1].tobytes(), not colour)
     go(tree({'GB': {'Backups': games}}, {games[1]: ['[Japan]', 'Rev A [USA]']}, marks),
-       [see('Adventure Island', '3DS'), icons(3), SELECT, *[DOWN] * 4, A, START, A, see('Adventure Island', '['), B, B,
+       [see('Adventure Island', '3DS'), icons(3), SELECT, *[DOWN] * 4, A, *menu('Favourites', colour), see('Adventure Island', '['), B, B,
         RIGHT, see('Pinball'), icons(5), A, see(['Pinball', 'Original'], 'Pinball.gb'), RIGHT, see('Rev A', 'USA'), RIGHT, see('Original', 'Japan'),
         B, see('Pinball')], colour)
 
@@ -291,8 +309,9 @@ def split(colour):
 def dot(colour):
     """The mark for line colours off, on Color only."""
     mark = lambda want: lambda c: _same(sum(p[0] > 200 and p[1] < 60 and p[2] > 200 for p in c.picture().crop((150, 0, 160, 8)).getdata()), want)
+    lines = [*menu('Appearance', colour), DOWN, DOWN, A, see('Line colours'), B, B]
     if colour:
-        go(tree(SHELF), [mark(0), *menu(11), B, mark(16), RIGHT, mark(16), *menu(11), B, mark(0)], colour)
+        go(tree(SHELF), [mark(0), *lines, mark(16), RIGHT, mark(16), *lines, mark(0)], colour)
 
 
 def scrolling(colour):
@@ -310,32 +329,144 @@ def scrolling(colour):
 
 def settings(colour):
     card = Card(tree(SHELF, extra={'USERNAME.TXT': b'Player\r\n'}))
-    c = go(card, [see(['Tetris', 'Player', '18:42']), *menu(1), B, *menu(2), see('Thin'), B, *menu(3), B, see('Player', 'Tetris'),
-                  *menu(4), B, see('Backups', 'Player', '18:42'), *menu(5), B, *menu(7), B, LEFT, *menu(8), see('Start: 1st shelf'), B], colour)
+    row = lambda name: menu(name, colour)
+    c = go(card, [see(['Tetris', 'Player', '18:42']), *row('Font'), see('Thin'), fits, LEFT, see('Chunky'), fits, RIGHT, B, *row('Show titles'), B, see('Player', 'Tetris'),
+                  *row('Show footer'), B, see('Backups', 'Player', '18:42'), *row('Animation'), see('Animation      Off'), B, *row('Wrap'), B, LEFT,
+                  *row('Start shelf'), see('Start shelf  First'), fits, B], colour)
     before = bytes(c.mem[SETTINGS:SETTINGS + 16])
     assert before[0] == 0xa7 and before[1] & 0x3f, before.hex()
     c = go(card, [see('Backups', 'Player', 'Tetris')], colour)
     _same(bytes(c.mem[SETTINGS:SETTINGS + 16]), before)
 
 
+def menu_rows(colour):
+    """Up from the first row is the last, every row keeps to its place, and a page comes back to its row."""
+    keys = [START, fits, UP, see('About'), fits, DOWN, see('Appearance')]
+    for _ in range(len(ROWS) - colour):
+        keys += [DOWN, fits]
+    keys += [see('Appearance'), A, fits, see(['Appearance', 'Theme'], 'Settings'), B, see('Settings')]
+    go(tree(SHELF), keys + [LEFT, see('Settings'), B, see('Tetris')], colour)
+
+
 def pinned(colour):
     card = Card(tree(SHELF))
-    go(card, [DOWN, see('Extras'), *menu(8), A, see('Start: '), B], colour)
+    go(card, [DOWN, see('Extras'), *menu('Start shelf', colour), A, see('Start shelf   This'), B], colour)
     go(card, [see(['Extras', 'Homebrew One'])], colour)
 
 
 def themes(colour):
     names = ('Light', 'Amber', 'Blue', 'Pink', 'Original', 'Time of day', 'Dark') if colour else ('Light', 'Dark', 'Time of day', 'Standard')
-    keys = [START, DOWN]
+    keys = menu('Appearance', colour)
     for name in names:
-        keys += [A, see('Theme: ' + name)]
-    go(tree(SHELF), keys + [B, see('Tetris')], colour)
+        keys += [A, see('Theme' + name.rjust(13)), fits]
+    for name in names[-2::-1]:
+        keys += [LEFT, see('Theme' + name.rjust(13))]
+    if colour:
+        for name in ('Berry', 'Kiwi', 'Dandelion', 'Teal', 'Pocket Black', 'Pocket White', 'Grape'):
+            keys += [DOWN, RIGHT, see('Case' + name.rjust(14)), fits, UP]
+    else:
+        keys += [DOWN, LEFT, see('Pocket          On'), LEFT, see('Pocket         Off')]
+    go(tree(SHELF), keys + [B, B, see('Tetris')], colour)
+
+
+def says(words, film=False):
+    """The help line: these words. film: watch it scroll to the last letter while the menu above stays put."""
+    from PIL import ImageChops
+
+    def check(c):
+        row = lambda: bytes(c.mem[0xc299:0xc2ad]).decode('latin1')
+        if len(words) <= 20:
+            _same(row().strip(), words)
+            return
+        _same(row(), words[:20])
+        at = c.mem[0xffc0] | c.mem[0xffc1] << 8
+        _same(bytes(c.mem[at:at + c.mem[0xfff2]]).decode('latin1'), words)
+        if not film:
+            return
+        still, end = c.picture().crop((0, 0, 160, 136)), 8 * (len(words) - 20)
+        far = waited = 0
+        for _ in range(60 + 2 * end + 10):
+            Shown.frame(c)
+            at = c.mem[0xfff3] * 8 + c.mem[0xffcc]
+            assert far <= at <= far + 1, f'from {far} to {at}'
+            waited += at == 0
+            if at != far and at in (3, end // 16 * 8 + 5, end - 1):
+                assert not ImageChops.difference(c.picture().crop((0, 0, 160, 136)), still).getbbox(), 'the menu moved'
+            far = at
+            if c.mem[0xfff6]:
+                break
+        _same(far, end)
+        assert 55 < waited < 65, f'{waited} frames before it moved'
+        Shown.frame(c)
+        Shown.frame(c)
+        _same(row(), words[-20:])
+        shown = c.picture().crop((0, 136, 160, 144))
+        c.vram[0][0x1a20:0x1a34] = words[-20:].encode()
+        Shown.frame(c)
+        Shown.frame(c)
+        assert shown.tobytes() == c.picture().crop((0, 136, 160, 144)).tobytes(), 'the end is not in place'
+        for _ in range(70):
+            Shown.frame(c)
+        assert row() == words[:20], 'it did not start again'
+    return check
+
+
+def no_help(c):
+    assert not c.mem[0xffa7] and c.mem[0xffef] != 135, 'the help line is still on'
+
+
+def each_line(lines):
+    """Down a menu, reading each line's help; all scroll alike, so only the longest is watched."""
+    return [key for words in lines for key in (says(words, words == max(lines, key=len)), DOWN)][:-1]
+
+
+def start_help_1(colour):                       # in parts, which run side by side
+    """Every line of Start's menu says what it does."""
+    lines = help_text.START[:13] if not colour else help_text.START[:8] + help_text.START[9:13]
+    go(tree(SHELF), [START, *each_line(lines), B, see('Tetris'), no_help], colour)
+
+
+def start_help_2(colour):
+    """And of its pages."""
+    lines = help_text.START
+    go(tree(SHELF), [*menu('Appearance', colour), *each_line(lines[13:16] if colour else [lines[13], lines[23]]), B, says(lines[0]), B,
+                     *menu('EverDrive', colour), *each_line(lines[16:23]), B, B, see('Tetris'), no_help], colour)
+
+
+def select_help(colour, first, last):
+    """And every line of Select's, for a game with a box and a manual."""
+    data = tree(SHELF)
+    name = gbc_art.file_name('Tetris')[:8]
+    data['SYSTEM']['SLOT']['BOXES'] = {'X7': {name: {f'{kind}FZ.BIN': bytes(8192) for kind in ('SCREEN', 'SHADES')}}}
+    data['SYSTEM']['SLOT']['MANUALS'] = {'X7': {name: {'MANPAGES.BIN': bytes([1, 1]) + bytes(510)}}}
+    go(data, [SELECT, *[DOWN] * first, *each_line(help_text.SELECT[first:last]), B, see('Tetris'), no_help], colour)
+
+
+def select_help_1(colour):
+    select_help(colour, 0, 4)
+
+
+def select_help_2(colour):
+    select_help(colour, 4, 7)
+
+
+def select_help_plain(colour):
+    """Without them, Favourite is the fifth line and still has its own words."""
+    go(tree(SHELF), [SELECT, *[DOWN] * 4, says(help_text.SELECT[6]), A, see('Tetris'), no_help], colour)
+
+
+def help_comes_and_goes(colour):
+    """The pages opened from the menu have no help line, and it is back after them."""
+    lines = help_text.START
+    go(tree(SHELF), [RIGHT, SELECT, *[DOWN] * 4, A, *menu('Favourites', colour), no_help, see(['Favourites', 'Wario Land']), B, says(lines[9]), B, see('Wario Land'), no_help,
+                     *menu('Help', colour), no_help, see('On the shelf'), B, says(lines[11]), B, see('Wario Land'), no_help], colour)
 
 
 def consoles(colour):
     """Each console at the foot of the shelf, and that it is still there after a power cycle and among versions."""
     names = ['Berry', 'Kiwi', 'Dandelion', 'Teal', 'Pocket Black', 'Pocket White', 'Grape'] if colour else ['On', 'Off']
-    word, line = ('Case: ', 12) if colour else ('Pocket: ', 12)
+    word = 'Case' if colour else 'Pocket'
+    line = [*menu('Appearance', colour), DOWN, A]
     seen, card = [], Card(tree(SHELF, {'Wario Land': ['Japan']}))
     foot = lambda c: c.picture().crop((0, 120, 160, 144))
 
@@ -348,24 +479,66 @@ def consoles(colour):
         assert len(set(im.crop((8, 9, 152, 10)).getdata())) == 1 and im.getpixel((8, 9)) != im.getpixel((8, 10)), 'no ribs'
     keys = [look]
     for name in names:
-        keys += [*menu(line), see(word + name), B, look, *([pocket] if name in ('Pocket Black', 'Pocket White', 'On') else [])]
+        keys += [*line, see(word + name.rjust(18 - len(word))), fits, B, B, look, *([pocket] if name in ('Pocket Black', 'Pocket White', 'On') else [])]
     go(card, keys, colour)
     assert seen[0].tobytes() == seen[-1].tobytes(), 'the first console came back different'
     _same(len({im.tobytes() for im in seen}), len(names))
 
     def same(c):
         assert foot(c).tobytes() == seen[5 if colour else 1].tobytes(), 'the console changed'
-    go(card, [key for _ in range(5 if colour else 1) for key in (*menu(line), B)], colour)
+    go(card, [key for _ in range(5 if colour else 1) for key in (*line, B, B)], colour)
     go(card, [same, RIGHT, see('Wario Land'), same, A, see('Original'), same, B, same, DOWN, same], colour)
 
 
 def help_pages(colour):
-    go(tree(SHELF), [*menu(9), see('On the shelf'), A, see('Settings'), A, see('slot. advance'), A,
-                     see('Theme'), B, see('Tetris'), *menu(10), see('Recently Played'), B, see('Tetris')], colour)
+    go(tree(SHELF), [*menu('Help', colour), see('On the shelf'), A, see(['Settings', 'Help']), DOWN, A, see('slot. advance'), A,
+                     see('About'), B, see('Tetris')], colour)
+
+
+def everdrive(colour):
+    """The OS's own switches are the bytes its Options page changes, kept on the card; the stock menu is there too."""
+    card = Card(tree(SHELF))
+    switches = lambda c: list(c.mem[0xc02d:0xc032])
+    page = menu('EverDrive', colour)
+    c = go(card, [*page, see(['EverDrive settings', 'Cheats         Off']), fits, A, see('Cheats          On'), DOWN, DOWN, DOWN, RIGHT,
+                  see('Sys button      On'), fits, B, see(['Settings', 'EverDrive']), B, see('Tetris'),
+                  *page, *[DOWN] * 5, see('Clock and tools'), A, see(['Main Menu', 'Recently Played']), A, see(['Cheats     : on', 'Sys Button : on', 'Swap A/B   : off']),
+                  B, B, see('Tetris')], colour)
+    _same(switches(c), [1, 0, 0, 1, 0])
+    assert any(card.sectors[n][2:7] == bytes([1, 0, 0, 1, 0]) for n in c.writes), 'not on the card'
+
+
+def stock_os(colour):
+    """The way out leaves nothing of ours in the OS that matters, and our settings as they were."""
+    kept = []
+
+    def whole(c):
+        parts = {**c.banks, c.mem[0xbd08]: c.mem[0xa000:0xbd00]}
+        for at, length in restoring(STOCK, ROM, SYM):
+            now = c.mem[at:at + length] if at < 0x8000 else parts[at // 0x2000][at % 0x2000:at % 0x2000 + length]
+            assert now == STOCK[at:at + length], f'{at:05x} is still ours'
+        _same(c.mem[0xffff], 0)
+        _same(bytes(c.mem[SETTINGS:SETTINGS + 16]), kept[0])
+    keep = lambda c: kept.append(bytes(c.mem[SETTINGS:SETTINGS + 16]))
+    # the made-up card has no settings the OS knows, and no clock: it says so, once each
+    go(tree(SHELF), [*menu('Font', colour), keep, B, *menu('EverDrive', colour), UP, see('Exit to stock OS'), A, see('Settings reset'), A, see('Battery'), A,      # and it opens in the folder our shelf was
+                     whole, see(['Page: 1 of 1', 'Tetris', 'Wario Land']), SELECT, see('Main Menu'), B, see('Zelda'), B, see(['Backups', 'Extras'], 'Zelda'), B, see(['GB', 'GBC']), B,
+                     see(['Games', 'SYSTEM', 'GBCSYS']), DOWN, A, whole], colour)
+
+
+def menu_file(colour):
+    """Without its file, or with another build's, Start opens the stock menu instead."""
+    for file in (None, MENU[:2] + b'\0\0' + MENU[4:], MENU[:700]):
+        card = tree(SHELF)
+        if file is None:
+            del card['GBCSYS']['AMOLEOOS.BIN']
+        else:
+            card['GBCSYS']['AMOLEOOS.BIN'] = file
+        go(card, [see('Tetris'), START, see('Main Menu'), B, see('Tetris'), RIGHT, see('Wario Land')], colour)
 
 
 def fresh_card(colour):
-    go(tree(SHELF, registry=False), [see('Tetris'), *menu(1), B, see('Tetris'), RIGHT, see('Wario Land')], colour)
+    go(tree(SHELF, registry=False), [see('Tetris'), *menu('Font', colour), B, see('Tetris'), RIGHT, see('Wario Land')], colour)
 
 
 def viewers(colour):
@@ -736,7 +909,7 @@ def starting(colour):
     assert down > 70, f'only went {down} lines down'
 
 
-SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, pinned, themes, consoles, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
+SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd,
              sorting, ring, holding, starting]
 
 
