@@ -615,7 +615,10 @@ def manual(colour):
 def boxes(made, code=None):
     """Tetris's box files, and the file that turns the box smoothly unless this is a `stepped` run."""
     code = (b'' if STEPPED else SPIN) if code is None else code
-    return {'X7': {gbc_art.file_name('Tetris')[:8]: made, **({'TURNCODE.BIN': code} if code else {})}}
+    # as many boxes, and files for one, as a real card has: the OS lists them all to open a file
+    made = {**made, **{f'OTHER{n:03}.BIN': b'' for n in range(max(0, 180 - len(made)))}}
+    others = {f'{n:08X}': {} for n in range(300)}
+    return {'X7': {**others, gbc_art.file_name('Tetris')[:8]: made, **({'TURNCODE.BIN': code} if code else {})}}
 
 
 def stepped(check):
@@ -980,7 +983,8 @@ def turning_box(presses, code, before=(), after=None):
     data = tree(SHELF)
     data['SYSTEM']['SLOT']['BOXES'] = boxes(made, code)
     try:
-        go(data, [*before, SELECT, *[DOWN] * 4, A, see('Tetris'), *(after or [RIGHT, see('Wario Land')])], True, [0], 0)
+        left_tilted = lambda c: c.mem.__setitem__(0xd5b6, 36)       # or whatever was there at power on
+        go(data, [*before, left_tilted, SELECT, *[DOWN] * 4, A, see('Tetris'), *(after or [RIGHT, see('Wario Land')])], True, [0], 0)
     finally:
         Shown.step = step
     assert not presses, f'{len(presses)} were never pressed'

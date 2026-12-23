@@ -15,6 +15,7 @@
 ;   banks 3-5, 0-11      a copy of de00-df7f there, which a flat picture's line colours go over
 ;   banks 6-7, 0-12      the top and underside, which `ends` swaps with de00-df8f while it reads them
 ; c800 and c900 are tile columns being drawn and copied. The game's own list of files is before them.
+; Opening any file writes over all of this: `keep_code` in screen.asm puts it away meanwhile.
 
 piece_start:                ; at d200, from the file's first sector: is it all right to go on?
     ld a,[$d5e9]
@@ -56,6 +57,8 @@ read_on:
     ld a,d
     cp $d0
     jr c,read_on
+    ld a,$40                ; screen.asm looks after this code from now on, and sends the drawing
+    ld [$d5b4],a            ; here once the faces are in
     jp $c900
 
 piece_tables:               ; at c8c0, past the first tile column being drawn
@@ -218,8 +221,6 @@ ld_kept:
     ld a,1
     ldh [$70],a
     ld [$d5b2],a
-    ld a,$40                ; screen.asm sends the drawing here from now on
-    ld [$d5b4],a
     ld c,6                  ; the top and underside, if the art is new enough to have them
 ld_end:
     push bc

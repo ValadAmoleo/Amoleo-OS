@@ -3233,6 +3233,8 @@ offer:                      ; c = 5, from the launch menu: hl = its window, kept
     call roomy
     ret nc
     push hl
+    xor a                   ; upright: the last box may have been left tilted
+    ld [$d5b6],a
     call hash_game
     jr nz,no_offer
     ld hl,sp+10             ; past hl, far's two words and game_menu's two returns
@@ -3595,6 +3597,7 @@ view_exit:                  ; the launch menu closes next, and the shelf is draw
     jp z,grey_exit
     call black_all
     xor a
+    ld [$d5b4],a            ; spin.asm's code is not needed any more
     ldh [$43],a
     call vblank_line
     ldh a,[$40]
@@ -4088,6 +4091,8 @@ open_file:                  ; open the file named at d400; z when open
     or a
     ret
 put_away:                   ; opening a file uses the list and the folder's state
+    ld c,16                 ; and runs over spin.asm's code
+    call far6
     ld a,$90
 put_away_at:                ; a = 98: an original Game Boy's turning box is at 9000
     push af
@@ -4100,6 +4105,8 @@ put_away_at:                ; a = 98: an original Game Boy's turning box is at 9
     ld e,0
     jp park
 bring_back:
+    ld c,17
+    call far6
     ld a,$90
 bring_back_at:
     push af
@@ -5631,6 +5638,59 @@ part6:
     dw part6,our_menu,settings_in,decorate,fav_toggle,fav_line,hash_name6,make_path6
     dw from_start,hash_more,show_sides6,clear_sides6
     dw side_greys,console_off,console_now,cache_find
+    dw keep_code,give_code
+; To open a file the OS lists each folder on the way from c6f3 up, 4 bytes an entry: over spin.asm's
+; code once there are more than some 67 boxes, or files for one. So that waits in video memory bank 1,
+; past the game's own list: c8c0-ca0f and ca80-cfff at 9130-97ff. d5b4 is 40 with it in place, 41 without.
+keep_code:                  ; 16
+    ld a,[$ca80]            ; `jp go`: d5b4 may be anything after power on
+    cp $c3
+    ret nz
+    ld e,$40
+    jr code_move
+give_code:                  ; 17
+    ld e,$41
+code_move:
+    ldh a,[$4f]
+    inc a
+    ret z
+    ld hl,$d5b4
+    ld a,[hl]
+    cp e
+    ret nz
+    xor 1
+    ld [hl],a
+    ld d,a                  ; odd: to video memory
+    ld a,1
+    ldh [$4f],a
+    ld hl,$9130
+    ld bc,$c8c0
+code_byte:
+    call vwait
+    bit 0,d
+    jr z,code_back
+    ld a,[bc]
+    ld [hl+],a
+    jr code_next
+code_back:
+    ld a,[hl+]
+    ld [bc],a
+code_next:
+    inc bc
+    ld a,c
+    cp $10
+    jr nz,code_on
+    ld a,b
+    cp $ca
+    jr nz,code_on
+    ld c,$80
+code_on:
+    ld a,b
+    cp $d0
+    jr nz,code_byte
+    xor a
+    ldh [$4f],a
+    ret
 cache_find:                 ; the hash at ffbc: sets ffab, and gives it a place if it has none
     ld hl,$ffac
 find_art:

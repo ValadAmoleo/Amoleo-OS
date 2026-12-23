@@ -315,7 +315,8 @@ the faces is always between two tiles, and SCX keeps the box in the middle, so w
 time. The two pictures are in rows 3-14 and 19-30 of the map; it always stops with the first showing,
 as tilting needs, and blanks the second before a tilt.
 
-It uses C800-CFFF, so it leaves a folder of 68 entries or more to the stepped turn (a game's folder never
+It uses C800-CFFF, which the OS lists folders over whenever it opens a file (4 bytes an entry from C6F3, so past
+some 67 boxes, or files for one): `keep_code` puts it in video memory bank 1 meanwhile. It leaves a folder of 68 entries or more to the stepped turn (a game's folder never
 has that many), all of work RAM banks 2-7 with the faces (what else is kept there is at the top of `spin.asm`), and
 `$40` in D5B4 to say it is in place. `draw_step` and `tilt_start` jump to it at CA80 and CA83.
 
