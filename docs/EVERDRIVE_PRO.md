@@ -343,8 +343,9 @@ The native CRT entry is wrapped only to set black and capture the display reques
 The native CRT still relocates into EWRAM;
 the veneer enters the ROM loader, which relocates the hook into IWRAM before IO.
 Native operations restart the native CRT first. The patched menu remains
-within its 256 KiB reservation. Frontend limits remain 512 games per shelf and
-filenames shorter than 100 bytes including extension.
+within its 256 KiB reservation. The frontend's own limits remain 512 games per shelf
+(300 is the most we support, for the GB X7's sake) and filenames shorter than 100
+bytes including extension.
 
 ## Build and tests
 
