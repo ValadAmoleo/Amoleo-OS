@@ -21,6 +21,7 @@ The two front ends have the same features. The only thing one has and the other 
 | Footer name and optional clock | Root `USERNAME.TXT`, 10 characters | Same |
 | Remember last system shelf and position; choose a start shelf | Yes | Yes |
 | L/R jumps by letter; hold L/R, or Select+L/R, changes system | Yes | Yes |
+| Hold B for a list of the shelf's letters | Yes | Yes |
 | Favourites: tap Select to add, hold Select to open the shelf; star on the cartridge | Yes | Yes |
 | Region flag and feature symbols from the game folder's tag files | Yes | Yes |
 | Hold Select to return; Start+Select for menu; rebinding | GBA Addon, GB/GBC | GBA with native IRQ patches, GB/GBC |

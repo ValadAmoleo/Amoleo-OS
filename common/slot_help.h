@@ -159,7 +159,7 @@ static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,u
         {"Select + L / R","Change system."},
         {"Select","Tap: game options. Hold: add a favourite, or go to Favourites."},
         {"A","Play the game. With other versions: Left/Right picks, A/Down plays, Up/B returns."},
-        {"B","Back. In Favourites, to the system you came from."},
+        {"B","Tap: back. In Favourites, to the system you came from. Hold 1 second: choose a letter to jump to."},
         {"Start","Open Settings."},
         {"In menus","Up/Down chooses. A or Left/Right changes. B goes back."}};
     const SlotHelpItem symbols[]={

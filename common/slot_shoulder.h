@@ -1,10 +1,13 @@
 /* L/R jump by first letter, or change system if held, both when let go. Select
    tapped opens the game's options; held, a menu for favourites, and Select held
    with L/R still changes system. A Select already held on arrival (the in-game
-   return shortcut) does nothing. The frontend provides Slot_ChangeShelf,
+   return shortcut) does nothing. B goes back when it is let go; held, it opens
+   the shelf's letters. The frontend provides Slot_ChangeShelf,
    Slot_ShowFavourites and Slot_FavouriteKey. */
 static void Slot_SelectTap(void);          /* slot_game_menu.h */
 static unsigned Slot_HoldMenu(void);
+static void Slot_LetterMenu(void);         /* slot_letters.h */
+static void Slot_LeaveFavourites(void);
 static unsigned Slot_Initial(unsigned index)
 {
     unsigned char c=(unsigned char)Slot_GameFilename(index)[0]; /* anything but a letter is one group */
@@ -35,6 +38,8 @@ static void Slot_JumpLetter(int direction)
 #define SLOT_SELECT_HOLD 60 /* one second */
 #define SLOT_SHOULDER_HOLD 60 /* one second */
 static unsigned slot_select_up,slot_select_alone,slot_select_since,slot_select_long;
+#define SLOT_BACK_HOLD 60 /* one second */
+static unsigned slot_back_up,slot_back_alone,slot_back_since;
 static unsigned slot_hold_key,slot_hold_since,slot_hold_long;
 /* 0: nothing to do. 1: redraw the shelf. 3: redraw, and the system changed. */
 static unsigned Slot_ShoulderKeys(unsigned down,unsigned held)
@@ -43,6 +48,17 @@ static unsigned Slot_ShoulderKeys(unsigned down,unsigned held)
     unsigned other=down&(KEY_A|KEY_B|KEY_START|KEY_UP|KEY_DOWN);
     if(slot_select_up && down&KEY_SELECT){slot_select_alone=1;slot_select_since=slot_vblanks;slot_select_long=0;}
     slot_select_up=!select;
+    if(slot_back_up && down&KEY_B){slot_back_alone=1;slot_back_since=slot_vblanks;}
+    slot_back_up=!(held&KEY_B);
+    if(slot_back_alone) {
+        if(held&~KEY_B) slot_back_alone=0; /* another button is held as well */
+        else if(!held) {
+            slot_back_alone=0;
+            if(slot_platform==SLOT_FAVOURITES){slot_toast=0;Slot_LeaveFavourites();return 3;}
+        } else if(slot_count && slot_vblanks-slot_back_since>=SLOT_BACK_HOLD) {
+            slot_back_alone=0;slot_toast=0;Slot_LetterMenu();return 1;
+        }
+    }
     if(other) slot_select_alone=slot_hold_key=0; /* neither was on its own */
     if(down&(KEY_L|KEY_R)) {
         unsigned shown=slot_toast!=0;

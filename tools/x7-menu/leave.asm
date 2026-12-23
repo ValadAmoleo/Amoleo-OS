@@ -1,4 +1,4 @@
-; Back to the stock OS until the power goes off: the second half of GBCSYS/AMOLEOOS.BIN, in work
+; Back to the stock OS until the power goes off: the second part of GBCSYS/AMOLEOOS.BIN, in work
 ; RAM. The OS runs from cartridge memory, where it keeps flags of its own at 01f0. This writes the
 ; stock bytes back over what our patch changed (`records`, made by patch_screen.py from the
 ; user's own file) and starts it again; it sets up the screen itself. If that memory turns out to
