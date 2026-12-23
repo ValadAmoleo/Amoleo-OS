@@ -265,7 +265,7 @@ def stores(colour):
         return check
     look = [see('Alpha'), shown('3DS', 2, 1), RIGHT, see('Beta'), shown('STEAM', 0, 2), RIGHT, see('Gamma'), shown(None, 0, 0), LEFT, see('Beta'), shown('STEAM', 0, 2)]
     go(tree({'GB': {'Backups': list(games)}}, None, games), look, colour)
-    go(tree({'GB': {'Backups': list(games)}}, None, games), [START, DOWN, A, see('Theme: Light'), B, *look], colour)
+    go(tree({'GB': {'Backups': list(games)}}, None, games), [*menu('Appearance', colour), A, see('Theme' + 'Light'.rjust(13)), B, B, *look], colour)
     go(tree({'GB': {'Backups': list(games)[:1]}}, None, games), [shown('3DS', 2, 1)], colour)
     # and with the line colours off
     go(tree({'GB': {'Backups': list(games)}}, None, games), [SELECT, RIGHT, see('Beta'), shown('STEAM', 0, 2)], colour, [4, 4, 4, 12, 12, 12, 0, 0, 0])

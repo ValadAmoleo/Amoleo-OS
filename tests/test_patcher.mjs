@@ -30,6 +30,10 @@ for (const [to, from, length] of x7.made[0].copies) {
   assert.deepEqual(made[0].data.subarray(to, to + length), stock.subarray(from, from + length));
 }
 
+// the smooth turn's code is a plain download, from the same build
+assert.deepEqual(x7.files.map(f => f.path), ['SYSTEM/SLOT/BOXES/X7/TURNCODE.BIN']);
+assert.equal(await sha256(readFileSync(new URL(x7.files[0].url, site))), x7.files[0].sha256);
+
 assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
 const archive = zip([{ path: x7.path, data: patched }, ...made]);
 writeFileSync(new URL('patcher-test.zip', site), archive);

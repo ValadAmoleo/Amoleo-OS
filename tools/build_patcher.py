@@ -50,14 +50,17 @@ def encoded(runs):
     return [[at, base64.b64encode(data).decode()] for at, data in runs]
 
 
-def x7(stock_path):
+def x7(stock_path, site):
     stock = stock_path.read_bytes()
     patched, symbols = patch_screen.build(stock)
     blank, copies = patch_screen.companion(stock, patched, symbols)
     assert all(not any(blank[to:to + length]) for to, _, length in copies)
+    turn = patch_screen.spin(patched, symbols)                  # all ours: see spin.asm
+    (site / 'TURNCODE.BIN').write_bytes(turn)
     return {'input': {'name': 'GBCOS.BIN', 'size': len(stock), 'sha256': sha(stock)},
             'path': 'GBCSYS/GBCOS.BIN', 'sha256': sha(patched),
-            'runs': encoded(changed_runs(stock, patched)), 'files': [],
+            'runs': encoded(changed_runs(stock, patched)),
+            'files': [{'url': 'TURNCODE.BIN', 'path': patch_screen.SPIN_PATH, 'sha256': sha(turn)}],
             # the menu's own file: the page fills in the stock bytes from the user's copy
             'made': [{'path': patch_screen.MENU_PATH, 'data': base64.b64encode(blank).decode(), 'copies': copies,
                       'sha256': sha(patch_screen.filled(blank, copies, stock))}]}
@@ -106,7 +109,7 @@ def main():
     (site / '.nojekyll').write_bytes(b'')
     manifest = {'commit': git('rev-parse', 'HEAD'),
                 'modified': bool(git('status', '--porcelain', '--', *SOURCES)),
-                'carts': {'x7': x7(args.x7_stock), 'x5': x5(site)}}
+                'carts': {'x7': x7(args.x7_stock, site), 'x5': x5(site)}}
     (site / 'manifest.json').write_text(json.dumps(manifest, separators=(',', ':')), encoding='utf-8')
     for name, cart in manifest['carts'].items():
         print(name, len(cart['runs']), 'runs,', sum(len(base64.b64decode(d)) for _, d in cart['runs']), 'bytes')
