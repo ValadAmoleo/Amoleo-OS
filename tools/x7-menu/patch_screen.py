@@ -52,6 +52,12 @@ EXTRA = {6: (0xb30a, 512), 7: (0xb49d, 58), 9: (0xb663, 0)}
 FIXED = {'static': 0xc138, 'many': 0xff80}
 MENU, MENU_SIZE = 0xce00, 1536           # where the programs in the card's own file run, and room for each
 MENU_PATH = 'GBCSYS/AMOLEOOS.BIN'
+# spin.asm, in work RAM: its parts, where each runs and where its room ends. The first is read to D200
+# and reads the rest to C800-CFFF. `go` and `ends` are at the start of the last.
+SPIN = ('piece_start', 0xd200, 0xd400), ('piece_tables', 0xc8c0, 0xc900), ('piece_load', 0xc900, 0xca80), ('piece_turn', 0xca80, 0xd000)
+FIXED.update(spin_go=0xca80, spin_ends=0xca83, offsets=0xca00, offsets_low=0x00, offsets_high=0xca, kinds=0xc9c0, kinds_low=0xc0, kinds_high=0xc9)
+SPIN_PATH = 'SYSTEM/SLOT/BOXES/X7/TURNCODE.BIN'
+PART8 = set()                           # what is in part 8: `build` fills it in for `spin`
 LAUNCH = 0xabc7                         # A on a file: `ld hl,$bc03`, then the launch menu
 
 
@@ -174,12 +180,14 @@ def build(stock: bytes):
     for n, part in enumerate(parts[12:], 12):
         own = {name for other, number in zip(parts, number_of) if number == number_of[n] for name in re.findall(r'^(\w+):', other, flags=re.M)}
         for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', part, flags=re.M):
-            assert target in own or target in ('hl', 'c', 'z', 'nc', 'nz') or symbols[target] < 0x8000, f'{target} is not mapped when it is called'
+            assert target in own or target in ('hl', 'c', 'z', 'nc', 'nz') or symbols[target] < 0x8000 or 0xc000 <= symbols[target] < 0xe000, f'{target} is not mapped when it is called'
     # and ROM code, only itself or part 4 (which is mapped for it)
     names = [set(re.findall(r'^(\w+):', part, flags=re.M)) for part in parts]
     for n, part in enumerate(parts[:12]):
         for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', part, flags=re.M):
             assert not any(target in outside for outside, number in zip(names[12:], number_of[12:]) if number != 4), f'{target} is not mapped when it is called'
+    PART8.clear()
+    PART8.update(*(own for own, number in zip(names, number_of) if number == 8))
     d = bytearray(stock)
     fits = all(origin + len(blob) + (ATTRS if n == 2 else 0) <= limit for n, (origin, blob, limit) in enumerate(code, 1))
     assert set(d[off(SPARE):off(SPARE_END)]) == {0xff}, 'spare area is not blank'
@@ -355,8 +363,39 @@ def filled(blank, copies, stock):
     return bytes(whole)
 
 
+def spin(patched: bytes, symbols):
+    """TURNCODE.BIN, the smooth turning for this build and no other (see spin.asm)."""
+    source = (Path(__file__).parent / 'spin.asm').read_text(encoding='utf-8')
+    low = high = 0
+    for byte in patched[BANK8_AT:8 * 0x2000 + 0x1b00]:      # as piece_start works it out on the cart
+        carry, low = divmod(low + byte, 256)
+        high = high + carry & 255
+        high = (high << 1 | high >> 7) & 255
+    known = {**symbols, 'menu_sum_low': low, 'menu_sum_high': high}
+    pieces = [source[source.index(f'\n{name}:') + 1:] for name, _, _ in SPIN]
+    pieces = [text[:text.index(f'\n{SPIN[n + 1][0]}:')] if n + 1 < len(SPIN) else text for n, text in enumerate(pieces)]
+    everything = set(re.findall(r'^(\w+):', source, flags=re.M))
+    tables = assemble(pieces[1], SPIN[1][1], known)[1]
+    known.update({name: tables[name] for name in re.findall(r'^(\w+):', pieces[1], flags=re.M)})
+    out = bytearray(512 + 2048)             # the first sector, then C800-CFFF
+    for (name, start, end), text in zip(SPIN, pieces):
+        blob, labels = assemble(text, start, known)
+        own = set(re.findall(r'^(\w+):', text, flags=re.M))
+        for word in re.findall(r'[a-z_]\w+', re.sub(r';.*|^\w+:', '', text, flags=re.M)):
+            assert word in own or word not in everything or word in known, f'{name}: {word} is in another part'
+        for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', text, flags=re.M):
+            assert target in own or target in ('c', 'z', 'nc', 'nz') or symbols[target] < 0x8000 or target in PART8, f'spin.asm: {target} is not mapped'
+        assert name != 'piece_turn' or labels['ends'] == symbols['spin_ends'], '`ends` is not where screen.asm calls it'
+        print(f'{name}: {len(blob)} of {end - start} bytes at {start:04x}')
+        assert len(blob) <= end - start, f'{name} is too big'
+        at = 0 if start == 0xd200 else 512 + start - 0xc800
+        out[at:at + len(blob)] = blob
+    return bytes(out)
+
+
 if __name__ == '__main__':
     stock = Path('out/GBCOS.BIN').read_bytes()
     patched, symbols = build(stock)
     Path('out/GBCOS-screen.BIN').write_bytes(patched)
     Path('out/AMOLEOOS.BIN').write_bytes(filled(*companion(stock, patched, symbols), stock))
+    Path('out/TURNCODE.BIN').write_bytes(spin(patched, symbols))

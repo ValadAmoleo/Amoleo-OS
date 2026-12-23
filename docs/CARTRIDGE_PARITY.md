@@ -37,6 +37,7 @@ A separate patch to Krikzz's menu, with the same sliding shelf, scrolling titles
 
 - GBA games, per-game features and save types: the cartridge runs GB and GBC games directly.
 - Wood and Custom themes, and simple cartridges.
+- Box art turns smoothly on Color, with `TURNCODE.BIN` on the card, and in steps on an original Game Boy.
 - Box art turns and tilts, but not both at once: it tilts from the front or back only, up to the top or underside.
 - On an original Game Boy: colour, so no line colours and no choice of console colour.
 

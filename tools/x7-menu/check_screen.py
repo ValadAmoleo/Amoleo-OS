@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 from emulate import A, B, DISK_WRITE, DOWN, LEFT, MOUNT, RIGHT, SELECT, START, UP, Card, Console    # noqa: E402,F401
-from patch_screen import build, companion, filled, restoring                                                                  # noqa: E402
+from patch_screen import build, companion, filled, restoring, spin                                                                  # noqa: E402
 import help_text                                                                                # noqa: E402
 import gbc_art                                                                                  # noqa: E402
 import make_x7_box                                                                              # noqa: E402
@@ -62,10 +62,11 @@ class Shown(Console):
 
 
 def rom():
-    global STOCK, ROM, SYM, MENU
+    global STOCK, ROM, SYM, MENU, SPIN
     STOCK = Path('out/GBCOS.BIN').read_bytes()
     ROM, SYM = build(STOCK)
     MENU = filled(*companion(STOCK, ROM, SYM), STOCK)
+    SPIN = spin(ROM, SYM)
 
 
 def tree(shelves, versions=None, tags=None, extra=None, registry=True):
@@ -611,6 +612,25 @@ def manual(colour):
     assert ('PAGE002C.BIN' if colour else 'PAGE002G.BIN') in {name for name, _ in seen} and any(at for _, at in seen), seen
 
 
+def boxes(made, code=None):
+    """Tetris's box files, and the file that turns the box smoothly unless this is a `stepped` run."""
+    code = (b'' if STEPPED else SPIN) if code is None else code
+    return {'X7': {gbc_art.file_name('Tetris')[:8]: made, **({'TURNCODE.BIN': code} if code else {})}}
+
+
+def stepped(check):
+    """The same check without that file."""
+    def run(colour):
+        global STEPPED
+        STEPPED = True
+        check(colour)
+    run.__name__ = check.__name__ + '_stepped'
+    return run
+
+
+STEPPED = False
+
+
 def box(colour):
     """The box turns and tilts, is drawn on the cart at every angle, and shows a face's picture only on A."""
     from PIL import Image, ImageChops
@@ -699,7 +719,7 @@ def box(colour):
         return step(self, pc)
     Shown.step = watch
     data = tree(SHELF)
-    data['SYSTEM']['SLOT']['BOXES'] = {'X7': {gbc_art.file_name('Tetris')[:8]: made}}
+    data['SYSTEM']['SLOT']['BOXES'] = boxes(made)
     try:
         go(data, [SELECT] + [DOWN] * 4 + [A, see('Tetris'), RIGHT, see('Wario Land')], colour, [0], 0)
     finally:
@@ -736,7 +756,7 @@ def box_crossing(colour):
         return step(self, pc)
     Shown.step = watch
     data = tree(SHELF)
-    data['SYSTEM']['SLOT']['BOXES'] = {'X7': {gbc_art.file_name('Tetris')[:8]: made}}
+    data['SYSTEM']['SLOT']['BOXES'] = boxes(made)
     try:
         go(data, [SELECT] + [DOWN] * 4 + [A, see('Tetris'), RIGHT, see('Wario Land')], colour, [0], 0)
     finally:
@@ -775,7 +795,7 @@ def box_nearest(colour):
         return step(self, pc)
     Shown.step = watch
     data = tree(SHELF)
-    data['SYSTEM']['SLOT']['BOXES'] = {'X7': {gbc_art.file_name('Tetris')[:8]: files}}
+    data['SYSTEM']['SLOT']['BOXES'] = boxes(files)
     try:
         go(data, [SELECT] + [DOWN] * 4 + [A, see('Tetris'), RIGHT, see('Wario Land')], colour, [0], 0)
     finally:
@@ -808,7 +828,7 @@ def box_pictures(colour):
         return step(self, pc)
     Shown.step = watch
     data = tree(SHELF)
-    data['SYSTEM']['SLOT']['BOXES'] = {'X7': {gbc_art.file_name('Tetris')[:8]: made}}
+    data['SYSTEM']['SLOT']['BOXES'] = boxes(made)
     presses = list('RRRRLUDDRB')
     try:
         go(data, [SELECT] + [DOWN] * 4 + [A, see('Tetris'), RIGHT, see('Wario Land')], colour, [0], 0)
@@ -913,6 +933,88 @@ SCENARIOS = [shelf, color_games, lines_switch, walk, split, dot, scrolling, favo
              sorting, ring, holding, starting]
 
 
+def turning_box(presses, code):
+    """Each of `presses` in the box viewer, as what the pad says at each look, on a Color: for each of
+    the machine's waits (side, angle, picture, what was filmed on the way there)."""
+    sizes = dict(F=(280, 280), R=(48, 280), B=(280, 280), L=(48, 280), T=(280, 48), U=(280, 48))
+    faces = {k: drawing(*size, n) for n, (k, size) in enumerate(sizes.items())}
+    made = {'TURNDATA.BIN': make_x7_box.turn_data(faces), 'TURNFLAT.BIN': make_x7_box.turn_data(faces, 16),
+            'SCREENFZ.BIN': make_x7_box.encode(drawing(160, 144, 0))[0]}      # without a front there is no line for the viewer
+    seen, step, presses = [], Shown.step, list(presses) + [[PAD['B']]]
+
+    def watch(self, pc):
+        if self.mem[0xbd08] == 8 and pc == SYM['wait_press']:
+            self.pad, self.due = [0], 2
+        if self.mem[0xbd08] == 8 and pc == SYM['pressed'] and getattr(self, 'due', 0):
+            self.due -= 1
+            if not self.due:
+                film, self.film = self.film, []
+                seen.append((self.mem[0xd430], self.mem[0xd5b0], self.picture(), film, self.mem[0xd5b4] == 0x40))
+                self.pad = list(presses.pop(0)) if presses else [0]
+        return step(self, pc)
+    Shown.step = watch
+    data = tree(SHELF)
+    data['SYSTEM']['SLOT']['BOXES'] = boxes(made, code)
+    try:
+        go(data, [SELECT] + [DOWN] * 4 + [A, see('Tetris'), RIGHT, see('Wario Land')], True, [0], 0)
+    finally:
+        Shown.step = step
+    assert not presses, f'{len(presses)} were never pressed'
+    return seen
+
+
+def smooth(colour):
+    """The box turns through pictures between the angles, at a good rate, each whole; holding goes on."""
+    from PIL import ImageChops
+    R, L = [PAD['R']], [PAD['L']]
+    seen = turning_box([R, R * 4, L, [12], R, L], SPIN)
+    _same([(face, angle) for face, angle, *_ in seen], [(0, 0), (0, 1), (0, 5), (0, 4), (0, 4), (0, 5), (0, 4)])
+    assert all(run for *_, run in seen), 'it is not the file that turns it'
+    for n, steps in ((1, 1), (2, 4), (3, 1), (5, 1), (6, 1)):
+        film, kinds = seen[n][3], []
+        for im in film:
+            if not kinds or ImageChops.difference(im, kinds[-1]).getbbox():
+                kinds.append(im)
+        _same(len(kinds), 1 + 2 * steps)        # so none was half drawn, or changed while it was up
+        same = [not ImageChops.difference(im, kinds[-1]).getbbox() for im in film].index(True)
+        assert same <= 2 * steps * 4 + 3, f'{same} frames for {2 * steps} pictures'
+    for a, b in ((3, 1), (6, 4)):               # and the same angle looks the same both ways
+        if seen[a][:2] == seen[b][:2]:
+            assert not ImageChops.difference(seen[a][2], seen[b][2]).getbbox(), f'{seen[a][:2]} is not the same again'
+
+
+def smooth_faces(colour, start=()):
+    """Face on, the smooth turn's box is the stepped one's, but for a pixel's rounding."""
+    from PIL import ImageChops, ImageStat
+    R = [PAD['R']]
+    runs = [turning_box([*start, R * 7, R * 7], SPIN), turning_box([*start, *[R] * 14], b'')]
+    ends = [{face: im for face, angle, im, *_ in run[len(start):] if angle == 0} for run in runs]
+    _same([sorted(e) for e in ends], [[0, 1, 2]] * 2)
+    for face in ends[0]:
+        off = sum(ImageStat.Stat(ImageChops.difference(ends[0][face], ends[1][face])).mean) / 3
+        assert off < 6, f'side {face} is {off:.1f} off'
+
+
+def smooth_plain(colour):
+    """The same with the line colours switched off (Select + Start)."""
+    smooth_faces(colour, [[12]])
+
+
+def smooth_file(colour):
+    """A file from another build is not run: the box turns in steps."""
+    checks = [n + 1 for n in range(60) if SPIN[n] == 0xfe]      # the two halves of the sum it looks for
+    for spoilt in checks[-2:]:
+        code = bytearray(SPIN)
+        code[spoilt] ^= 1
+        seen = turning_box([[PAD['R']]], bytes(code))
+        _same([(face, angle, run) for face, angle, _, _, run in seen], [(0, 0, False), (0, 1, False)])
+
+
+box_stepped, box_crossing_stepped, box_nearest_stepped = map(stepped, (box, box_crossing, box_nearest))
+COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file]
+SCENARIOS += COLOR_ONLY         # an original Game Boy never uses the file
+
+
 def one(job):
     name, colour = job
     began = time.time()
@@ -928,7 +1030,8 @@ def one(job):
 
 
 if __name__ == '__main__':
-    jobs = [(s.__name__, colour) for s in SCENARIOS if not sys.argv[1:] or s.__name__ in sys.argv[1:] for colour in (True, False)]
+    jobs = [(s.__name__, colour) for s in SCENARIOS if not sys.argv[1:] or s.__name__ in sys.argv[1:] for colour in (True, False)
+            if colour or s not in COLOR_ONLY]
     failed = 0
     with ProcessPoolExecutor(min(len(jobs), max(1, (os.cpu_count() or 2) * 3 // 4))) as pool:
         for name, colour, wrong, took, said in pool.map(one, jobs):
