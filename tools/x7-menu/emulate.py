@@ -95,7 +95,12 @@ class Cpu:
         self.mem = bytearray(0x10000)
         self.mem[:0x8000] = rom[:0x8000]
         self.mem[0xa000:0xc000] = rom[0x8000:0xa000]
+        self.image, self.banks, self.mem[0xbd08] = rom, {}, 4    # part 4: the browser
+        self.mode = 2
+        self.sel = 0x10
+        self.pad = []                   # buttons held, one byte per look at the pad
         self.vram = [bytearray(0x2000), bytearray(0x2000)]
+        self.wbank, self.wrams = 1, {}      # work RAM bank at D000
         self.card, self.keys, self.vbk = card, list(keys), 0
         self.r = dict(a=0, b=0, c=0, d=0, e=0, h=0, l=0)
         self.z = self.n = self.hc = self.cy = 0
@@ -105,23 +110,46 @@ class Cpu:
     def read(self, a):
         if a == 0xff4f:
             return 0xfe | self.vbk
-        if a == 0xff41:
-            return 0
-        if a == 0xff44:
-            self.ly = (self.ly + 1) % 154
-            return self.ly
+        if a in (0xff41, 0xff44):          # each look moves the screen on: modes 2, 3, 0
+            self.mode = {2: 3, 3: 0, 0: 2}[self.mode]
+            if self.mode == 2:
+                self.ly = (self.ly + 1) % 154
+            return self.mode if a == 0xff41 else self.ly
+        if a == 0xff00:
+            held = self.pad[0] if self.pad else 0
+            return 0xff ^ (held >> 4 if self.sel == 0x20 else held & 15)
+        if a == 0xff0f:
+            return 1                        # vertical blank has always just begun
         if 0x8000 <= a < 0xa000:
             return self.vram[self.vbk][a - 0x8000]
         return self.mem[a]
 
     def write(self, a, v):
+        if a == 0xff00:
+            if v == 0x30 and self.pad:
+                self.pad.pop(0)             # one scripted look is over
+            self.sel = v
         v &= 0xff
+        if a == 0xff70:
+            new = v & 7 or 1
+            if new != self.wbank:
+                self.wrams[self.wbank] = self.mem[0xd000:0xe000]
+                self.mem[0xd000:0xe000] = self.wrams.get(new, bytes(0x1000))
+                self.wbank = new
         if a == 0xff4f:
             self.vbk = v & 1
         elif 0x8000 <= a < 0xa000:
             self.vram[self.vbk][a - 0x8000] = v
         elif a >= 0xa000:
+            if a == 0xbd08 and v != self.mem[a]:
+                self.switch(v)
             self.mem[a] = v
+
+    def switch(self, bank):
+        """Map another 8 KB part of the file at A000 (bc00-bcff goes with it)."""
+        self.banks[self.mem[0xbd08]] = self.mem[0xa000:0xbd00]
+        start = bank * 0x2000
+        self.mem[0xa000:0xbd00] = self.banks.get(bank, self.image[start:start + 0x1d00])
 
     def word(self, a):
         return self.read(a) | self.read(a + 1) << 8
@@ -156,6 +184,7 @@ class Cpu:
             self.r[n] = v & 0xff
 
     def push(self, v):
+        assert self.wbank == 1, 'stack used with another work RAM bank mapped'
         self.set_pair('sp', self.sp - 2)
         self.write(self.sp, v)
         self.write(self.sp + 1, v >> 8)
@@ -175,14 +204,18 @@ class Cpu:
         for _ in range(limit):
             if pc == stop:
                 return True
-            if pc == DISK_READ:
-                lo, hi, buf, count = (self.word(self.sp + i) for i in (2, 4, 6, 8))
+            # a patched menu jumps from the read to its spinner, which comes back 4 bytes
+            # in with the stack already opened by 4; let that code run first
+            moved = 4 if self.mem[DISK_READ] == 0xc3 else 0
+            if pc == DISK_READ + moved:
+                lo, hi, buf, count = (self.word(self.sp + moved + i) for i in (2, 4, 6, 8))
                 first = lo | hi << 16
                 self.reads.append((first, count, buf))
                 for n in range(count):
                     for i, byte in enumerate(self.card.sectors.get(first + n, bytes(512))):
                         self.write(buf + n * 512 + i, byte)
                 self.r['e'] = 0
+                self.sp += moved
                 pc = self.pop()
                 continue
             if pc == KEY_WAIT:
@@ -405,7 +438,8 @@ if __name__ == '__main__':
     rom = stock if sys.argv[1:] == ['stock'] else build(stock)[0]
     step = DOWN if rom is stock else RIGHT                  # the patch steps with Left/Right
     # into Games and down to a shelf, round the shelves with Up/Down, back out
-    cpu = boot(rom, [step, A, A, A, DOWN, DOWN, UP, RIGHT, A, DOWN, B, B, B, B], SHELVES)
+    walk = [step, A, A, A] if rom is stock else []          # the patch starts on the first shelf
+    cpu = boot(rom, walk + [DOWN, DOWN, UP, RIGHT, SELECT, B, B, B, B], SHELVES)
     for text, state in cpu.screens:
         print(state, text[0], '|', [line for line in text[1:] if line])
     print(f'deepest stack {0xdfff - cpu.low}')

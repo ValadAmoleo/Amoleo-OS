@@ -456,8 +456,9 @@ def convert(source: Path, output: Path, rom_root: Path | None=None, fit='cover',
 def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews=False):
     """The same cartridges as GB Color tiles, for the EverDrive GB X7 menu patch.
 
-    One GBCSYS/A/<digit>/<name hash>.ART per GB or GBC ROM found anywhere under rom_root,
-    and one for the folder of a ROM that shares its name."""
+    One SYSTEM/SLOT/CARTS/X7/<digit>/<name hash>.ART per GB or GBC ROM found anywhere under rom_root,
+    one for the folder of a ROM that shares its name, and one for each version folder."""
+    carts = output / 'SYSTEM' / 'SLOT' / 'CARTS' / 'X7'
     incoming = Input(source.resolve())
     try:
         labels = incoming.labels()
@@ -485,10 +486,14 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
                 shell = Shell(automatic_shell(platform, rom).outline, shell.colour, shell.finish)
             flat, _ = compose(platform, stem, label, shell, fit, skeuomorphic=False)
             data, picture = gbc_art.encode(flat)
-            atomic(output / 'GBCSYS' / 'A' / art_name[0] / art_name, data)
+            atomic(carts / art_name[0] / art_name, data)
             # A folder named after its game (<Game>/<Game>.gb) shows the same cartridge.
             if rom.parent.name == rom.stem:
-                atomic(output / 'GBCSYS' / 'A' / gbc_art.file_name(rom.parent.name)[0] / gbc_art.file_name(rom.parent.name), data)
+                atomic(carts / gbc_art.file_name(rom.parent.name)[0] / gbc_art.file_name(rom.parent.name), data)
+            # A version's folder (<Game>/<Version>/<rom>) is looked up as "<Game>/<Version>".
+            if rom.parent.name != rom.stem:
+                version = gbc_art.file_name(f'{rom.parent.parent.name}/{rom.parent.name}')
+                atomic(carts / version[0] / version, data)
             if previews:
                 (output / 'PREVIEWS').mkdir(parents=True, exist_ok=True)
                 picture.save(output / 'PREVIEWS' / (rom.stem + '.png'))
@@ -526,7 +531,7 @@ def main():
             written,unlabelled=convert_x7(args.input,args.output,args.roms,args.fit,args.previews)
         except (ValueError,OSError,zipfile.BadZipFile) as e:
             parser.exit(1,f'Error: {e}\n')
-        print(f'{len(written)} cartridges into {args.output / "GBCSYS/A"}, {len(unlabelled)} without a label scan')
+        print(f'{len(written)} cartridges into {args.output / "SYSTEM/SLOT/CARTS/X7"}, {len(unlabelled)} without a label scan')
         return
     try:
         manifest=convert(args.input,args.output,args.roms,args.fit,args.dither,args.previews)

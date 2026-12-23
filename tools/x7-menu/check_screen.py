@@ -16,7 +16,7 @@ rom, sym = build(Path('out/GBCOS.BIN').read_bytes())
 
 def art_path(name):
     f = gbc_art.file_name(name)
-    return f'/GBCSYS/A/{f[0]}/' + f.replace('.', '')
+    return f'/SYSTEM/SLOT/CARTS/X7/{f[0]}/' + f.replace('.', '')
 
 
 class Machine:
@@ -25,6 +25,7 @@ class Machine:
         self.mem[0x0200:0x0300] = rom[0x0200:0x0300]
         self.mem[0xa000:0xc000] = rom[0x8000:0xa000]
         self.vram = [bytearray(0x2000), bytearray(0x2000)]
+        self.mem[0xbd08], self.banks = 4, {}      # the 8 KB part of the file at A000
         self.colour, self.vbk = colour, 0
         self.palette, self.bcps = bytearray(64), 0
         self.name, self.art = name, art
@@ -32,12 +33,15 @@ class Machine:
         self.sector = 0
         self.r = dict(a=0, b=0, c=0, d=0, e=0, h=0, l=0)
         self.z = self.cy = 0
+        for a, b in ((0x73e1, 0x7d00), (0x0067, 0x0100), (0x0150, 0x01f0), (0x0043, 0x0066)):    # our ROM code
+            self.mem[a:b] = rom[a:b]
         self.sp = 0xdfff - 16
         self.low = self.sp
         self.mem[0xc145:0xc145 + 360] = b' ' * 360
         self.cursor = [0, 0]
         self.mem[0xbc84:0xbc86] = (2).to_bytes(2, 'little')
         self.mem[0xbc8c:0xbc8e] = (5).to_bytes(2, 'little')       # entries in the folder
+        self.mem[0xbc9a] = 0                    # not just switched on
         self.mem[0xc6f3:0xc6f3 + 20] = bytes(range(20))            # their ids
         self.mem[0xbc94:0xbc96] = (0xbd40).to_bytes(2, 'little')
         for i in range(5):
@@ -67,7 +71,11 @@ class Machine:
             self.vram[self.vbk][a - 0x8000] = v
         else:
             assert a >= 0xa000, f'write to ROM {a:04x}'
-            assert not 0xa000 <= a < sym['attrs'] and not 0xbc00 <= a < 0xbd00, f'write to overlay {a:04x}'
+            own = self.mem[0xbd08] == 8 and a in (sym['many'], sym['static'])    # part 8's variables
+            assert own or not 0xa000 <= a < sym['attrs'] and not (0xbc00 <= a < 0xbd00 and not 0xbcb0 <= a < 0xbcb4), f'write to overlay {a:04x}'
+            if a == 0xbd08 and v != self.mem[a]:
+                self.banks[self.mem[a]] = self.mem[0xa000:0xbd00]
+                self.mem[0xa000:0xbd00] = self.banks.get(v, rom[v * 0x2000:v * 0x2000 + 0x1d00])
             self.mem[a] = v
 
     def word(self, a):
@@ -177,7 +185,7 @@ class Machine:
         for _ in range(limit):
             if pc == stop:
                 return
-            if 0x0400 <= pc < 0x8000:       # an OS routine, reached by jp hl
+            if 0x0400 <= pc < 0x8000 and not 0x73e1 <= pc < 0x7d00:    # an OS routine, not our code
                 self.os_call(pc)
                 pc = self.pop()
                 continue
@@ -292,6 +300,9 @@ class Machine:
             if op == 0xf8:
                 self.set_pair('hl', self.sp + signed)
                 return pc + 2
+            if op == 0xea:
+                self.write(nn, self.r['a'])
+                return pc + 3
             if op == 0xfa:
                 self.r['a'] = self.read(nn)
                 return pc + 3
@@ -331,7 +342,7 @@ class Machine:
 
 def draw(machine):
     start = machine.sp
-    machine.run(sym['screen'], 0xa871)
+    machine.run(sym['normal'], 0xa871)
     assert machine.sp == start, f'stack off by {machine.sp - start}'
     assert machine.pair('bc') == 0x0200 and machine.vbk == 0
     return [machine.mem[0xc145 + y * 20:0xc145 + y * 20 + 20].decode('latin1') for y in range(18)]
@@ -354,7 +365,7 @@ assert m.opened == art_path(NAME), m.opened
 assert m.mem[0xc6f3:0xc6f3 + 20] == bytes(range(20)), 'the entry list was not put back'
 assert m.palette[32:64] == ART[:32], 'palettes'
 assert m.palette[:32] == bytes(32), 'the menu palettes were touched'
-assert m.vram[1][0x800:0x1000] == ART[512:], 'tiles'
+assert m.vram[1][0x800:0x1000] == ART[2560:4608], 'tiles'
 assert cells(m, 1) == list(ART[32:142]), 'attributes'
 assert cells(m, 0) == list(range(0x80, 0x80 + 110)), 'tile numbers'
 print(f'OK with art: opened {m.opened}, deepest stack {0xdfff - m.low} bytes')
@@ -371,11 +382,20 @@ assert m.sp == start + 2 and m.r['e'] == 0x42 and m.vbk == 0, 'hook'
 assert set(cells(m, 1)) == {0} and set(cells(m, 0)) == {0x20}, 'picture left behind'
 print('OK button hook clears the picture and keeps the button')
 
-# no art file, and an original Game Boy
-for label, machine in (('no art file', Machine(NAME, None)), ('original Game Boy', Machine(NAME, ART, False))):
+# no art file, on either
+for colour in (True, False):
+    machine = Machine(NAME, None, colour)
     screen = draw(machine)
     assert screen[7][3:17].rstrip() == NAME[:14].rstrip(), screen[7]
     assert set(cells(machine, 1)) == {0}                 # no cell shows bank 1
-    if not machine.colour:
-        assert not any(machine.vram[1])
-    print(f'OK {label}: falls back to the name')
+    print(f'OK no art file, {"Color" if colour else "original Game Boy"}: falls back to the name')
+
+# an original Game Boy takes the file's greys, and leaves the tiles and lettering alone
+machine = Machine(NAME, ART, False)
+screen = draw(machine)
+assert not screen[7].strip(), screen[7]                  # no name where the picture goes
+assert not any(machine.vram[1])
+assert machine.vram[0][0x1000:0x1800] == ART[512:2560], 'greys'
+assert not any(machine.vram[0][0x800:0x1000]), 'the lettering was written over'
+assert (machine.mem[0xd43c], machine.mem[0xd500]) == (0x5a, 0x53), 'picture not waiting'
+print('OK original Game Boy: greys loaded, picture waiting for the wait routine')
