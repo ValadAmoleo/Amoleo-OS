@@ -2252,7 +2252,7 @@ start_screen:                     ; a black screen, the name, and the ring turni
     call far9
     xor a
     ret
-power_on:                   ; in place of mounting the card: show the start screen first
+power_on:                   ; in place of starting the card: show the start screen first
     ld hl,$ff80             ; our flags; nothing else uses this memory
     ld b,125
     xor a
@@ -2263,7 +2263,7 @@ clear_flags:
     call start_screen
     ld hl,$0236
     call os_flush
-    jp $2efa
+    jp $2657
 os_flush:
     ld a,[hl+]
     ld h,[hl]
@@ -5600,6 +5600,7 @@ part6:
     dw part6,our_menu,settings_in,decorate,fav_toggle,fav_line,hash_name6,make_path6
     dw from_start,hash_more,show_sides6,clear_sides6
     dw side_greys,console_off,console_now,cache_find,letters
+    dw message_place,message_gone
 letters:                    ; 16: held B's list, from the end of the menu's file
     xor a
     ld [$d690],a
@@ -5629,6 +5630,59 @@ letters_in:
     call load_menu
     ret nz                  ; not on the card, or another build's
     jp $ce04
+message_gone:               ; 18: after it, a blank screen in the menu's own colours
+    call grey_system
+    ret z
+    ld e,0
+    jr message_cells
+message_place:              ; 17: before one of the OS's messages. The ring and the cartridges leave
+    xor a                   ; their marks on the map, and the letters over them would be lost
+    ld [$d690],a
+    call grey_system
+    ret z
+    xor a                   ; the paper's colour: on black the text is white, and on any other it is
+    ldh [$68],a             ; the theme's own
+    call vwait
+    ldh a,[$69]
+    ld b,a
+    ld a,1
+    ldh [$68],a
+    call vwait
+    ldh a,[$69]
+    or b
+    ld e,0
+    jr nz,message_cells
+    ld hl,message_white
+    ld a,$98                ; palette 3, stepping
+    call set_palette
+    ld e,3
+message_cells:
+    ld hl,$9800
+message_cell:
+    ld d,0                  ; the heading's three rows are in the menu's own colours
+    ld a,h
+    cp $98
+    jr nz,message_text
+    ld a,l
+    cp $60
+    jr c,message_put
+message_text:
+    ld d,e
+message_put:
+    call vwait
+    ld [hl],$20
+    ld a,1
+    ldh [$4f],a
+    ld [hl],d
+    xor a
+    ldh [$4f],a
+    inc hl
+    ld a,h
+    cp $9b
+    jr nz,message_cell
+    ret
+message_white:
+    db 0,0,$ff,$7f,$ff,$7f,$ff,$7f
 cache_find:                 ; the hash at ffbc: sets ffab, and gives it a place if it has none
     ld hl,$ffac
 find_art:
@@ -7413,7 +7467,7 @@ wipe:
     ld a,b
     or c
     jr nz,wipe
-    call credits
+    call start_name
     xor a
     ld hl,$d692
     ld [hl-],a
@@ -7447,21 +7501,13 @@ white_place:
     xor a
     ldh [$4f],a
     ret
-credits:                    ; 7: the start screen's words
+start_name:                 ; the start screen's words
     ld hl,name_word
     ld de,$c145+85          ; row 4
     ld b,9
-    call console_tile
-    ld de,$c145+244         ; row 12
-    ld b,11
-    call console_tile
-    ld de,$c145+263         ; row 13
-    ld b,13
     jp console_tile
 name_word:
     db "Amoleo OS"
-    db "Inspired by"
-    db "slot. advance"
 console_tiles:              ; 10: 11 to 19, and 1b and 1c for a Color with its infrared window
     ld hl,slot_tiles
     ld de,$8160

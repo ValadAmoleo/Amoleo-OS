@@ -148,6 +148,37 @@ fill:
 """),
 }
 
+# The stock routine for a message that waits for a button, with its number on the stack, takes
+# twice the room it needs.
+MESSAGE, MESSAGE_END = 0x1dfc, 0x1e30
+MESSAGES = """
+message:
+    ld c,17
+    call far6
+    ld hl,sp+2              ; what part 6 is asked: 2, two bytes it does not read, where the number is
+    push hl
+    add sp,-3
+    ld hl,sp+0
+    ld [hl],2
+    push hl
+    ld a,6
+    push af
+    inc sp
+    call $048f
+    add sp,8
+    ld c,18
+    jp far6
+starting_message:
+    ld hl,sp+2
+    ld a,[hl]
+    push af
+    inc sp
+    call message
+    inc sp
+    call start_screen       ; the ring turns again
+    jp $09cc
+"""
+
 
 def build(stock: bytes):
     assert hashlib.sha256(stock).hexdigest() == STOCK, 'not the stock v1.06 menu'
@@ -234,17 +265,29 @@ def build(stock: bytes):
         blob, _ = assemble(new, address, symbols)
         assert len(blob) <= len(old) // 2, f'{address:04x} is {len(blob)} of {len(old) // 2} bytes'
         d[address:address + len(blob)] = blob
+    # the OS clears its variables at C000 at power on: ours too, which end at C144. They are read from
+    # the card after it may have shown a message
+    assert d[0x0d51:0x0d57] == bytes.fromhex('1100c0212b00')   # ld de,$c000; ld hl,43
+    d[0x0d55:0x0d57] = (0xc145 - 0xc000).to_bytes(2, 'little')
+    # its messages, and the start screen again after the two that start up goes on from
+    assert hashlib.sha256(stock[MESSAGE:MESSAGE_END]).hexdigest() == 'b864b8ff3bb41a62a271d9a35c2d4acde7c091b1e15a7f835a1fe4a979dcdf6f', 'not the message routine'
+    blob, labels = assemble(MESSAGES, MESSAGE, symbols)
+    assert len(blob) <= MESSAGE_END - MESSAGE, f'the message routine is {len(blob)} of {MESSAGE_END - MESSAGE} bytes'
+    d[MESSAGE:MESSAGE + len(blob)] = blob
+    for address in (0x0dad, 0x0e28):
+        assert d[address:address + 3] == b'\xcd' + MESSAGE.to_bytes(2, 'little')
+        d[address + 1:address + 3] = labels['starting_message'].to_bytes(2, 'little')
     # the wait for a button gets the colours rewritten in its pause
     assert d[0x1fd8:0x1fdb] == bytes.fromhex('cdc109')
     d[0x1fd8:0x1fdb] = bytes([0xcd]) + symbols['frame'].to_bytes(2, 'little')
     d[off(PENDING)] = 5                     # just switched on
     d[off(PENDING) + 1] = 0                 # no system change under way
     d[0x9cb4] = 0                           # bcb4: no neighbours on screen
-    # the spinner: turned by every sector read, and the start screen before the card mounts
+    # the spinner: turned by every sector read, and the start screen before the card starts
     assert d[0x28e1:0x28e5] == bytes.fromhex('e8fc0600')       # add sp,-4; ld b,0
     d[0x28e1:0x28e5] = bytes([0xc3]) + symbols['on_read'].to_bytes(2, 'little') + bytes(1)
-    assert d[0x0d85:0x0d88] == bytes.fromhex('cdfa2e')         # call mount
-    d[0x0d85:0x0d88] = bytes([0xcd]) + symbols['power_on'].to_bytes(2, 'little')
+    assert d[0x0d7d:0x0d80] == bytes.fromhex('cd5726')         # call the card's start
+    d[0x0d7d:0x0d80] = bytes([0xcd]) + symbols['power_on'].to_bytes(2, 'little')
     assert d[off(LAUNCH):off(LAUNCH) + 3] == bytes.fromhex('2103bc')
     d[off(LAUNCH):off(LAUNCH) + 3] = bytes([0xcd]) + symbols['stash'].to_bytes(2, 'little')
     for address in WIPES:
