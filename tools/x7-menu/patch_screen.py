@@ -45,6 +45,7 @@ HELP_UNUSED = (
     '4ca07f9643e31b46c065854f3d4fa451eab6d7f47b702c3b4b20b7d9ca1a2cb0',
     '8d949290873cc05634eeb35ee691c1533658bb715d23256d4de5915c55e8c799',
 )
+IN_GAME = 0x06ac                        # `jp $0a88`, the menu over a game, once the game is put away
 PICKER = 0x6991                         # the stock line picker draws, `call $09cc`, and waits, `call $1fb5`
 EXTRA = {6: (0xb30a, 512), 7: (0xb49d, 58), 9: (0xb663, 0)}
 # where our settings are kept, and flags in high memory, which the OS does not use
@@ -257,7 +258,7 @@ def build(stock: bytes):
         d[off(start):off(start) + len(part)] = part
     print(f'help: {len(pairs) + sum(len(part) for _, part in spread)} of {len(pairs) + sum(size for _, size in room)} bytes')
     assert d[PICKER:PICKER + 6] == bytes.fromhex('cdcc09cdb51f')
-    d[PICKER:PICKER + 6] = bytes([0xcd]) + symbols['help_wait'].to_bytes(2, 'little') + bytes(3)
+    d[PICKER:PICKER + 6] = bytes.fromhex('fa35c1cd') + symbols['help_wait'].to_bytes(2, 'little')     # ld a,[$c135]
     for a, b in ((ROM, ROM_END), (0x0067, 0x0100), (0x0150, 0x01f0), (0x0048, 0x0066)):
         assert set(stock[a:b]) == {0xff}, 'the ROM space is not blank'
     assert set(stock[BANK8_AT:BANK8_AT + BANK8_END - BANK8]) == {0xff}, 'part 8 is not blank there'
@@ -284,7 +285,10 @@ def build(stock: bytes):
     symbols['shelf_limit'] = limit_shelves(d)
     # the wait for a button gets the colours rewritten in its pause
     assert d[0x1fd8:0x1fdb] == bytes.fromhex('cdc109')
-    d[0x1fd8:0x1fdb] = bytes([0xcd]) + symbols['frame'].to_bytes(2, 'little')
+    d[0x1fd8:0x1fdb] = bytes([0xcd]) + symbols['wait_frame'].to_bytes(2, 'little')
+    # the menu over a game says so first: it has the same wait and line picker
+    assert d[IN_GAME:IN_GAME + 3] == bytes.fromhex('c3880a')
+    d[IN_GAME + 1:IN_GAME + 3] = symbols['in_game'].to_bytes(2, 'little')
     d[off(PENDING)] = 5                     # just switched on
     d[off(PENDING) + 1] = 0                 # no system change under way
     d[0x9cb4] = 0                           # bcb4: no neighbours on screen

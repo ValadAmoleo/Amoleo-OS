@@ -1973,7 +1973,7 @@ far7:
 far9:
     ld a,9
     jr far_to
-frame:                      ; in place of the wait routine's wait for vertical blank
+frame:                      ; the same with the line colours, title and dot kept up
     ld c,8
 far:                        ; c = which: run the code in part 8 of the menu file
     ld a,8                  ; bc00 up is swapped out with the rest; keeps hl and de
@@ -8826,6 +8826,11 @@ one_cell:
     pop de
     ret
 
+wait_frame:                 ; in place of the wait routine's wait for vertical blank
+    ld a,[$c135]
+    or a                    ; 0 in the menu over a game: see `in_game`
+    jp z,$09c1
+    jp frame
 piece26:
 ; ---- the original Game Boy's box: the same drawing, its columns read from the card as they
 ; are wanted (TURNGREY.BIN: the left side, front, right, back and left again, 21 to a sector)
@@ -9164,6 +9169,10 @@ to_face:                    ; from an angle or a spine to the front or back
     ld c,2
     call far5
     jp draw_step
+in_game:                    ; in place of the jump to the menu over a game. All of high memory is the game's there,
+    xor a                   ; and what the OS does not use of work RAM: c135 = 0 keeps our code out of it.
+    ld [$c135],a            ; The OS puts work RAM back afterwards
+    jp $0a88
 ; two stock library routines of part 4 that nothing calls
 piece30:
 step_left:
@@ -9408,8 +9417,9 @@ piece34:
 ; the screen: line 135, and 144 for the top again. The pieces are where the stock menu has
 ; routines that nothing calls. This one is in the OS's ROM.
 help_wait:                  ; in place of the stock picker's own drawing and wait; e = the button
+    ld b,a                  ; a = c135, 0 over a game, whose ffa7 it is
     ldh a,[$a7]
-    or a
+    and b
     jr nz,help_wanted
     call $09cc
     jp $1fb5
@@ -9443,6 +9453,7 @@ scroll_from:                ; hl = the letters to show, of the title or the help
     ld e,$99
 scroll_add:
     ldh a,[$f3]
+scroll_along:               ; hl + a
     add l
     ld l,a
     ret nc
@@ -9497,11 +9508,7 @@ unpack_pair:                ; two others, each a letter or a pair itself
     push hl
     ld hl,help_pairs
     add a
-    add l
-    ld l,a
-    jr nc,pair_low
-    inc h
-pair_low:
+    call scroll_along
     ld a,[hl+]
     push hl
     call unpack_put

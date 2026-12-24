@@ -1365,8 +1365,42 @@ def messages(colour):
     assert not c.keys
 
 
+def in_game(colour):
+    """The cartridge's button opens the OS's menu over a game, which has the same wait and line picker as the shelf.
+    Memory holds the game's data then, whatever that is: the menu must look and work as the stock one, and leave high memory alone."""
+    import random
+    marks = {0xffde: 0, 0xd500: 0x53, 0xd43c: 0x5a, FLASH + 2: 0, 0xffa7: 0, 0xfff2: 0}       # what our code looks at
+
+    def play(image, seed):
+        c, r = Console(image, Card({}), [], colour), random.Random(seed)
+        full = r.choice((0, .1, .5, 1))
+        for a in (*range(0xc000, 0xe000), *range(0xff80, 0xffff)):
+            c.mem[a] = r.randrange(256) if r.random() < full else 0
+        for a, v in marks.items():
+            if r.random() < .5:
+                c.mem[a] = v
+        c.tick, c.mem[0xff40], c.mem[0x01f3], c.sp = 1, 0, int(colour), 0xdf00      # a game's own speed
+        kept, looks, seen, pc = bytes(c.mem[0xff80:0xffff]), 0, [], 0x06a6          # the game has been put away
+        while looks < 24:
+            if pc == 0x1fdb:            # about to read the pad: Down, Down, Up
+                looks += 1
+                press, part = divmod(looks - 6, 6)
+                c.pad = [(DOWN, DOWN, UP)[press] if 0 <= press < 3 and part < 2 else 0]
+                if part == 5 and press >= 0:
+                    seen.append((c.text(), c.picture().tobytes()))
+            pc = c.step(pc)
+            assert c.frames < 100, f'the menu hangs at {pc:04x}'
+        assert bytes(c.mem[0xff80:0xffff]) == kept, "the game's high memory is written over"
+        assert not c.mem[0xffff], 'interrupts are on'
+        return seen
+    stock = play(STOCK, 0)
+    assert len(stock) == 3 and stock[0] != stock[1] != stock[2], 'the stock menu does not move'
+    for seed in range(12):
+        assert play(ROM, seed) == stock, f'not as the stock menu, with memory {seed}'
+
+
 SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
-             sorting, cached, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages]
+             sorting, cached, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 
