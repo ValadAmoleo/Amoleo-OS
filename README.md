@@ -42,6 +42,7 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | **Game options and playing** | | | | | |
 | View box art: the retail box in 3D, with zoom | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Read manual: the instruction booklet, with zoom | ✅ | ✅ | ✅ | ✅ | ✅ |
+| About this game: year, publisher, genre, players and a description | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Per-game in-game features | ✅ \*2 | ✅ \*2 | ❌ | ❌ | ❌ |
 | Per-game save type | ✅ \*2 | ✅ \*2 | ❌ | ❌ | ❌ |
 | Put in NOR for Mode B | ✅ | ❌ | ❌ | ❌ | ❌ |
@@ -75,6 +76,7 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | **Box art** | <img src="docs/screenshots/de-box.png" width="320" alt="Box art"> | <img src="docs/screenshots/de-box.png" width="320" alt="Box art"> | <img src="docs/screenshots/x7-original-box.png" width="320" alt="Box art"> | <img src="docs/screenshots/x7-box-3d.png" width="320" alt="Box art"> |
 | **Manual** | <img src="docs/screenshots/manual-page.png" width="320" alt="Manual"> | <img src="docs/screenshots/manual-page.png" width="320" alt="Manual"> | <img src="docs/screenshots/x7-original-manual-page.png" width="320" alt="Manual"> | <img src="docs/screenshots/x7-manual-page.png" width="320" alt="Manual"> |
 | **Manual, zoomed in** | <img src="docs/screenshots/manual-zoom.png" width="320" alt="Manual, zoomed in"> | <img src="docs/screenshots/manual-zoom.png" width="320" alt="Manual, zoomed in"> | <img src="docs/screenshots/x7-original-manual-zoom.png" width="320" alt="Manual, zoomed in"> | <img src="docs/screenshots/x7-manual-zoom.png" width="320" alt="Manual, zoomed in"> |
+| **About this game** | <img src="docs/screenshots/about-game.png" width="320" alt="About this game"> | <img src="docs/screenshots/about-game.png" width="320" alt="About this game"> | <img src="docs/screenshots/x7-original-about-game.png" width="320" alt="About this game"> | <img src="docs/screenshots/x7-about-game.png" width="320" alt="About this game"> |
 
 The GB X7 pictures are from a simulator, in the Dark theme on Game Boy Color and Light on the original.
 
@@ -242,6 +244,16 @@ python tools/make_x7_manual.py --pages D:/scans/manual --title "Game" --roms E:/
 
 **Read manual** then appears in the game's **Select** menu. See [manuals](docs/MANUALS.md).
 
+## About this game
+
+Year, publisher, genre, players and a short description. None are included; this downloads them for the games on your card:
+
+```powershell
+python tools/make_about.py --card E:/ --cache D:/aboutcache
+```
+
+For the GB X7, add `--target x7`. **About this game** then appears in the game's options, or its **Select** menu on the GB X7. See [about this game](docs/ABOUT_GAMES.md) for writing your own.
+
 ## Controls
 
 The Omega DE, GBA Pro and GBA Mini / X5 menus have **built-in help**: open **Settings → Help** for every button, symbol and setting.
@@ -275,7 +287,7 @@ In the box and manual viewers, the D-pad moves, **R** or **A** zooms in, **L** z
 | Up / Down | Change shelf |
 | A | Play, or open a game's versions |
 | B | Back, inside a game; hold for a second on a shelf for the list of letters |
-| Select | Launch menu, favourite, box art and manual; hold for Favourites |
+| Select | Launch menu, favourite, box art, manual and about the game; hold for Favourites |
 | Select + Start | Line colours off and on (Game Boy Color); a small magenta square in the top right corner shows they are off |
 | Start | Settings, favourites, help and the EverDrive's settings |
 

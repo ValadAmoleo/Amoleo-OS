@@ -5,7 +5,7 @@
    for every game whether it is a favourite. From the shelf that copy is the
    original; from the split, the chosen one. Holding Select on the shelf opens
    the favourites menu. */
-enum { SLOT_ROW_FEATURES, SLOT_ROW_SAVE, SLOT_ROW_NOR, SLOT_ROW_BOX, SLOT_ROW_FAVOURITE, SLOT_ROW_MANUAL };
+enum { SLOT_ROW_FEATURES, SLOT_ROW_SAVE, SLOT_ROW_NOR, SLOT_ROW_BOX, SLOT_ROW_FAVOURITE, SLOT_ROW_MANUAL, SLOT_ROW_INFO };
 static const char *Slot_FavouriteLabel(void)
 {return Slot_IsFavourite(slot_index[slot_platform])?"Remove favourite":"Add to favourites";}
 /* 0 if there was nothing to show; 2 if the game has left the shelf. */
@@ -18,7 +18,7 @@ static unsigned Slot_VersionMenu(unsigned version)
     static const char *const saves[]={"Auto","SRAM","EEPROM 8K","EEPROM 512","Flash 64K","Flash 128K"};
 #endif
     SlotGameOptions game,next;char path[256];unsigned selected=0,dirty=1,armed=0,save_type=0;
-    unsigned char rows[6];unsigned count=0,gba,versions,boxed=0,manual=0;
+    unsigned char rows[7];unsigned count=0,gba,versions;
     if(!slot_count)return 0;
     gba=Slot_MenuPlatform()==0;
 #if !CART_HAS_GAME_FEATURES
@@ -28,16 +28,15 @@ static unsigned Slot_VersionMenu(unsigned version)
     Slot_CancelArt();
     Slot_ListVersions(slot_index[slot_platform]);
     versions=slot_version_count>1;
-    boxed=Slot_HasBox(); /* no scans, no row */
-    manual=Slot_HasManual();
     if(gba){
         rows[count++]=SLOT_ROW_FEATURES;rows[count++]=SLOT_ROW_SAVE;
 #if CART_HAS_NOR
         rows[count++]=SLOT_ROW_NOR;
 #endif
     }
-    if(boxed)rows[count++]=SLOT_ROW_BOX;
-    if(manual)rows[count++]=SLOT_ROW_MANUAL;
+    if(Slot_HasBox())rows[count++]=SLOT_ROW_BOX; /* no scans, no row */
+    if(Slot_HasManual())rows[count++]=SLOT_ROW_MANUAL;
+    if(Slot_HasInfo())rows[count++]=SLOT_ROW_INFO;
     rows[count++]=SLOT_ROW_FAVOURITE;
     memset(&game,0,sizeof(game));
     if(gba){
@@ -49,13 +48,14 @@ static unsigned Slot_VersionMenu(unsigned version)
     while(1){
         unsigned down,row=rows[selected],i;
         if(dirty){
-            const char *labels[6],*values[6];
+            const char *labels[7],*values[7];
             for(i=0;i<count;i++){
                 if(rows[i]==SLOT_ROW_FEATURES){labels[i]="In-game features";values[i]=features[game.features];}
                 else if(rows[i]==SLOT_ROW_SAVE){labels[i]="Save type";values[i]=saves[save_type];}
                 else if(rows[i]==SLOT_ROW_FAVOURITE){labels[i]=Slot_FavouriteLabel();values[i]="A";}
                 else if(rows[i]==SLOT_ROW_BOX){labels[i]="View box art";values[i]="A";}
                 else if(rows[i]==SLOT_ROW_MANUAL){labels[i]="Read manual";values[i]="A";}
+                else if(rows[i]==SLOT_ROW_INFO){labels[i]="About this game";values[i]="A";}
                 else {labels[i]="Put in NOR (Mode B)";values[i]="A";}
             }
             Slot_DrawShelf(slot_index[slot_platform],0,0,0);
@@ -86,6 +86,8 @@ static unsigned Slot_VersionMenu(unsigned version)
                     slot_redraw_top=0;slot_redraw_bottom=160;
                     Slot_Present();Box_Leave();armed=0;dirty=1;
                 }
+            }else if(row==SLOT_ROW_INFO){
+                if(down&KEY_A){Slot_ReadInfo();armed=0;dirty=1;}
             }else if(row==SLOT_ROW_NOR){
 #if CART_HAS_NOR
                 if(down&KEY_A){

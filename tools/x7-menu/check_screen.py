@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 from emulate import A, B, DISK_WRITE, DOWN, LEFT, MOUNT, RIGHT, SELECT, START, UP, Card, Console    # noqa: E402,F401
 from patch_screen import OS_ENTRIES, SHELF_GAMES, build, companion, filled, restoring, spin                              # noqa: E402
+import make_about                                                                               # noqa: E402
 import help_text                                                                                # noqa: E402
 import gbc_art                                                                                  # noqa: E402
 import make_x7_box                                                                              # noqa: E402
@@ -557,6 +558,61 @@ def viewers(colour):
     data['SYSTEM']['SLOT']['BOXES'] = {'X7': {name: {f'SCREEN{i:02d}.BIN': bytes(8192) for i in range(3)}}}
     data['SYSTEM']['SLOT']['MANUALS'] = {'X7': {name: {'MANPAGES.BIN': bytes([1, 1]) + bytes(510)}}}
     go(data, [SELECT, lambda c: print('   ', [t for t in c.text() if t]), see(['Read manual', 'Favourite']), B, see('Tetris')], colour)
+
+
+INFO = {'Title': 'Tetris', 'Year': '1989', 'Publisher': 'Nintendo', 'Developer': 'Bullet-Proof Software', 'Genre': 'Puzzle',
+        'Players': '1-2', 'Multiplayer': 'Link cable',
+        'about': 'Blocks of seven shapes fall into a narrow well. Turn them and slide them to fill a whole row, and it clears; '
+                 'fill four rows with one long block for the most points. The well fills faster at each level.\n'
+                 'Game A goes on for as long as you last. Game B asks for 25 rows, with rubble in the way to begin with. '
+                 'Two players can race over a link cable, where clearing rows raises the other well.'}
+
+
+def about_game(colour):
+    """The text file's pages, turned both ways and round the ends, and the shelf the same afterwards."""
+    pages = make_about.x7_file(INFO)
+    many = len(pages) // 512
+    assert many == 3, many
+    name, looks = gbc_art.file_name('Tetris')[:8], []
+
+    def page(n):
+        def check(c):
+            raw = c.mem[0xc145:0xc145 + 360]
+            got = [bytes(b & 127 for b in raw[y * 20:y * 20 + 20]).decode().rstrip() for y in range(18)]
+            want = pages[n * 512:n * 512 + 512].split(b'\0')[0].decode().split('\n')[1:]
+            _same(got[:17], want + [''] * (17 - len(want)))
+            _same(got[0].strip(), 'Tetris')
+            _same(got[17], f' {n + 1}/{many} < > page B back')
+            assert all(b & 128 for b in raw[:20] + raw[340:]) and not any(b & 128 for b in raw[20:340])
+            if many > 1 and os.environ.get('SHOTS'):
+                c.picture().save(f'{os.environ["SHOTS"]}/about-{"gbc" if colour else "gb"}-{n}.png')
+        return check
+
+    def look(c):
+        looks.append(c.picture().tobytes())
+
+    def eight(c):
+        text = [t.strip() for t in c.text() if t.strip()]
+        for words in ('View box art', 'Read manual', 'About this game', 'Favourite'):
+            assert sum(words in t for t in text) == 1, (words, text)
+        if os.environ.get('SHOTS'):
+            c.picture().save(f'{os.environ["SHOTS"]}/about-{"gbc" if colour else "gb"}-menu.png')
+    data = tree(SHELF)
+    front = {'SCREENFZ.BIN' if colour else 'SHADESFZ.BIN': bytes(8192)}
+    data['SYSTEM']['SLOT']['BOXES'] = {'X7': {name: front}}
+    data['SYSTEM']['SLOT']['MANUALS'] = {'X7': {name: {'MANPAGES.BIN': bytes([1, 1]) + bytes(510), 'GAMEINFO.TXT': pages}}}
+    # all eight lines, and the page from its own
+    go(data, [look, SELECT, eight] + [DOWN] * 6 + [says(help_text.SELECT[7]), A, page(0), RIGHT, page(1), RIGHT, page(2), RIGHT, page(0), LEFT, page(2), UP, B,
+              see('Tetris'), look, RIGHT, see('Wario Land'), SELECT, see('Favourite', 'About this'), B, LEFT, look] + [SELECT] + [DOWN] * 7 + [A, SELECT, see('Unfavourite'), B], colour)
+    assert looks[0] == looks[1] == looks[2], 'the shelf looks different afterwards'
+    # with nothing else, and one page: Left and Right do nothing
+    pages, many = make_about.x7_file({'Title': 'Tetris', 'Year': '1989'}), 1
+    data['SYSTEM']['SLOT']['BOXES'], data['SYSTEM']['SLOT']['MANUALS'] = {}, {'X7': {name: {'GAMEINFO.TXT': pages}}}
+    go(data, [SELECT, see('About this game', 'manual', 'box art')] + [DOWN] * 4 + [A, page(0), RIGHT, page(0), LEFT, page(0), A, see('Tetris')], colour)
+    # one written by hand: a line too long, Windows line ends, letters the font lacks and no 0
+    hand = b'1\r\n' + b'x' * 30 + b'\r\ncaf\xc3\xa9\r\n'
+    data['SYSTEM']['SLOT']['MANUALS']['X7'][name]['GAMEINFO.TXT'] = hand + b' ' * (512 - len(hand))
+    go(data, [SELECT] + [DOWN] * 4 + [A, lambda c: _same([bytes(b & 127 for b in c.mem[0xc145 + y * 20:0xc145 + y * 20 + 20]).decode().rstrip() for y in range(3)], ['x' * 20, 'x' * 10, 'caf']), B, see('Tetris')], colour)
 
 
 def drawing(w, h, n):
@@ -1218,7 +1274,7 @@ def messages(colour):
     assert not c.keys
 
 
-SCENARIOS = [shelf, rising, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
+SCENARIOS = [shelf, rising, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
              sorting, cached, ring, holding, starting, letter_list, letter_columns, letter_single, letters_missing, messages]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'

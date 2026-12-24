@@ -44,6 +44,7 @@ SELECT = [
     "Shows the game's box. The D-pad turns it.",
     "Shows the game's manual.",
     'Adds the game to your favourites or takes it off.',
+    'Shows what the game is and who made it.',
 ]
 LONGEST = 94                                # the buffer in help_wait, less the space after it
 

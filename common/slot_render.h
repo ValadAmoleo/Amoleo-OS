@@ -460,7 +460,9 @@ static const char *slot_panel_title="Game options";
 static void Slot_GameOptionsPanel(unsigned selected,const char *const *labels,const char *const *values,
                                   unsigned count,const char *version)
 {
-    unsigned i;int height=30+(int)count*17+(version?15:0),top=(150-height)/2,y=top+24;
+    /* closer together when every row there can be is there */
+    unsigned i;int step=30+(int)count*17+(version?15:0)>150?15:17;
+    int height=30+(int)count*step+(version?15:0),top=(150-height)/2,y=top+24;
     Slot_Rect(10,top,220,height,Slot_PanelGround());
     Slot_Centred(slot_panel_title,top+7,Slot_PanelInk());
     for(i=0;i<count;i++){
@@ -474,7 +476,7 @@ static void Slot_GameOptionsPanel(unsigned selected,const char *const *labels,co
             Slot_Centred(line,y+13,ink);
             y+=15;
         }
-        y+=17;
+        y+=step;
     }
 }
 static void Slot_Settings(const char *const *labels,const char *const *values,unsigned total,unsigned selected)

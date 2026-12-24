@@ -992,6 +992,12 @@ games:
     db "games",0
 recent:
     db "/GBCSYS/recentlist.bin",0
+box_words:                  ; our lines of the launch menu, here as every part can see it
+    db "View box art",0
+manual_words:
+    db "Read manual",0
+info_words:
+    db "About this game",0
 
 ; ---------------------------------------------------------------- across systems
 ; Up/Down past the last or first shelf of a system go on into the next system.
@@ -3208,20 +3214,19 @@ offer:                      ; c = 5, from the launch menu: hl = its window, kept
     call copy_b
     ld a,$2a
     ld [$d67c],a
-    ld hl,our_lines
-    ld de,$d632
-    ld b,13
-    call copy_b
-    ld de,$d612
-    ld b,12
-    call copy_b
     call open_box
-    ld bc,$d632
+    ld bc,box_words
     ld a,0
     call z,add_line
     call man_rows
-    ld bc,$d612
+    ld bc,manual_words
     ld a,1
+    call z,add_line
+    call man_path
+    ld hl,info_file
+    call open_13
+    ld bc,info_words
+    ld a,3
     call z,add_line
     ld c,5
     call far6               ; "Favourite" or "Unfavourite" to d668
@@ -3253,13 +3258,13 @@ add_line:                   ; a = what it does, bc = its words
     ld a,b
     ld [de],a
     inc de
-    ld a,4                  ; the lines one apart: there may be seven
+    ld a,4                  ; the lines one apart: there may be eight
     ld [de],a
     inc de
     xor a
     ld [de],a
     ld a,e
-    sub $2d                 ; 0, 2, 4
+    sub $2d                 ; 0, 2, 4, 6
     srl a
     add $74
     ld l,a
@@ -3267,25 +3272,28 @@ add_line:                   ; a = what it does, bc = its words
     pop af
     ld [hl],a
     ret
-our_lines:
-    db "View box art",0
-    db "Read manual",0
+info_file:
+    db "/GAMEINFOTXT",0
 
 view_run:                   ; c = 6: a line past the stock four was picked, e = which
     ld a,e
     sub 4
-    cp 3
+    cp 4
     ret nc
     add $74
     ld l,a
     ld h,$d6
-    ld a,[hl]               ; 0 the box, 1 the manual, 2 favourite
+    ld a,[hl]               ; 0 the box, 1 the manual, 2 favourite, 3 about the game
     ld [$d439],a
     cp 2
-    jr nz,to_view
+    jr c,to_view
     call hash_game
     ret nz
+    ld a,[$d439]
     ld c,4
+    rra
+    jp nc,far6
+    ld c,19
     jp far6
 to_view:
     call hash_game
@@ -5619,8 +5627,11 @@ part6:
     dw part6,our_menu,settings_in,decorate,fav_toggle,fav_line,hash_name6,make_path6
     dw from_start,hash_more,show_sides6,clear_sides6
     dw side_greys,console_off,console_now,cache_find,letters
-    dw message_place,message_gone
-letters:                    ; 16: held B's list, from the end of the menu's file
+    dw message_place,message_gone,about_game
+about_game:                 ; 19: about.asm, the file's last part
+    ld b,12
+    jr run_part
+letters:                    ; 16: held B's list, from the menu's file
     xor a
     ld [$d690],a
     call grey_system
@@ -5646,6 +5657,7 @@ letters_in:
     ld c,16                 ; the browser's variables, to d5e0, for the file
     call far
     ld b,9
+run_part:
     call load_menu
     ret nz                  ; not on the card, or another build's
     jp $ce04
@@ -9462,7 +9474,7 @@ help_select:
     add $70
     ld l,a
     ld h,$d6
-    ld a,[hl]               ; 0 the box, 1 the manual, 2 favourite
+    ld a,[hl]               ; 0 the box, 1 the manual, 2 favourite, 3 about the game
     add 4
 help_stock:
     ld b,a

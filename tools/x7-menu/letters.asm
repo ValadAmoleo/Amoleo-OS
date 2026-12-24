@@ -1,4 +1,4 @@
-; The letters of a shelf, sliding in from the left over it while B was held: the last part of
+; The letters of a shelf, sliding in from the left over it while B was held: the third part of
 ; GBCSYS/AMOLEOOS.BIN, in work RAM like menu.asm. A selects the first game with the chosen
 ; letter and B leaves the shelf as it was; either way the shelf is drawn again after this.
 ; A letter is a number here: 0 for what sorts before A, 1 to 26, and 27 for what sorts after Z.

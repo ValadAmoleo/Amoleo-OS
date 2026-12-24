@@ -1,0 +1,164 @@
+; "About this game" in a game's Select menu: the last part of GBCSYS/AMOLEOOS.BIN, in work RAM like
+; menu.asm. It shows the text file that tools/make_about.py made,
+; /SYSTEM/SLOT/MANUALS/X7/<hash>/GAMEINFO.TXT, from the card: 512 bytes for each page, which are how many
+; pages there are (one digit) and a new line, then its lines, the title first, and a 0. The OS can't skip through a
+; file, so it is read from the start for every page. Left and Right turn the pages, A or B closes.
+    db 0,0,0,0
+    ld hl,$d60f             ; the game's hash, last byte first, into the name
+    ld de,folder
+    ld b,4
+hash_byte:
+    ld a,[hl]
+    swap a
+    call hex_digit
+    ld a,[hl-]
+    call hex_digit
+    dec b
+    jr nz,hash_byte
+show_page:
+    ld hl,path
+    ld de,$d400
+    ld b,path_end-path
+    call move
+    ld c,9
+    call far
+    ld a,e
+    or a
+    jr nz,over
+    ld a,[at]
+    inc a
+    ld b,a
+read_page:
+    push bc
+    ld de,$d200
+    ld c,10
+    call far
+    pop bc
+    ld a,e
+    or a
+    jr nz,over
+    dec b
+    jr nz,read_page
+    call $217a              ; an empty screen
+    ld hl,$d200
+    ld a,[hl+]
+    sub $30
+    ld [pages],a
+    ld a,[hl+]
+    cp 13
+    jr nz,first_line
+    inc hl                  ; written on Windows
+first_line:
+    ld de,$c145
+    ld c,17                 ; lines there is room for
+next_line:
+    ld b,20
+next_char:
+    ld a,h
+    cp $d4
+    jr z,all_text           ; a page someone wrote with no 0
+    ld a,[hl+]
+    or a
+    jr z,all_text
+    cp 10
+    jr z,line_end
+    cp 32
+    jr c,next_char
+    bit 7,a
+    jr nz,next_char         ; a letter that is not in the font
+    inc b
+    dec b
+    jr nz,has_room
+    dec c                   ; a line longer than the screen goes on in the next
+    jr z,all_text
+    ld b,20
+has_room:
+    ld [de],a
+    inc de
+    dec b
+    jr next_char
+line_end:
+    ld a,b
+    add e
+    ld e,a
+    jr nc,line_done
+    inc d
+line_done:
+    dec c
+    jr nz,next_line
+all_text:
+    ld hl,$c145             ; the title in the highlight's colours
+    ld b,20
+title_cell:
+    set 7,[hl]
+    inc hl
+    dec b
+    jr nz,title_cell
+    ld hl,foot
+    ld de,$c299             ; the bottom line
+    ld b,foot_end-foot
+    call move
+    ld a,[at]
+    add $b1                 ; from 1, the other way out
+    ld [$c29a],a
+    ld a,[pages]
+    add $b0
+    ld [$c29c],a
+    call $09cc
+wait:
+    call $1fb5
+    ld a,e
+    and 3
+    jr nz,over
+    ld a,[pages]
+    ld b,a
+    ld hl,at
+    ld a,[hl]
+    bit 4,e
+    jr z,not_on
+    inc a
+    cp b
+    jr c,turned
+    xor a
+    jr turned
+not_on:
+    bit 5,e
+    jr z,wait
+    or a
+    jr nz,one_back
+    ld a,b
+one_back:
+    dec a
+turned:
+    cp [hl]
+    jr z,wait               ; there is only this one
+    ld [hl],a
+    ld e,1                  ; a tick
+    ld c,5
+    call far7
+    jr show_page
+over:
+    jp $217a
+
+hex_digit:
+    and $0f
+    add $30
+    cp $3a
+    jr c,digit
+    add 7
+digit:
+    ld [de],a
+    inc de
+    ret
+at:
+    db 0
+pages:
+    db 0
+foot:                       ; " 1/1 < > page B back", in the highlight's colours
+    db $a0,$b1,$af,$b1,$a0,$bc,$a0,$be,$a0,$f0,$e1,$e7,$e5,$a0,$c2,$a0,$e2,$e1,$e3,$eb
+foot_end:
+path:
+    db "/SYSTEM/SLOT/MANUALS/X7/"
+folder:
+    db "00000000/GAMEINFOTXT",0
+path_end:

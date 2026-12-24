@@ -416,6 +416,7 @@ static unsigned Slot_OptionsPath(char path[256])
 }
 #include CART_FRONT_HEADER
 #include "slot_box_open.h"
+#include "slot_game_info.h"
 #include "slot_game_menu.h"
 #include "slot_letters.h"
 static void Slot_ShowAbout(void)

@@ -367,6 +367,54 @@ class ConverterTests(unittest.TestCase):
         self.assertEqual(''.join(n[1] for n in shown if n[0] in 'RBU'),'ZZZ')
         self.assertEqual({v.size for v in shown.values()},{(160,144)})
 
+    def test_about_files(self):
+        import make_about as a
+        xml="""<?xml version="1.0"?><LaunchBox>
+<Game><Name>Pok\u00e9mon Ruby Version</Name><Platform>Nintendo Game Boy Advance</Platform><DatabaseID>1</DatabaseID><MaxPlayers>4</MaxPlayers><ReleaseDate>2003-07-25T00:00:00</ReleaseDate><Genres>Role-Playing; Strategy</Genres><Publisher>Nintendo</Publisher><Overview>One\u2019s first line. """+'Some more words. '*60+"""</Overview><Cooperative>false</Cooperative></Game>
+<Game><Name>Metroid II: Distress Call</Name><Platform>Nintendo Game Boy</Platform><DatabaseID>2</DatabaseID><ReleaseType>ROM Hack</ReleaseType></Game>
+<Game><Name>Metroid II: Return of Samus</Name><Platform>Nintendo Game Boy</Platform><DatabaseID>3</DatabaseID><ReleaseYear>1991</ReleaseYear><MaxPlayers>1</MaxPlayers></Game>
+<Game><Name>Raider: One</Name><Platform>Nintendo Game Boy</Platform><DatabaseID>4</DatabaseID></Game>
+<Game><Name>Raider: Two</Name><Platform>Nintendo Game Boy</Platform><DatabaseID>5</DatabaseID></Game>
+<Game><Name>Elsewhere</Name><Platform>Sega Genesis</Platform><DatabaseID>6</DatabaseID></Game>
+<GameAlternateName><AlternateName>Drop Blocks</AlternateName><DatabaseID>3</DatabaseID></GameAlternateName></LaunchBox>"""
+        cache=self.base/'cache';(cache/'launchbox').mkdir(parents=True);(cache/'wikipedia').mkdir()
+        with zipfile.ZipFile(cache/'launchbox/Metadata.zip','w') as z:z.writestr('Metadata.xml',xml.encode())
+        (cache/'wikipedia/multiplayer-game-boy.txt').write_text("==Two-player games via the [[Game Link Cable]]==\n* ''[[Blocks (Game Boy)|Blocks]]'' (''Stones'')\n"
+            "==Four-player games via the Four Player Adapter==\n* ''Blocks''\n* ''Race'' (4 players only with the use of Super Game Boy)\n"
+            "==Games with local multiplayer only (on the same Game Boy)==\n* ''[[Worms]]'' (turn-based)\n==See also==\n* [[Other]]\n",encoding='utf8')
+        base=a.Database(cache)
+        self.assertEqual(base.ways,{'blocks':{'link','four'},'stones':{'link'},'race':{'super'},'worms':{'same'}})
+        find=lambda s,t:(lambda g,m:(g and g['Name'],m))(*base.find(s,t))
+        self.assertEqual(find('GB','Metroid II'),('Metroid II: Return of Samus',['Metroid II: Return of Samus']))
+        self.assertEqual(find('GB','Drop Blocks'),('Metroid II: Return of Samus',[]))
+        self.assertEqual(find('GBC','Raider'),(None,[]))
+        self.assertEqual(find('GB','Raider'),(None,['Raider: One','Raider: Two']));self.assertEqual(find('GB','!!'),(None,[]))
+        ruby=a.tidy(a.facts(base.find('GBA','Pokemon Ruby')[0]),200)
+        self.assertEqual({k:v for k,v in ruby.items() if k!='about'},{'Title':'Pokemon Ruby Version','Year':'2003','Publisher':'Nintendo','Genre':'Role-Playing, Strategy','Players':'1-4'})
+        self.assertTrue(ruby['about'].startswith("One's first line. ") and ruby['about'].endswith('words.') and len(ruby['about'])<=200)
+        self.assertEqual(a.shorten('word '*50,30),'word word word word word...')
+        blocks={'Players':'1-2'};a.together(blocks,{'link','four'});self.assertEqual(blocks,{'Players':'1-4','Multiplayer':'Link cable; Four Player Adapter for up to 4'})
+        self.assertEqual(a.parse(a.slot_file(ruby).decode()),ruby)
+        self.assertEqual(a.parse('\ufeffyear: 1990\r\nWords here: yes\r\n'),{'Year':'1990','about':'Words here: yes'})
+        data=a.x7_file({**ruby,'Developer':'A studio with a rather long name'});self.assertEqual(len(data)%512,0)
+        for at in range(0,len(data),512):
+            count,title,_,*lines=data[at:at+512].split(b'\0')[0].decode().split('\n')
+            self.assertEqual((int(count),title.strip()),(len(data)//512,'Pokemon Ruby Version'));self.assertTrue(0<len(lines)<=15 and all(len(x)<=20 for x in lines))
+        # a whole card: your own words win, and its link cable tag counts
+        game=self.base/'card/Games/GBA/Backups/Pokemon Ruby [Pokemon Box]';game.mkdir(parents=True);(game/(game.name+'.gba')).write_bytes(b'x')
+        (game/'[Link Cable Supported].txt').touch();self.rom('GB','Unknown.gb')
+        own=self.base/'own';own.mkdir();(own/'Pokemon Ruby.txt').write_text('Year: 1999\n\nMine.')
+        def run(*more):
+            args,sys.argv=sys.argv,['x','--card',str(self.base/'card'),'--output',str(self.base/'made'),'--cache',str(cache),'--text',str(own),*more]
+            try:self.assertEqual(a.main(),0)
+            finally:sys.argv=args
+        run();made=[p for p in (self.base/'made').rglob('*') if p.is_file()]
+        self.assertEqual([p.relative_to(self.base/'made').as_posix() for p in made],['SYSTEM/SLOT/ABOUT/GBA/Pokemon Ruby [Pokemon Box].txt'])
+        self.assertEqual(made[0].read_text(),'Title: Pokemon Ruby\nYear: 1999\nPublisher: Nintendo\nGenre: Role-Playing, Strategy\nPlayers: 1-4\nMultiplayer: Link cable\n\nMine.\n')
+        (own/'Unknown.txt').write_text('Title: Metroid II');run('--target','x7')
+        import gbc_art
+        self.assertIn(b'Year: 1991',(self.base/'made/SYSTEM/SLOT/MANUALS/X7'/gbc_art.file_name('Unknown')[:8]/'GAMEINFO.TXT').read_bytes())
+
 if __name__=='__main__':
     runner=unittest.main(verbosity=2,exit=False)
     result=runner.result

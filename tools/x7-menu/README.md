@@ -80,7 +80,7 @@ Finding a file lists each folder on its path with the same loop, and there it st
 CBA3 at most, so CE00-D5FF is always free for the menu, the letters and the line colours, and there is always room to
 sort. **Exit to stock OS** puts the 1000 back.
 
-**The list of letters** is `letters.asm`, the last part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like the
+**The list of letters** is `letters.asm`, the third part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like the
 Start menu. It covers up to five columns at the left of the
 map and puts back what was under them. `held_b` opens it. The sort notes which letters a folder has in
 `initials`, so opening it reads no more names than the current game's, and **A** finds the first game by halving
@@ -184,7 +184,7 @@ in blank space in the OS's own ROM (73E1-7CFF), which is now nearly full.
 ## Our menu, settings and favourites
 
 **Start** opens our menu, laid out as the GBA one: six rows at a time, always the same size, with
-help for the chosen row under them. It is `menu.asm`, the first of three parts of `GBCSYS/AMOLEOOS.BIN`, read
+help for the chosen row under them. It is `menu.asm`, the first of four parts of `GBCSYS/AMOLEOOS.BIN`, read
 into CE00-D3FF each time, as the OS file has no room for it. Both files carry the same 4-byte
 mark, made from the menu's code; if the file is missing or another build's, Start opens the stock main menu.
 
@@ -371,6 +371,14 @@ is black meanwhile. Names are eight characters, as the OS matches them.
 
 The viewer works in the simulator, Color and original Game Boy. It has not been run on a
 cartridge.
+
+## About this game
+
+`about.asm`, the fourth and last part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like the letters. It shows
+`SYSTEM/SLOT/MANUALS/X7/<hash>/GAMEINFO.TXT` from `tools/make_about.py`, a sector a page (see its
+start), and reads the file from the beginning for each page. It has the manual's folder so that the
+same code finds both. `offer` adds the line when the file is there, so the launch menu can have eight.
+Our lines' words are in the ROM, where every part can see them. It has only run in the simulator.
 
 ## Original Game Boy
 
