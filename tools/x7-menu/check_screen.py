@@ -975,10 +975,13 @@ def super_game_boy_snes_pictures(colour):
 
     def picture(n, blocks=1):
         return b''.join(x7_snes.balanced(b'AO' + bytes(14) + bytes([n, block]) * 2552) for block in range(blocks))
-    long = {'SCREEN00.BIN': picture(1, 3), 'SCREEN06.BIN': picture(2)}
+    long = {'SCREEN00.BIN': picture(1, 3), 'SCREEN01.BIN': picture(2, 40)}
     slot['BOXES'] = {'X7': {name: {'SHADESFZ.BIN': bytes(8192)}}, 'SNES': {name: {'PAGE001': long, 'PAGE006': {'SCREEN00.BIN': picture(3)}}}}
     slot['MANUALS'] = {'X7': {name: {'MANPAGES.BIN': bytes([1, 1]) + bytes(510), 'GAMEINFO.TXT': b'12\nTetris\nBlocks fall.\0'.ljust(512, b'\0')}},
                        'SNES': {name: {'PAGE011': {'SCREEN00.BIN': picture(4)}, 'PAGE200': {'SCREEN03.BIN': picture(5)}, 'PAGE202': {'SCREEN00.BIN': picture(6)}}}}
+    other = gbc_art.file_name('Wario Land')[:8]
+    slot['MANUALS']['X7'][other] = {'GAMEINFO.TXT': b'1\nWario Land\nTreasure.\0'.ljust(512, b'\0')}
+    slot['MANUALS']['SNES'][other] = {'PAGE201': {'SCREEN00.BIN': picture(7)}}
     whole, done = snes_file.file()[0], []
 
     def starts(c):
@@ -1021,7 +1024,7 @@ def super_game_boy_snes_pictures(colour):
             yield
         yield from starts(c)
         yield from choose(c, 'View box art')
-        yield from pictures(c, 0, 0, 0, [(0x5000, (1, 0)), (0x5801, (1, 1)), (0x5802, (1, 2)), (0x5006, (2, 0)), (0x5008, None), (0x5028, (3, 0)), (0x5000, (1, 0))])
+        yield from pictures(c, 0, 0, 0, [(0x5000, (1, 0)), (0x5801, (1, 1)), (0x5802, (1, 2)), (0x5001, (2, 0)), *((0x5c00 + n, (2, n)) for n in (1, 2, 9, 5, 39, 38, 4, 30, 17, 18, 1)), (0x5008, None), (0x5028, (3, 0)), (0x5000, (1, 0))])
         yield from choose(c, 'Read manual')
         yield from pictures(c, 1, 0, 0, [(0x3050, (4, 0)), (0x5000 + 199 * 8 + 3, (5, 0))])
         yield from choose(c, 'About')
@@ -1032,6 +1035,9 @@ def super_game_boy_snes_pictures(colour):
         yield from c.screen(('Tetris', 'Blocks fall.'))
         yield from c.press(B)
         yield from c.expect(link_sim.SHELF, link_sim.LET_GO)
+        yield from c.ask(0x6001)                        # a game with its text as pictures: straight to those
+        yield from choose(c, 'About')
+        yield from pictures(c, 3, 200, 0, [(0x5000 + 200 * 8, (7, 0))])
         done.append(True)
 
     class Shown_(link_sim.Snes, ShownSgb):

@@ -146,6 +146,34 @@ view_all_of_it:
     sta $4305
     jsr view_send
     .a16
+    lda.l $7f0082               ; text has the theme's colours
+    lsr
+    bcc view_own_colours
+    lda.b theme
+    asl
+    asl
+    asl
+    asl
+    tax
+    sep #$20
+    stz $2121
+    ldy #1
+    jsr look_colours
+    .a8
+    inx
+    inx
+    ldy #3
+    jsr look_colours
+    .a8
+    inx
+    inx
+    inx
+    inx
+    ldy #1
+    jsr look_colours
+    .a8
+    rep #$20
+view_own_colours:
     stz.b w_to
     stz.b w_block
     lda #$08c0                  ; the tiles

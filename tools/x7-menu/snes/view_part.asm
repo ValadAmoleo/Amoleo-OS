@@ -199,7 +199,7 @@ skip_count:
     jr skipped
 skip_reads:
     push bc
-    ld de,$d200
+    ld de,$8000                 ; the block comes over it
     ld c,10
     call far
     pop bc

@@ -47,9 +47,9 @@ def file():
     return code + letters() + b''.join(consoles) + x7_snes.balanced((b'AO'.ljust(128, b'\0') + last).ljust(x7_snes.SIZE, b'\0')), labels
 
 
-def cartridge(shelves, texts=(bytes(512),), versions=3, views=({}, {})):
+def cartridge(shelves, texts=(bytes(512),), versions=3, views=({}, {}, {})):
     """shelves: two lists of (name, picture), and as many of the second as the first's games have for versions. texts: what Start shows, as snes_part.py has the menu send it.
-    views: a box's pictures and a manual's, {(page, screen): file}, both from 0."""
+    views: a box's pictures, a manual's and About this game's, {(page, screen): file}, both from 0."""
     whole, labels = file()
     whole += b''.join(picture for shelf in shelves for _, picture in shelf)
     text_at, whole = len(whole) // 512, whole + b''.join(texts)

@@ -378,12 +378,33 @@ class ConverterTests(unittest.TestCase):
         r=random.Random(4);noise=Image.new('RGB',(512,224));noise.putdata([(r.randrange(256),)*3 for _ in range(512*224)])
         half=Image.new('RGB',(512,224));half.paste((255,0,0),(0,0,200,50));half.paste((0,0,255),(300,100,512,224))
         for picture in (noise,half):
-            file,look=v.encode(picture,3,(2,1));self.assertEqual(file[128:131],bytes((3,2,1)));self.assertEqual(shown(file).tobytes(),look.tobytes())
+            file,look=v.encode(picture,3,True);self.assertEqual(file[128:131],bytes((3,1,0)));self.assertEqual(shown(file).tobytes(),look.tobytes())
         self.assertEqual(look.tobytes(),half.tobytes());self.assertLess(len(file),len(v.encode(noise)[0]))
-        for size,page,grid in (((300,300),False,(2,3)),((30,300),False,(1,3)),((300,30),False,(2,1)),((200,300),True,(2,3)),((200,900),True,(1,3))):
-            views,found=v.screens(Image.new('RGB',size,'red'),page);self.assertEqual((found,len(views)),(grid,1+grid[0]*grid[1]));self.assertEqual({i.size for i in views},{(512,224)})
+        # a zoomed one, a piece in each block: 16 by 4 cells, wherever it is in the picture
+        big=Image.new('RGB',(600,300));big.putdata([(r.randrange(256),)*3 for _ in range(600*300)]);file,look=v.encode_large(big,2)
+        for at in range(0,len(file),5120):self.assertEqual((file[at:at+2],sum(words(file,at,2560))&0xffff),(b'AO',0))
+        self.assertEqual((file[128:132],words(file,132,2),len(file)),(bytes((2,3,10,31)),[304,304],31*5120));colours=words(file,192,128)
+        for piece in (0,2,14,28):
+            at=(piece+1)*5120+128;out=Image.new('RGB',(256,32))
+            for n in range(64):
+                for half in range(2):
+                    tile=file[at+n*64+half*32:][:32]
+                    for y in range(8):
+                        for x in range(8):
+                            c=sum((tile[[y*2,y*2+1,16+y*2,17+y*2][p]]>>7-x&1)<<p for p in range(4));c=colours[(file[at+4096+n]>>2)*16+c] if c else 0
+                            out.putpixel((n%16*16+half*8+x,n//16*8+y),tuple(round((c>>s&31)*255/31) for s in (0,5,10)))
+            x,y=piece%3*256,piece//3*32;self.assertEqual(out.tobytes(),look.crop((x,y,x+256,y+32)).tobytes())
+        for size,page in (((300,300),0),((30,300),0),((300,30),0),((200,300),1),((200,900),1)):
+            red=Image.new('RGB',size,'red');self.assertEqual(v.whole(red).size,(512,224));out=v.large(red,page);w,h=out.width//2,out.height
+            self.assertTrue(264<=w<=512 and 224<=h<=1016,(size,w,h));self.assertEqual(out.crop((0,0,16,h)).getbbox(),None);v.encode_large(out)
+        # text, in the theme's four colours
+        pages=v.text_pages('Tetris',[('Year','1989'),('Multiplayer','Link cable, a cartridge each')],['Falling blocks. '*40],2);self.assertEqual(len(pages),2)
+        for page in pages:
+            file,look=v.encode(page,4,themed=v.THEMED);self.assertEqual((file[128:131],len(file)),(bytes((4,0,1)),len(file)//5120*5120));self.assertLess(len(file)//5120,6)
+            self.assertEqual({c for _,c in shown(file).getcolors()},{tuple(int(x) for x in c) for _,c in look.getcolors()});self.assertEqual(len(look.getcolors()),5)
+        file=v.numbered(v.shot_files([Image.new('RGB',(160,144),'red')]),203,4)['PAGE203/SCREEN00.BIN'];self.assertEqual(file[128],4);self.assertEqual(sum(words(file,0,2560))&0xffff,0)
         folder=self.base/'X7/12345678';self.assertEqual(m.write((Image.new('RGB',(40,60),c) for c in ('red','blue')),[folder]),2)
-        made=self.base/'SNES/12345678';self.assertEqual(sorted(f.relative_to(made).as_posix() for f in made.rglob('*.BIN')),[f'PAGE00{p}/SCREEN0{n}.BIN' for p in (1,2) for n in range(7)])
+        made=self.base/'SNES/12345678';self.assertEqual(sorted(f.relative_to(made).as_posix() for f in made.rglob('*.BIN')),[f'PAGE00{p}/SCREEN0{n}.BIN' for p in (1,2) for n in range(2)])
         self.assertEqual((made/'PAGE002/SCREEN00.BIN').read_bytes()[128],2)
 
     def test_x7_box_turning_files(self):
@@ -506,8 +527,9 @@ class ConverterTests(unittest.TestCase):
         run('--target','x7');x7=made/'SYSTEM/SLOT/MANUALS/X7'/gbc_art.file_name('Blocks')[:8]
         self.assertEqual(sorted(f.name for f in x7.iterdir()),['GAMEINFO.TXT']+[f'PAGE20{n}{m}.BIN' for n in (1,2) for m in 'CGS']);self.assertEqual((x7/'GAMEINFO.TXT').read_bytes()[:3],b'12\n')
         def snes():return sorted(f.parent.name for f in (made/'SYSTEM/SLOT/MANUALS/SNES'/x7.name).glob('*/SCREEN00.BIN'))
-        self.assertEqual(snes(),['PAGE201','PAGE202'])
-        (x7/'PAGE001C.BIN').write_bytes(b'manual');run('--target','x7','--screenshots','1');self.assertEqual(sorted(f.name for f in x7.iterdir()),['GAMEINFO.TXT','PAGE001C.BIN']+[f'PAGE201{m}.BIN' for m in 'CGS']);self.assertEqual(snes(),['PAGE201'])
+        self.assertEqual(snes(),['PAGE201','PAGE202','PAGE203'])        # the text, then the screenshots
+        self.assertEqual([(made/'SYSTEM/SLOT/MANUALS/SNES'/x7.name/f'PAGE20{n}/SCREEN00.BIN').read_bytes()[128:131] for n in (1,2,3)],[bytes((3,0,1)),bytes((3,0,0)),bytes((3,0,0))])
+        (x7/'PAGE001C.BIN').write_bytes(b'manual');run('--target','x7','--screenshots','1');self.assertEqual(sorted(f.name for f in x7.iterdir()),['GAMEINFO.TXT','PAGE001C.BIN']+[f'PAGE201{m}.BIN' for m in 'CGS']);self.assertEqual(snes(),['PAGE201','PAGE202'])
 
 if __name__=='__main__':
     runner=unittest.main(verbosity=2,exit=False)

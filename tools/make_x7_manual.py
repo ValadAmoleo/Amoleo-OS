@@ -87,8 +87,8 @@ def write(pages, folders: list[Path]) -> int:
             folder.mkdir(parents=True, exist_ok=True)
             for mode, data in files.items():
                 (folder / f"PAGE{number:03d}{mode}.BIN").write_bytes(data)
-        views, grid = x7_snes_view.screens(page.convert("RGB"), True)
-        x7_snes_view.write(snes, x7_snes_view.page_files(number, len(pages), views, grid))
+        page = page.convert("RGB")
+        x7_snes_view.write(snes, x7_snes_view.page_files(number, len(pages), x7_snes_view.whole(page), x7_snes_view.large(page, True)))
     if not rows:
         raise ValueError("no pages")
     for folder in folders:

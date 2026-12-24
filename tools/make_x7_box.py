@@ -334,10 +334,8 @@ def main() -> None:
     made["TURNFLAT"] = turn_data(faces, 16)          # for when the line colours are off
     snes = {}                                        # for SNES mode
     for page, face in enumerate((faces[letter] for letter in FACES), 1):
-        views, grid = x7_snes_view.screens(face)
-        if face.info.get("missing"):
-            views, grid = views[:1], (0, 0)
-        snes.update(x7_snes_view.page_files(page, len(FACES), views, grid))
+        zoomed = None if face.info.get("missing") else x7_snes_view.large(face)
+        snes.update(x7_snes_view.page_files(page, len(FACES), x7_snes_view.whole(face), zoomed))
     for game in games:
         folder = args.output / "SYSTEM/SLOT/BOXES/X7" / gbc_art.file_name(game)[:8]
         folder.mkdir(parents=True, exist_ok=True)

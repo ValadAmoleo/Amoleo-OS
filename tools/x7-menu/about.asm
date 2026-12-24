@@ -21,6 +21,22 @@ hash_byte:
     call hex_digit
     dec b
     jr nz,hash_byte
+    ld a,[store_first]          ; in SNES mode the text is pictures too, if the card has them
+    cp $d5
+    jr nz,show_page
+    ld hl,folder
+    ld de,snes_folder
+    ld b,8
+    call move
+    ld hl,snes_path
+    ld de,$d400
+    ld b,snes_path_end-snes_path
+    call move
+    ld c,9
+    call far
+    ld a,e
+    or a
+    jr z,snes_picture           ; from the first
 show_page:
     ld a,[texts]
     ld b,a
@@ -248,6 +264,11 @@ path:
 folder:
     db "00000000/GAMEINFOTXT",0
 path_end:
+snes_path:
+    db "/SYSTEM/SLOT/MANUALS/SNES/"
+snes_folder:
+    db "00000000/PAGE201/SCREEN00BIN",0
+snes_path_end:
 ; The Start menu's Help and About, until a button. d5b2 = 4 the help, 5 about.
 page:
     ld hl,help_words

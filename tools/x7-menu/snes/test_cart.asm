@@ -45,8 +45,12 @@ send:
 views:                          ; the box and the manual, in turn, as snes/view_part.asm has them on the card
     xor a
     ld [shelf_start],a
-    ld a,[shelf_view]
-    xor 1
+    ld a,[shelf_view]           ; 0 the manual, 1 the box, 2 About this game
+    inc a
+    cp 3
+    jr c,view_is
+    xor a
+view_is:
     ld [shelf_view],a
     ld a,$1b
     call send_now
@@ -163,11 +167,14 @@ view_open:                      ; the bc'th picture: where it is, is in a sector
     ld b,1
     call from_sector
     pop bc
-    ld a,[shelf_view]           ; the manual's after the box's 64
+    ld a,[shelf_view]
     or a
-    ld hl,$8000
-    jr nz,view_box
-    ld l,128
+    ld hl,$8080                 ; the manual's after the box's 64, and then the others'
+    jr z,view_box
+    ld l,0
+    dec a
+    jr z,view_box
+    inc h
 view_box:
     add hl,bc
     add hl,bc
@@ -240,7 +247,16 @@ is_view:
     ld [head+4],a
     ld [head+6],a
     ld a,[shelf_view]
-    xor 1
+    ld [head+2],a
+    or a
+    ld a,1
+    jr z,view_kind
+    ld a,[shelf_view]
+    dec a
+    ld [head+2],a
+    ret z
+    ld a,3
+view_kind:
     ld [head+2],a
     ret
 not_game:

@@ -26,7 +26,7 @@ order instead of those. See about_pictures.py.
 
 GBA cartridges read SYSTEM/SLOT/ABOUT/<GBA|GB|GBC>/<game>.txt and wrap it themselves, so it can be
 edited on the card. The GB X7 reads SYSTEM/SLOT/MANUALS/X7/<hash>/GAMEINFO.TXT, which has 512 bytes for
-each page, already laid out in lines of 20.
+each page, already laid out in lines of 20. Its SNES mode has pictures of the pages instead (x7_snes_view.py), in MANUALS/SNES.
 Copyright 2026. GPL-3.0-or-later.
 """
 from __future__ import annotations
@@ -45,6 +45,7 @@ from pathlib import Path
 
 import about_pictures
 import gbc_art
+import x7_snes_view
 from make_box_art import carts, fetch, key_of
 
 SOURCE = "https://gamesdb.launchbox-app.com/Metadata.zip"
@@ -363,10 +364,16 @@ def main() -> int:
                 if old.name not in pictures:
                     old.unlink()
             snes = root / "MANUALS" / "SNES" / out.name           # SNES mode's: each in a folder of its own
-            for old in snes.glob("PAGE20[1-9]/SCREEN00.BIN") if snes.is_dir() else ():
+            shots = {name: data for name, data in pictures.items() if "/" in name}
+            pictures = {name: data for name, data in pictures.items() if "/" not in name}
+            shown, pages = len(shots), x7_snes_view.text_pages(about["Title"], [(name, about[name]) for name in FIELDS[1:] if name in about],
+                                                                   about.get("about", "").split("\n") if "about" in about else [], len(shots))
+            for n, page in enumerate(pages):
+                pictures[f"PAGE{x7_snes_view.SHOTS + n}/SCREEN00.BIN"] = x7_snes_view.encode(page, len(pages) + shown, themed=x7_snes_view.THEMED)[0]
+            pictures.update(x7_snes_view.numbered(shots, x7_snes_view.SHOTS + len(pages), len(pages) + shown))
+            for old in snes.glob("PAGE2??/SCREEN00.BIN") if snes.is_dir() else ():
                 if f"{old.parent.name}/{old.name}" not in pictures:
                     old.unlink()
-            shown = sum("/" in name for name in pictures)
             pictures = {(snes if "/" in name else out) / name: data for name, data in pictures.items()}
             pictures[out / "GAMEINFO.TXT"] = x7_file(about, shown)
         else:

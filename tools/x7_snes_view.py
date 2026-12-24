@@ -3,10 +3,10 @@
 A screen is 512 by 224 in the SNES's high resolution, whose dots are half as wide as usual: 896 cells of 16 by 8 dots, each with
 one of eight palettes of 15 colours. A picture is in a folder of its own, SYSTEM/SLOT/<MANUALS or BOXES>/SNES/<hash>/PAGE<n>, as
 SCREEN00.BIN, all of it, and SCREEN01.BIN, zoomed. PAGE001 up are a manual's pages, or a box's front, right,
-back, left, top and underside, and PAGE201 up the screenshots.
+back, left, top and underside, and PAGE201 up About this game: its text, and then the screenshots.
 
 A file is blocks of 5120 bytes as x7_snes.py's are (128 for the Game Boy, 4992 of data). The data, one block after another:
-    0 how many pages there are, 1 whether there is a zoomed one, 3 how many blocks; 4 and 6 how many bytes of tiles (words):
+    0 how many pages there are, 1 whether there is a zoomed one, 2 whether it is text in the theme's colours, 3 how many blocks; 4 and 6 how many bytes of tiles (words):
     those of the top 14 rows and of the bottom 14, each counted from a clear cell; 64 the palettes, 320 the map, 32 by 28
     words; 2112 the tiles, 64 bytes a cell.
 A zoomed one is any size, and moves about on the screen. Its first block: 0 how many pages, 1 pieces across, 2 and down, 3 how
@@ -16,6 +16,8 @@ Copyright 2026. GPL-3.0-or-later.
 """
 from __future__ import annotations
 from pathlib import Path
+import re
+import textwrap
 
 import numpy as np
 from PIL import Image
@@ -120,11 +122,16 @@ def _file(data):
     return b''.join(x7_snes.balanced(b'AO'.ljust(128, b'\0') + data[at:at + DATA].ljust(DATA, b'\0')) for at in range(0, len(data), DATA))
 
 
-def encode(picture, pages=1, zooms=False):
-    """A picture of 512 by 224: (SCREEN00.BIN, how it looks). `zooms` when it has a SCREEN01.BIN."""
+def encode(picture, pages=1, zooms=False, themed=None):
+    """A picture of 512 by 224: (SCREEN00.BIN, how it looks). `zooms` when it has a SCREEN01.BIN. With `themed`, up to 15
+    colours, it only has those and black, and SNES mode puts its theme's in their place."""
     assert picture.size == (WIDTH * 2, HEIGHT)
     cells, _, _ = _cells(picture)
-    palettes, which, drawn = _fit(cells)
+    if themed:
+        palettes, which, drawn = np.zeros((8, 15, 3), np.uint8), np.zeros(len(cells), int), np.ones(len(cells), bool)
+        palettes[0, :len(themed)] = _five(themed)
+    else:
+        palettes, which, drawn = _fit(cells)
     head, places = bytearray(TILES_AT), []
     shown, halves = np.zeros_like(cells), []
     _put_palettes(head, palettes)
@@ -133,9 +140,11 @@ def encode(picture, pages=1, zooms=False):
         for at in range(half * 448, half * 448 + 448):
             place = 0
             if drawn[at]:
-                near = _away(cells[at:at + 1], palettes[which[at]])[0][0]
-                shown[at] = palettes[which[at]][near]
-                made = _tiles(near + 1)
+                near = _away(cells[at:at + 1], palettes[which[at]])[0][0] + 1
+                if themed:
+                    near[~cells[at].any(1)] = 0
+                shown[at] = np.concatenate([np.zeros((1, 3), np.uint8), palettes[which[at]]])[near]
+                made = _tiles(near)
                 place = known.setdefault(made, len(tiles) // 64)
                 if place == len(tiles) // 64:
                     tiles += made
@@ -148,7 +157,7 @@ def encode(picture, pages=1, zooms=False):
     head[320:320 + 1792] = b''.join(at.to_bytes(2, 'little') for at in places)
     data = bytes(head) + halves[0] + halves[1]
     out = bytearray(data)
-    out[:4] = bytes([pages, zooms, 0, -(-len(data) // DATA)])
+    out[:4] = bytes([pages, zooms, bool(themed), -(-len(data) // DATA)])
     out[4:8] = b''.join(len(half).to_bytes(2, 'little') for half in halves)
     return _file(bytes(out)), _picture(shown, ACROSS, DOWN)
 
@@ -223,6 +232,69 @@ def write(folders, files):
 def shot(picture):
     """A console's screen, half as large again."""
     return _screen(picture, 240, 216) if picture.size == (160, 144) else whole(picture)
+
+
+def letters():
+    """The GBA menus' letters, 6 by 12, for ASCII 32 to 126: (letters, rows, columns) of bool."""
+    text = (Path(__file__).resolve().parents[1] / 'common/slot_menu_font.inc').read_text()
+    rows = np.array([int(n, 16) for n in re.findall(r'0x[0-9a-f]{2}', text)][:95 * 12], np.uint8).reshape(95, 12)
+    return (rows[..., None] >> np.arange(7, 1, -1) & 1).astype(bool)
+
+
+TEXT_WIDTH, TEXT_ROWS, FACT = 38, 14, 13            # as SLOT_INFO_* in common/slot_game_info.h, but for more room
+THEMED = (56, 56, 56), (74, 66, 57), (255, 255, 255), (173, 173, 173)       # the panel, what is chosen, letters and dim ones
+
+
+def text_pages(title, facts, paragraphs, more=0):
+    """About this game's text, on panels as the GBA menus': 512 by 224 each, `more` pictures coming after. All of it ASCII."""
+    lines = []                                      # (a fact's name, words)
+    for name, words in facts:
+        for n, part in enumerate(textwrap.wrap(words, TEXT_WIDTH - FACT) or ['']):
+            lines.append(('' if n else name[:FACT - 1], part))
+    if lines and paragraphs:
+        lines.append(None)
+    for paragraph in paragraphs:
+        lines += [(None, part) for part in textwrap.wrap(paragraph, TEXT_WIDTH)] or [None]
+    pages, page = [], []
+    for line in lines:
+        if len(page) == TEXT_ROWS:
+            pages.append(page)
+            page = []
+        if page or line:                            # none starts with an empty line
+            page.append(line)
+    if page or not pages:
+        pages.append(page)
+    return [_text_page(title, page, n, len(pages) + more) for n, page in enumerate(pages, 1)]
+
+
+def _text_page(title, lines, number, pages):
+    out, font = np.zeros((HEIGHT, WIDTH, 3), np.uint8), letters()
+
+    def write(text, x, y, colour):
+        for n, letter in enumerate(text):
+            out[y:y + 12, x + n * 6:x + n * 6 + 6][font[ord(letter) - 32]] = colour
+    ground, chosen, ink, dim = THEMED
+    out[8:216, 8:248] = ground
+    out[14:30, 10:246] = chosen
+    title = title[:TEXT_WIDTH]
+    write(title, 128 - len(title) * 3, 16, ink)
+    for n, line in enumerate(lines):
+        name, words = line or (None, '')
+        write(name or '', 14, 34 + n * 12, dim)
+        write(words, 14 + (0 if name is None else FACT * 6), 34 + n * 12, ink)
+    foot = f'{number}/{pages}   Left/Right: pages   B: back' if pages > 1 else 'B: back'
+    write(foot, 14, 203, dim)
+    return Image.fromarray(out.repeat(2, 1))
+
+
+def numbered(files, first, pages):
+    """`shot_files` with the first one's number `first`, of `pages` with the text."""
+    out = {}
+    for n, data in enumerate(files.values()):
+        block = bytearray(data[:x7_snes.SIZE])
+        block[4:6], block[128] = bytes(2), pages
+        out[f'PAGE{first + n:03d}/SCREEN00.BIN'] = x7_snes.balanced(bytes(block)) + data[x7_snes.SIZE:]
+    return out
 
 
 def shot_files(pictures):
