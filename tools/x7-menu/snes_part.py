@@ -55,6 +55,16 @@ snes_settings:
     bit 3,e
     jr z,snes_settings
     jp snes_head
+snes_loading:                   ; sgb_screen.py's `sgb_loading`, which was here
+    ld a,[$bd08]
+    push af
+    ld a,6
+    ld [$bd08],a
+    ld b,30
+    call load_menu
+    pop af
+    ld [$bd08],a
+    jp $0ebb
 """
 HELP = """
 snes_help:                      ; the c letters at hl, before the text they go with
@@ -77,6 +87,9 @@ snes_letter:
 snes_go:                        ; the game is in place: 255 letters of help stand for that
     ld a,$ff
     ldh [$c1],a
+    ld a,[$ce04]
+    cp $53
+    jp z,$ce08                  ; sgb_game.asm's `snes_waits`. If it isn't there, the game starts first, and then the SGB
     call $09cc
     ld b,12
 snes_seen:
@@ -143,9 +156,9 @@ def changes(patched, symbols, at_of, sectors):
         address = symbols[label] + place - at
         there.append((part, address, code))
         back.append((part, address, patched[place:place + len(code)]))
-    code = assemble(FLUSH, symbols['store_first'], {**symbols, **found})[0]
+    code, flush = assemble(FLUSH, symbols['store_first'], {**symbols, **found})
     assert len(code) <= 97 and code[0] == 0xd5, f'{len(code)} bytes'
     there.append((4, symbols['store_first'], code))
     there.append((4, 0x1a89, assemble('call snes_go\n nop\n nop\n nop\n nop\n nop\n nop', 0x1a89, found)[0]))      # as sgb_screen.py's
-    there.append((4, 0x197d, assemble('call $0ebb', 0x197d)[0]))      # sgb_screen.py's is where `snes_flush` goes
+    there.append((4, 0x197d, assemble('call snes_loading', 0x197d, flush)[0]))
     return there, back

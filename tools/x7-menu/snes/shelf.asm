@@ -12,7 +12,8 @@
 ; start or a B the block that comes is only an answer. The SNES then lets go of everything ($ffff), and it is the Game Boy's
 ; turn: it has the same menu as ever behind this one, does with that what the button does there, and when it next waits
 ; for a button it sends the shelf it is on (WANT_SHELF). Or WANT_GOING when a game starts: that needs an answer, for a few
-; frames, and then the SNES waits for what a Game Boy sends as it starts and restarts the SGB, which knows the game then.
+; frames, and then the SNES waits for a screen of text with 255 letters of help, which says that the game is in place, and restarts
+; the SGB. That sees the menu's cartridge then, not the game's, so it goes on taking commands after any game (sgb_game.asm).
 ; Behind the shelf the Game Boy also has screens of text (menus, lists). One goes over as WANT_TEXT, 512 bytes (snes_part.py has
 ; what is where), while a shelf is waited for; panel.asm draws it, and the buttons are then the Game Boy's: both of its pads have
 ; what is held, until there is a shelf again.
@@ -102,7 +103,7 @@ up_row = $9a                    ; those lines, eight at a time
 up_end = $9c
 panel_shut = $9e                ; it is to go
 settings_was = $a0              ; c136 and c137 as they last came
-is_up = $dc                     ; the game has started
+is_up = $dc                     ; the game is in place, or has started
 told = $de                      ; the game that the Game Boy has as the picked one
 position = $e0                  ; offset in 128ths, how much it changes in a frame, and the steps still to do
 velocity = $e2
@@ -1919,7 +1920,7 @@ goes_in:
     stx.b mode
     stz.b speed
     rts
-wait_mode:                      ; for the Game Boy to start: the first of the six packets it sends then begins with f1
+wait_mode:                      ; for the game to be in place (panel.asm), or the Game Boy to start: the first of its six packets begins with f1
     .a16
     .i16
     inc.b speed

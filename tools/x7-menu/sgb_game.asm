@@ -1,9 +1,12 @@
 ; An SGB, and a game about to start: the last part of GBCSYS/AMOLEOOS.BIN. `sgb_loading` reads it into CE00 at
 ; "Loading...", while the menu still has the card, and `sgb_start` runs it once the game is in place, if the two
-; letters say it is there. It puts the SGB's own border back and gives the game the colours the SGB would have.
+; letters say it is there (`snes_go` runs `snes_waits` instead, in SNES mode). It puts the SGB's own border back and gives the game the colours the SGB would have.
 ; What sgb_screen.py adds to it: `sgb_send`, and after the code `packets`, `titles` and `colours`.
     db 0,0,0,0
     db $53,$47
+    jr system
+    jr snes_waits
+system:
     ld hl,packets
     ld b,PACKETS
 border:
@@ -12,6 +15,7 @@ border:
     pop bc
     dec b
     jr nz,border
+in_colour:
     ld hl,titles
     ld de,colours
     ld b,TITLES
@@ -71,6 +75,36 @@ frames:
     dec b
     jr nz,frames
     ret
+; In SNES mode the SGB's own system has to start again, which starts the Game Boy again too. It takes commands from then on only if
+; the cartridge it sees is made for it: so that is still the menu, not the game, and the game waits here meanwhile. Work RAM is kept.
+snes_waits:
+    ld [stack],sp
+    ld hl,$0101             ; where a cartridge starts: a jump
+    ld de,snes_again
+    ld [hl],e
+    inc l
+    ld [hl],d
+    call $09cc              ; tells the SNES
+for_good:
+    jr for_good
+snes_again:
+    di
+    ld hl,stack
+    ld a,[hl+]
+    ld h,[hl]
+    ld l,a
+    ld sp,hl
+    ld hl,$0101             ; as it was
+    ld [hl],$80
+    inc l
+    ld [hl],$02
+    xor a
+    ldh [$47],a             ; nothing to see
+    ld b,SNES_START
+    call frames
+    jr in_colour
+stack:
+    dw 0
 copy:
     ld a,[de]
     inc de

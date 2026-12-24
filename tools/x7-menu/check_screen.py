@@ -947,9 +947,30 @@ def super_game_boy_snes(colour):
     class Started(link_sim.Snes, ShownSgb):
         def step(self, pc):
             if len(done) == 1 and pc == 0x09cc and any('Loading' in line for line in self.text()):
-                done.append(True)
-                return 0x1a89                           # as in `game_started`
+                done.append(True)                       # as in `game_started`
+                self.after, self.sp = self.sp, self.sp - 2
+                self.write(self.sp, 0x89)
+                self.write(self.sp + 1, 0x1a)
+                for n, letter in enumerate(b'TETRIS'.ljust(16, b'\0')):
+                    self.mem[0xc03d + n] = letter
+                return self.word(0x197e)
+            if pc == 0x0ebb and hasattr(self, 'after'):
+                self.sp = self.after
+                del self.after
+                return 0x1a89
+            if len(done) == 2 and self.mem[0x101:0x103] != ROM[0x101:0x103] and self.mem[pc:pc + 2] == b'\x18\xfe':
+                done.append(True)                       # it waits for the SGB to start again. The Game Boy does too, and only work RAM is kept
+                block = bytes(self.vram[0][:16])
+                _same((block[:4], block[7]), (b'AO\x15\x70', 255))
+                self.pads, self.script, self.commands = None, None, []
+                for n in range(0xff80, 0xffff):
+                    self.mem[n] = 0xaa
+                self.vram[0][:] = bytes(len(self.vram[0]))
+                self.r.update(dict.fromkeys(self.r, 0x55))
+                self.sp, self.mem[0xff47] = 0xfffe, 0xfc
+                return 0x100
             if pc == 0x047e:
+                done.append('over')
                 raise Loaded
             return super().step(pc)
     c = Started(ROM, Card(card), [], False)
@@ -962,7 +983,9 @@ def super_game_boy_snes(colour):
         c.run(0xa000)
     except Loaded:
         pass
-    assert done, 'it did not get as far as a game'
+    _same(done[1:], [True, True, 'over'])               # started, held for the SGB, and handed over
+    _same((c.commands, c.greys, set(c.places)), ([0, 1, 4], [[int(word, 16) for word in sgb_screen.TITLES['TETRIS'].split()]] * 4, {0}))
+    _same(bytes(c.mem[0x100:0x104]).hex(), 'c38002ff')
     _same((c.wrong, dict(c.dropped)), ([], {}))
     assert 0xdfff - c.low < 1400, f'{0xdfff - c.low} bytes of stack'
 

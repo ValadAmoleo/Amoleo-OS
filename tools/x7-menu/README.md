@@ -533,8 +533,12 @@ always starts as above.
 - **About this game** is its text as wide pages in the theme's colours, then the screenshots, made by `make_about.py`. A game
   whose files were made before that shows the Game Boy's narrow pages.
 - The art is in `CARTS/SNES`: `x7_snes.py` makes it, and says what is in a file. A game without one has the plain cartridge.
-- **Starting a game** restarts the SGB, as above, but from `shelf.asm`: it plays the insertion, and waits for the first packet
-  of the Game Boy's own start.
+- **Starting a game** has to restart the SGB, as its own system is no longer there. That sees the menu, not the game, or it would
+  take no commands after a game that isn't made for it:
+  - Once the game is in place (1a89) `snes_waits`, in `sgb_game.asm`, keeps the stack's place, makes the cartridge's first jump (0100) go
+    to `snes_again` in work RAM, tells the SNES and waits.
+  - `shelf.asm` plays the insertion and restarts the SGB, which restarts the Game Boy. Work RAM outlasts that.
+  - `snes_again` puts the jump back, sends the game's colours and goes on to the OS's handover. The border is the SGB's own by then.
 - The badges are drawn into the picture by the converter, not by `x7_icons.py` alone: convert a game again when its tags change.
 - Controls: as the GBA menus, and Y for the other console. SNES mode in the Start menu again goes back to the usual menu. A
   box: the arrows turn and tilt it, R or A goes nearer and L away, up to 2.5 times. Up close the arrows move over it, or turn it with
@@ -543,11 +547,9 @@ always starts as above.
   A manual: Left and Right turn the page, R or A zooms in and L or A out, and Select with Left or Right turns a zoomed page. B goes back a step.
 - **Color games are left out** here too, and so are versions only a Color plays, unless **Color games** is on: the list is the
   same as the border's menu above, and as on an original Game Boy (below).
-- An SGB only takes commands when it saw a game made for it as it started. The restart shows it the game that starts, so
-  after one that isn't, there is no SNES mode, and no border, until the console's Reset. The menu then stays as it was.
 - `shelf.asm` has run in Mesen with both SGBs' system ROMs, with `snes/test_cart.asm` in place of the menu, as Mesen has no
   EverDrive. The menu's end has run in `check_screen.py` with `snes/link_sim.py` in place of the SNES. The two have never
-  run together, and neither on hardware. With those ROMs the restart works with `$FE` or `$FF`.
+  run together, and neither on hardware. A game without SGB support and then SNES mode again have run in Mesen on both SGBs. With those ROMs the restart works with `$FE` or `$FF`.
 
 ## Original Game Boy
 

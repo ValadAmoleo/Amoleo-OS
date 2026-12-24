@@ -419,7 +419,12 @@ text_here:
     lda.b mode                  ; the shelf, or a text already
     beq may_have_text
     cmp #8
-    bne no_text
+    beq may_have_text
+    lda.l $7f0006,x             ; a game goes in: is it in place?
+    cmp #$ff00
+    bcc no_text
+    inc.b is_up
+    bra no_text
 may_have_text:
     lda.l $7f0006,x
     cmp.b text_seq

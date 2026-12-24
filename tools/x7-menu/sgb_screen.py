@@ -440,6 +440,9 @@ TITLES = {
 OTHERS = '67bf 265b 10b5 2866'
 
 
+SNES_START = 30         # frames from the Game Boy's start to its first command, as the SGB's system starts
+
+
 def data_send(at, data):
     """DATA_SND: commands that write `data` in the SNES's bank 0, eleven bytes each."""
     return b''.join(bytes([0x79, at + n & 255, at + n >> 8, 0, len(data[n:n + 11])]) + data[n:n + 11].ljust(11, b'\0') for n in range(0, len(data), 11))
@@ -449,7 +452,7 @@ def game_part(source, origin, symbols):
     """sgb_game.asm with what follows it."""
     packets = data_send(STOCK_AT, STOCK_BORDER) + data_send(HOOK, bytes([0x4c]) + STOCK_AT.to_bytes(2, 'little'))    # last: jmp
     titles = b''.join(name.encode('latin-1').ljust(16, b'\0') for name in TITLES)
-    known = {**symbols, 'PACKETS': len(packets) // 16, 'TITLES': len(TITLES), 'packets': 0, 'titles': 0, 'colours': 0}
+    known = {**symbols, 'SNES_START': SNES_START, 'PACKETS': len(packets) // 16, 'TITLES': len(TITLES), 'packets': 0, 'titles': 0, 'colours': 0}
     source += SEND
     known['packets'] = origin + len(assemble(source, origin, known)[0])
     known['titles'] = known['packets'] + len(packets)
