@@ -22,6 +22,7 @@ w_left = $c2
 w_pad = $c4
 w_new = $c6
 w_lit = $ce                     ; all of it has come
+w_box = $c8                     ; it is box.asm's
 
 view:                           ; 7f:0000 has WANT_VIEW
     sei
@@ -35,6 +36,24 @@ view:                           ; 7f:0000 has WANT_VIEW
     lda.l $7f000a,x
     and #$00ff
     sta.b w_page
+    jsr view_set
+    .a16
+    stz.b w_box
+    lda.b w_kind
+    bne view_load
+    lda #WANT_BOX               ; a box turns, if the card has what that needs
+    jsr fetch
+    .a16
+    ldx #128
+    ldy #box_ready-$7e0000
+    lda #4991
+    phb
+    mvn $7f,$7e
+    plb
+    jmp box
+
+view_set:
+    .a16
     sep #$20
     .a8
     lda #1                      ; the pads are still read, but nothing else happens between frames
@@ -70,6 +89,7 @@ view_wipe:                      ; the picture's registers, as at the start
     stz.b w_screen
     lda #-1                     ; what is held now is not pressed
     sta.b w_pad
+    rts
 
 view_load:                      ; w_page and w_screen
     .a16
@@ -98,7 +118,9 @@ view_load:                      ; w_page and w_screen
     jmp view_over
 view_to_whole:
     stz.b w_screen
-    bra view_load
+    lda.b w_box
+    beq view_load
+    jmp box_again
 view_first:                     ; the first block of that file
     .a16
     lda.b w_page
@@ -279,8 +301,7 @@ view_pressed:                   ; a = what was: B Y Select Start, up down left r
     beq view_whole
     bit #$8080                  ; zoomed: A and B show all of it, and the rest turns the page
     beq view_turns
-    stz.b w_screen
-    jmp view_load
+    jmp view_to_whole
 view_whole:
     bit #$8000
     bne view_over

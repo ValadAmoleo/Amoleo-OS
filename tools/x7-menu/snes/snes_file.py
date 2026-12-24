@@ -16,18 +16,19 @@ RAM = {'link_now': 0xd800, 'head': 0xd810, 'head_words': 0xd818, 'shelf_games': 
 
 
 PROGRAM, MORE_AT = 4096, 1280
-SOURCES = 'shelf.asm', 'panel.asm', 'versions.asm', 'view.asm', 'pan.asm'      # sent with DATA_TRN, what comes with the letters, and a block of its own
+SOURCES = 'shelf.asm', 'panel.asm', 'versions.asm', 'view.asm', 'pan.asm', 'box_start.asm', 'box.asm'      # sent with DATA_TRN, what comes with the letters, a block of its own, and another
 
 
 @cache
 def program():
-    """(the three parts, their labels)"""
+    """(the four parts, their labels)"""
     code, labels = assemble_snes('\n'.join((HERE / name).read_text() for name in SOURCES), 0x7eb000)
-    first, more, last = code[:labels['<1>']], code[labels['<1>']:labels['<2>']], code[labels['<2>']:]
+    first, more, last, box = (code[a:b] for a, b in zip((0, labels['<1>'], labels['<2>'], labels['<3>']), (labels['<1>'], labels['<2>'], labels['<3>'], None)))
     assert len(first) <= PROGRAM, f'the SNES program is {len(first)} of {PROGRAM} bytes'
     assert len(more) <= x7_snes.SIZE - MORE_AT, f'and its other part {len(more)} of {x7_snes.SIZE - MORE_AT}'
     assert len(last) <= x7_snes.SIZE - 128, f'and the last {len(last)}'
-    return first.ljust(PROGRAM, b'\0'), more, last, labels
+    assert len(box) <= x7_snes.SIZE - 128, f'and box.asm {len(box)}'
+    return first.ljust(PROGRAM, b'\0'), more, last, box, labels
 
 
 def letters():
@@ -40,11 +41,11 @@ def letters():
 
 @cache
 def file():
-    """(the card's file: the program, the letters, the two consoles and the last of the program; the program's labels)"""
+    """(the card's file: the program, the letters, the two consoles, the last of the program and box.asm; the program's labels)"""
     from PIL import Image
-    code, _, last, labels = program()
+    code, _, last, box, labels = program()
     consoles = [x7_snes.pack(Image.open(HERE.parent / 'consoles' / f'{name}-snes.png'), 26, 6)[0] for name in ('sgb', 'sgb2')]
-    return code + letters() + b''.join(consoles) + x7_snes.balanced((b'AO'.ljust(128, b'\0') + last).ljust(x7_snes.SIZE, b'\0')), labels
+    return code + letters() + b''.join(consoles) + b''.join(x7_snes.balanced((b'AO'.ljust(128, b'\0') + part).ljust(x7_snes.SIZE, b'\0')) for part in (last, box)), labels
 
 
 def cartridge(shelves, texts=(bytes(512),), versions=3, views=({}, {}, {})):
