@@ -16,7 +16,7 @@ link:
     call link_map
     ld a,$91
     ldh [$40],a
-    ld b,3
+    ld b,8                      ; an SGB2 misses a command sent as the screen comes on
     call link_frames
     ld hl,program_packet
     call link_send

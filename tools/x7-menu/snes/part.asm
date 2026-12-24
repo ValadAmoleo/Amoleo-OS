@@ -45,7 +45,7 @@ no_snes:                        ; as it was
     call far7                   ; the letters
     ld a,$91
     ldh [$40],a
-    ld b,3                      ; an SGB2 misses a command sent as the screen comes on
+    ld b,8                      ; an SGB2 misses a command sent as the screen comes on
     call link_frames
     ld hl,show_packet
     jp link_send
