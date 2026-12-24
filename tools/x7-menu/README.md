@@ -207,7 +207,8 @@ cart (never in the simulator).
   (0 last game, 1 first shelf, 2 pinned); C137 theme (low half) and console colour (high half); C138 line colours; C139-C144 the pinned path.
 - **Favourites**: `GBCSYS/favourites.bin`, 32 entries of 16 bytes, each the ids of the four folders
   down to a game, as in `recentlist.bin`. Moving a folder on the card loses its favourite.
-- **Our flags in high memory**: FF80-FFFB, cleared at power on. Nothing in the OS uses them.
+- **Our flags in high memory**: FF80-FFFB, cleared at power on. Nothing in the OS uses them, but over a game
+  they are the game's: see **The in-game menu**.
 - **Animation**: the picture goes down on A and comes up when the last game is shown at power on.
   It is the background scroll changed part way down the frame; nothing is redrawn.
 - **Themes** set palette 0 (Color) or BGP (original). On Color: Dark (white on black, the default),
@@ -229,6 +230,15 @@ cart (never in the simulator).
 
 The code for these is in parts 6, 7 and 9 of the menu, called through `far6`, `far7` and `far9`
 (c = which routine). Each of those parts holds the address of its list of routines at BBFE.
+
+## The in-game menu
+
+The cartridge's button opens the OS's own menu over a game (0670, then 0A88). It has the same line picker
+(6991) and wait for a button (1FB5) as the browser, which we patch, but memory still holds the game's data, and
+high memory must not be written. `in_game` sets C135, the settings' mark, to 0 on the way in (the OS puts work RAM
+back afterwards), and `wait_frame` and `help_wait` then do only what the stock OS does. **Anything else we patch
+that this menu can reach must look at C135 first.** Before 24 Dec 2026 none did, so what it showed depended on
+the game. The `in_game` check compares it with the stock menu's.
 
 ## Icons in the art file
 
