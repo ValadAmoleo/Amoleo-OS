@@ -3,7 +3,7 @@
 One instruction a line, `;` comments, `name:` labels, `name = value`, db, dw, dl, ds and "text" in db.
 A branch that is too far is made long. An address is 16 bits unless the mnemonic says otherwise: `lda.b` direct page, `lda.l` long; jsl and jml are long.
 An immediate is as wide as the register is there: rep and sep are followed down the page, and `.a8 .a16 .i8 .i16`
-say it where the code is come to from elsewhere."""
+say it where the code is come to from elsewhere. `org address`: what follows runs there; its place in the bytes is the label `<n>` for the n'th."""
 import re
 
 IMPLIED = dict(brk=0, php=8, asl=0x0a, phd=0x0b, clc=0x18, inc=0x1a, tcs=0x1b, plp=0x28, rol=0x2a, pld=0x2b, sec=0x38, dec=0x3a, tsc=0x3b,
@@ -88,17 +88,20 @@ def assemble(source, origin, symbols=None):
     """(bytes, labels)"""
     labels, far = None, set()
     for _ in range(12):
-        code, found, wide = bytearray(), dict(symbols or {}), {'a': 1, 'i': 2}
+        code, found, wide, base, parts = bytearray(), dict(symbols or {}), {'a': 1, 'i': 2}, origin, 0
         for number, line in enumerate(source.splitlines(), 1):
             line = line.split(';')[0].strip()
             try:
                 if not line:
                     continue
-                if line[0] == '.':
+                if line[:4] == 'org ':
+                    parts += 1
+                    found[f'<{parts}>'], base = len(code), value(line[4:], None) - len(code)
+                elif line[0] == '.':
                     wide[line[1]] = int(line[2:]) // 8
                 elif line.endswith(':'):
                     assert line[:-1] not in found, f'{line} twice'
-                    found[line[:-1]] = origin + len(code)
+                    found[line[:-1]] = base + len(code)
                 elif ' = ' in line:
                     name, text = line.split(' = ')
                     found[name.strip()] = value(text.strip(), {**(labels or {}), **found})
@@ -111,7 +114,7 @@ def assemble(source, origin, symbols=None):
                         code += part[1:-1].encode() if part[0] == '"' else (value(part, labels) & (1 << size * 8) - 1).to_bytes(size, 'little')
                 else:
                     name, _, rest = line.partition(' ')
-                    code += one(name, rest.strip(), origin + len(code), wide, labels, far, number)
+                    code += one(name, rest.strip(), base + len(code), wide, labels, far, number)
             except Exception as wrong:
                 raise ValueError(f'line {number}: {line}: {wrong!r}') from wrong
         if found == labels:

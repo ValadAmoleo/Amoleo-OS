@@ -19,8 +19,11 @@ blank_ram:
     call link
 failed:
     jr nz,failed
-turn:                           ; ours: what was asked for last was a shelf, or a game to start
+    call serve
+turn:                           ; ours: what was asked for last was a shelf, a game to start or a menu
     ld a,[shelf_start]
+    cp 2
+    jr z,texts
     or a
     ld a,$12
     jr z,send
@@ -37,6 +40,48 @@ gone:
 send:
     call send_now
     jr turn
+texts:                          ; screens of text one after another, B back to the shelf
+    xor a
+    ld [shelf_start],a
+next_text:
+    push af
+    call link_off
+    pop af
+    push af
+    ld c,a
+    ld b,0
+    ld hl,TEXT_AT
+    add hl,bc
+    ld de,$8000
+    ld b,1
+    call from_sector
+    call link_map
+    ld a,$91
+    ldh [$40],a
+let_go:
+    call buttons
+    jr nz,let_go
+pressed:
+    call buttons
+    jr z,pressed
+    pop bc
+    bit 1,a
+    jr nz,turn
+    ld a,b
+    inc a
+    cp TEXTS
+    jr c,next_text
+    xor a
+    jr next_text
+buttons:                        ; a = Start, Select, B, A and the four ways, as the OS has them
+    ld b,1
+    call link_frames
+    call pads
+    ld a,c
+    cpl
+    swap a
+    or a
+    ret
 header_packet:
     db $f1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 
@@ -93,7 +138,17 @@ supply:
 not_game:
     ld a,c
     cp $12
-    jr nc,the_shelf
+    jr c,two_shelves
+    cp $16
+    jr nz,not_start
+    ld a,2
+    ld [shelf_start],a
+not_start:
+    sub $20
+    jr c,the_shelf
+    ld [shelf_picked],a         ; a letter: any game will do
+    jr the_shelf
+two_shelves:
     ld a,[shelf_first]          ; there are only two
     or a
     ld a,GAMES_ONE
@@ -130,6 +185,15 @@ foot_on:
     inc de
     dec b
     jr nz,foot_on
+    ld hl,settings
+    ld de,head_words+96
+    ld b,7
+settings_on:
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,settings_on
     ld a,[shelf_first]
     or a
     ld hl,shelf_one
@@ -174,6 +238,8 @@ word_on:
     or a
     jr nz,word_on
     ret
+settings:                       ; the letters there are, a bit each, and c135 to c137
+    db $1f,$8a,$01,$09,2,0,0
 foot:
     db "Player",0,"14:32"
 shelf_one:

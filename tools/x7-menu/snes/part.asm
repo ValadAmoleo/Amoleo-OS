@@ -1,58 +1,31 @@
-; The menu's end of the SNES version: a part of GBCSYS/AMOLEOOS.BIN, in work RAM like menu.asm, with link.asm behind it.
-; The rest of its file follows it on the card: the SNES's program, letters and consoles (snes_file.py).
-; It is started from the Start menu (`begin`). From then until the SGB starts again the browser is as ever but for the
-; places in snes_part.py: it draws nothing, and where it would wait for a button it runs this (`ours`), which returns the
-; button that does what the SNES asks for. Nothing of it is kept on the card or outlasts a restart.
+; The menu's end of the SNES version once it is running: a part of GBCSYS/AMOLEOOS.BIN, in work RAM like menu.asm, with link.asm
+; and link_both.asm behind it. part_start.asm goes on to it, and after that the browser runs it (`ours`) where the shelf would wait for
+; a button: it returns the one that does what the SNES asks for. Nothing of it is kept on the card or outlasts a restart.
 ; The browser's variables, in part 4: bc84 which game, bc86 the depth (3 a shelf, 4 a game's versions), bc8c how many,
 ; bc9a 4 when it is to press A by itself, bca0 the ids of the folders down to here; c6f3 the ids of what is in this one.
     db 0,0,0,0
-    jr ours
-begin:
+ours:                           ; e = the button
+    ldh a,[$f3]
+    ld b,a
     xor a
-    ld [$d690],a                ; the ring would draw in video memory
-    call link
-    jr nz,no_snes
-    ld a,[$bd08]
-    push af
-    ld hl,changes
-change:                         ; as in sgb_shelf.asm
-    ld a,[hl+]
-    or a
-    jr z,changed
-    ld [$bd08],a
-    ld a,[hl+]
-    ld e,a
-    ld a,[hl+]
-    ld d,a
-    ld a,[hl+]
-    ld c,a
-change_byte:
-    ld a,[hl+]
-    ld [de],a
-    inc de
-    dec c
-    jr nz,change_byte
-    jr change
-changed:
-    pop af
-    ld [$bd08],a
-    pop hl                      ; not back to the Start menu, but out of it
+    ldh [$f3],a
+    ld a,b
+    cp $a5                      ; as the SNES starts, for the letters and consoles
+    jr z,starting
+    cp $5a                      ; or as it is to stop
+    jr nz,running
+    ld a,$1a
+    call send_now
+for_good:                       ; the SGB is about to start again
+    jr for_good
+starting:
+    ld hl,link_now
+    ld [hl+],a
+    ld [hl],$5a
+    call serve
     ld e,0
     ret
-no_snes:                        ; as it was
-    call link_off
-    ld c,0
-    call far7                   ; the letters
-    ld a,$91
-    ldh [$40],a
-    ld b,8                      ; an SGB2 misses a command sent as the screen comes on
-    call link_frames
-    ld hl,show_packet
-    jp link_send
-show_packet:
-    db $b9,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
-
-ours:                           ; e = the button
+running:
     xor a
     ld [$d690],a
     ld c,16                     ; puts the code that calls the OS in place
@@ -73,7 +46,10 @@ again:
     or a
     jr z,again
     ld e,a
-    ret
+    inc a
+    ret nz
+    ld b,9                      ; to a letter: letters.asm has the way
+    jp run_part
 going:
     ld a,$13
     call send_now
@@ -121,12 +97,31 @@ supply:
     jr set_button
 shelf_thing:
     ld a,c
+    cp $20
+    jr nc,to_letter
     cp $12
     jr z,the_shelf
-    cp $13
-    jr z,empty
-    ld e,2                      ; B
-    jr nc,set_button
+    jr c,up_down
+    ld e,2
+    cp $14                      ; B
+    jr z,set_button
+    ld e,4
+    cp $17                      ; Select
+    jr z,set_button
+    ld e,8
+    cp $16                      ; Start
+    jr z,set_button
+    cp $18                      ; Select, held
+    jr nz,empty
+    ld a,1
+    ldh [$88],a
+    jr set_button
+to_letter:
+    sub $20
+    ldh [$f3],a
+    ld e,$ff
+    jr set_button
+up_down:
     call browser
     ld a,[$bc86]
     ld b,a
@@ -141,6 +136,7 @@ shelf_thing:
     ld e,$80
     jr set_button
 in_versions:
+    ld e,2
     cp $10
     jr z,set_button
     dec e
@@ -172,12 +168,16 @@ the_shelf:
     ld [head+5],a
     ld a,[$bc86]
     ld b,a
+    push bc
+    ld hl,initials              ; the letters there are, a bit each
+    ld de,head_words+96
+    ld b,4
+    call move
+    ld hl,$c135                 ; the settings
+    ld b,3
+    call move
+    pop bc
     call browser_out
-    ld a,[$c135]                ; Console in the Appearance page: bit 1 is 0 for an SGB2
-    cpl
-    rrca
-    and 1
-    ld [head+7],a
     push bc
     ld hl,$c145+340             ; the last line of its text: the player's name and the time
     push hl

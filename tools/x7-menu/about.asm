@@ -59,6 +59,10 @@ read_page:
     ld [pages],a
     ld a,[hl+]
     ld b,a
+    ld a,[store_first]
+    cp $d5
+    jr z,no_pictures        ; the SNES version shows none yet: snes_part.py
+    ld a,b
     sub $31
     cp 9
     jr nc,no_pictures

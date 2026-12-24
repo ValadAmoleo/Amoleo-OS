@@ -15,36 +15,45 @@ from asm816 import assemble as assemble_snes    # noqa: E402
 RAM = {'link_now': 0xd800, 'head': 0xd810, 'head_words': 0xd818, 'shelf_games': 0xd8a0, 'shelf_picked': 0xd8a1, 'shelf_first': 0xd8a2, 'shelf_start': 0xd8a3}
 
 
+PROGRAM, MORE_AT = 4096, 1280
+SOURCES = 'shelf.asm', 'panel.asm'      # sent with DATA_TRN, and what comes with the letters
+
+
+@cache
 def program():
-    code, labels = assemble_snes((HERE / 'shelf.asm').read_text(), 0x7eb000)
-    assert len(code) <= 4096, f'the SNES program is {len(code)} of 4096 bytes'
-    return code.ljust(4096, b'\0'), labels
+    """(the two parts, their labels)"""
+    code, labels = assemble_snes('\n'.join((HERE / name).read_text() for name in SOURCES), 0x7eb000)
+    first, more = code[:labels['<1>']], code[labels['<1>']:]
+    assert len(first) <= PROGRAM, f'the SNES program is {len(first)} of {PROGRAM} bytes'
+    assert len(more) <= x7_snes.SIZE - MORE_AT, f'and its other part {len(more)} of {x7_snes.SIZE - MORE_AT}'
+    return first.ljust(PROGRAM, b'\0'), more, labels
 
 
 def letters():
-    """The GBA menus' letters, 6 by 12, for ASCII 32 to 127."""
+    """The GBA menus' letters, 6 by 12, for ASCII 32 to 127, and behind them the rest of the program."""
     text = (HERE.parents[2] / 'common/slot_menu_font.inc').read_text()
     glyphs = bytes(int(n, 16) for n in re.findall(r'0x[0-9a-f]{2}', text))[:95 * 12]
     assert not any(b & 0x80 for b in glyphs)
-    return x7_snes.balanced((b'AO'.ljust(128, b'\0') + glyphs).ljust(x7_snes.SIZE, b'\0'))
+    return x7_snes.balanced(((b'AO'.ljust(128, b'\0') + glyphs).ljust(MORE_AT, b'\0') + program()[1]).ljust(x7_snes.SIZE, b'\0'))
 
 
 @cache
 def file():
     """(the card's file: the program, the letters and the two consoles; the program's labels)"""
     from PIL import Image
-    code, labels = program()
+    code, _, labels = program()
     consoles = [x7_snes.pack(Image.open(HERE.parent / 'consoles' / f'{name}-snes.png'), 26, 6)[0] for name in ('sgb', 'sgb2')]
     return code + letters() + b''.join(consoles), labels
 
 
-def cartridge(shelves):
-    """shelves: two lists of (name, picture)."""
+def cartridge(shelves, texts=(bytes(512),)):
+    """shelves: two lists of (name, picture). texts: what Start shows, as snes_part.py has the menu send it."""
     whole, labels = file()
     whole += b''.join(picture for shelf in shelves for _, picture in shelf)
+    text_at, whole = len(whole) // 512, whole + b''.join(texts)
     names = 'game_names:\n' + ''.join(f'    db "{name}",0\n' for shelf in shelves for name, _ in shelf)
-    source = '\n'.join(((HERE / 'test_cart.asm').read_text(), (HERE / 'link.asm').read_text(), names))
-    code, symbols = assemble(source, 0x150, {**RAM, 'snes_nmi': labels['nmi'] & 0xffff, 'GAMES_ONE': len(shelves[0]), 'GAMES_TWO': len(shelves[1])})
+    source = '\n'.join(((HERE / 'test_cart.asm').read_text(), (HERE / 'link_start.asm').read_text(), (HERE / 'link.asm').read_text(), (HERE / 'link_both.asm').read_text(), names))
+    code, symbols = assemble(source, 0x150, {**RAM, 'snes_nmi': labels['nmi'] & 0xffff, 'TEXT_AT': text_at, 'TEXTS': len(texts), 'GAMES_ONE': len(shelves[0]), 'GAMES_TWO': len(shelves[1])})
     rom = bytearray(0x4000)
     rom[0x100:0x104] = b'\0\xc3\x50\x01'
     rom[0x134:0x144] = b'SNES SHELF'.ljust(16, b'\0')
@@ -53,3 +62,10 @@ def cartridge(shelves):
     assert len(whole) <= 7 * 0x4000
     rom += whole.ljust(7 * 0x4000, b'\0')
     return rom, symbols, labels
+
+
+def text_block(cells, help_line=b'', number=1, settings=bytes((2, 0, 0))):
+    """What snes_part.py's code sends for a screen of text: 360 bytes."""
+    out = bytearray(b'AO\x15\x70\0\0' + bytes([number, len(help_line)]) + settings).ljust(16, b'\0') + cells
+    out[4:6] = sum(out[6:]).to_bytes(2, 'little')
+    return bytes((out.ljust(384, b'\0') + help_line).ljust(512, b'\0'))

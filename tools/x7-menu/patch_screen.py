@@ -75,6 +75,7 @@ PART8 = set()                           # what is in part 8: `build` fills it in
 SNES = Path(__file__).parent / 'snes'
 SNES_AT = 27                            # the sector its part starts at in the menu's file
 SNES_RAM = {'head': 0xd370, 'head_words': 0xd378, 'words_end': 0xb6, 'link_now': 0xd3f8, 'button': 0xd3fa, 'part_was': 0xd3fb}
+SNES_PART = SNES_AT + 12                # and the one that goes on from it, behind the SNES's program
 LAUNCH = 0xabc7                         # A on a file: `ld hl,$bc03`, then the launch menu
 
 
@@ -420,7 +421,7 @@ def build(stock: bytes):
 def programs(symbols, patched):
     """menu.asm, leave.asm, letters.asm, about.asm, held.asm, sgb.asm, sgb_shelf.asm and snes/part.asm with its file, without the build's mark, and where leave.asm's records go."""
     blobs, records = [], 0
-    there, back = snes_part.changes(patched, symbols, WHERE.__getitem__, SNES_AT + 3)
+    there, back = snes_part.changes(patched, symbols, WHERE.__getitem__, SNES_PART + 3)
     border = {'CONSOLE_AT': 0x8000 + sgb_art.ROW * 64 + sgb_art.FIRST * 2, 'CONSOLE_BYTES': sgb_art.WIDTH}
     for name in ('menu.asm', 'leave.asm', 'letters.asm', 'about.asm', 'held.asm', 'sgb.asm', 'sgb_shelf.asm'):
         source = (Path(__file__).parent / name).read_text(encoding='utf-8')
@@ -454,19 +455,26 @@ def programs(symbols, patched):
 
 
 def snes_blob(symbols, there):
+    """snes/part_start.asm, the SNES's program, snes/part.asm and the rest of its file, from SNES_AT on."""
     file, labels = snes_file.file()
-    source = '\n'.join((SNES / name).read_text(encoding='utf-8') for name in ('part.asm', 'link.asm'))
-    known = {**symbols, **SNES_RAM, 'snes_nmi': labels['nmi'] & 0xffff}
-    known['changes'] = MENU + len(assemble(source, MENU, {**known, 'changes': 0})[0])
-    own = set(re.findall(r'^(\w+):', source, flags=re.M))
-    for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', source, flags=re.M):
-        assert target in own or target in ('c', 'z', 'nc', 'nz') or symbols[target] < 0x8000, f'snes/part.asm: {target} is not mapped'
-    blob = assemble(source, MENU, known)[0]
-    for part, at, new in there:
-        blob += bytes([part]) + at.to_bytes(2, 'little') + bytes([len(new)]) + new
-    blob += b'\0'
-    assert MENU + len(blob) <= SNES_RAM['head'], f'snes/part.asm is too big: {len(blob)}'
-    return blob.ljust(MENU_SIZE, b'\0') + file
+    known = {**symbols, **SNES_RAM, 'PART_SECTORS': SNES_PART + 3, 'snes_nmi': labels['nmi'] & 0xffff}
+    codes = []
+    for names in (('part_start.asm', 'link_start.asm', 'link_both.asm'), ('part.asm', 'link.asm', 'link_both.asm')):
+        source = '\n'.join((SNES / name).read_text(encoding='utf-8') for name in names)
+        if not codes:
+            known['changes'] = MENU + len(assemble(source, MENU, {**known, 'changes': 0})[0])
+        own = set(re.findall(r'^(\w+):', source, flags=re.M))
+        for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', source, flags=re.M):
+            assert target in own or target in ('c', 'z', 'nc', 'nz') or symbols[target] < 0x8000 or target == 'run_part', f'{names[0]}: {target} is not mapped'
+        code = assemble(source, MENU, known)[0]
+        if not codes:
+            for part, at, new in there:
+                code += bytes([part]) + at.to_bytes(2, 'little') + bytes([len(new)]) + new
+            code += b'\0'
+        assert MENU + len(code) <= SNES_RAM['head'], f'{names[0]} is too big: {len(code)}'
+        codes.append(code.ljust(MENU_SIZE, b'\0'))
+    program = file[:snes_file.PROGRAM].ljust((SNES_PART - SNES_AT - 3) * 512, b'\0')
+    return codes[0] + program + codes[1] + file[snes_file.PROGRAM:]
 
 
 def limit_shelves(d):
@@ -560,7 +568,10 @@ def companion(stock, patched, symbols):
     assert len(tiles) == 4 * 512
     whole += tiles.ljust(MENU_SIZE * 2, b'\0') + patched[at:at + 4] + shelf[4:].ljust(MENU_SIZE - 4, b'\0')
     assert len(whole) == SNES_AT * 512
-    whole += patched[at:at + 4] + snes[4:]
+    snes = bytearray(snes)
+    for start in (0, (SNES_PART - SNES_AT) * 512):
+        snes[start:start + 4] = patched[at:at + 4]
+    whole += snes
     return bytes(whole), copies
 
 

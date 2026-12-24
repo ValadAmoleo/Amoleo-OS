@@ -12,6 +12,9 @@
 ; turn: it has the same menu as ever behind this one, does with that what the button does there, and when it next waits
 ; for a button it sends the shelf it is on (WANT_SHELF). Or WANT_GOING when a game starts: that needs an answer, for a few
 ; frames, and then the SNES waits for what a Game Boy sends as it starts and restarts the SGB, which knows the game then.
+; Behind the shelf the Game Boy also has screens of text (menus, lists). One goes over as WANT_TEXT, 512 bytes (snes_part.py has
+; what is where), while a shelf is waited for; panel.asm draws it, and the buttons are then the Game Boy's: both of its pads have
+; what is held, until there is a shelf again.
 ; `nmi` does everything seen, in the time between frames. The rest of the time is for taking rows (`take`), which
 ; the SGB's chip keeps for three rows' time only; a missed one is taken from the next frame.
 WANT_LETTERS = $7000
@@ -22,6 +25,12 @@ WANT_AFTER = $7011
 WANT_SHELF = $7012              ; the shelf it is on
 WANT_GOING = $7013              ; a game starts
 WANT_BACK = $7014               ; B
+WANT_TEXT = $7015               ; a screen of text
+WANT_START = $7016
+WANT_SELECT = $7017
+WANT_HELD = $7018               ; Select, for a second
+WANT_LEAVE = $701a              ; it is to be the Game Boy's again
+WANT_LETTER = $7020             ; and up: to the first game with this letter
 WANT_NOTHING = $7fff
 HELLO = $5aa5
 
@@ -58,7 +67,7 @@ clear_all = $56
 pad = $58
 pad_new = $5a
 held_for = $5c
-mode = $5e                      ; 0 the shelf, 2 going in, 4 waiting for the game, 6 off to the Game Boy
+mode = $5e                      ; 0 the shelf, 2 going in, 4 waiting for the game, 6 off to the Game Boy, 8 a screen of text, 10 the letters
 sunk = $60
 speed = $62
 bright = $64
@@ -78,6 +87,17 @@ at_x = $8c                      ; for `words_more`, and how many letters there w
 at_y = $8e
 letting_go = $76                ; frames until all is let go after WANT_GOING
 n3 = $72                         ; not nmi's: where the block being added up is
+; panel.asm's
+text_new = $90                  ; there is one to be drawn
+text_seq = $92                  ; the number of the last
+text_age = $94                  ; frames since it was last there
+panel_on = $96                  ; 0 none, 1 text, 2 the letters
+panel_up = $98                  ; for nmi: 1 lines of it to send and then the map, 2 only the map
+up_row = $9a                    ; those lines, eight at a time
+up_end = $9c
+panel_shut = $9e                ; it is to go
+settings_was = $a0              ; c136 and c137 as they last came
+look = $a2                      ; the theme's colours are to be sent
 GAP = 14                        ; columns from a cartridge to the next
 STORE = $2000                   ; the slots' blocks in bank 7f: here and each $2000 after
 LETTERS = $d000                 ; bank 7f
@@ -86,6 +106,8 @@ NAME = $c400
 MAP = $cc00                     ; 12 columns of 13 words
 CONSOLES = $d800                ; bank 7f: their palettes
 WORDS = 5120                    ; in a block
+BGMAP = $7800                   ; bank 7e: the words' layer, as it is to be
+NO_TILE = $23ff
 
     .a8
     .i16
@@ -166,8 +188,6 @@ wipe_colours:
     stz $2122
     dex
     bne wipe_colours
-    lda #1                      ; the letters' colour
-    jsr set_theme
     ldx #8                      ; long enough for the Game Boy to see the hello
 hello:
     jsr next_frame
@@ -184,44 +204,39 @@ hello:
     phb
     mvn $7f,$7f
     plb
+    ldx #1280                   ; and the rest of this program
+    ldy #more-$7e0000
+    lda #3839
+    phb
+    mvn $7f,$7e
+    plb
     lda #WANT_ONE
     jsr fetch
     .a16
-    lda #$4000
+    lda #$5000
     ldx #CONSOLES
     jsr put_console
     .a16
     lda #WANT_TWO
     jsr fetch
     .a16
-    lda #$4a00
+    lda #$5a00
     ldx #CONSOLES+32
     jsr put_console
     .a16
-    lda #$6000                  ; the consoles' maps, in palette 1
+    lda #$6400                  ; the consoles' maps, in palette 1
     ldx #$0401
     jsr console_map
     .a16
-    lda #$6400
+    lda #$6800
     ldx #$04a1
     jsr console_map
     .a16
     inc.b recolour
-    lda #$6800                  ; the words' layer: a clear tile all over
-    sta $2116
-    lda #$2100
-    ldy #1024
-no_words:
-    sta $2118
-    dey
-    bne no_words
-    lda #$6a40                  ; the title's 64 tiles, then the shelf's name's
-    ldx #$2080
-    jsr words_map
+    inc.b look
+    jsr plain_map               ; the words' layer: title and name
     .a16
-    lda #$6820
-    ldx #$20c0
-    jsr words_map
+    jsr send_map
     .a16
     lda #-1                     ; no shelf yet: there is one to come
     sta.b title_for
@@ -242,6 +257,7 @@ no_slots:
     sta.b asking
     sta.b shelf_wanted
     sta.b console
+    sta.b text_seq
     stz.b dest
     stz.b got
     jsr our_part
@@ -264,6 +280,20 @@ take:                           ; for ever: the rows of the Game Boy's picture a
     jsr row
     bra take
 no_row:
+    lda.b panel_up              ; the last is on its way yet
+    bne no_panel
+    lda.b panel_shut
+    beq stays_open
+    jsr shut_panel
+    .a8
+    bra take
+stays_open:
+    lda.b text_new
+    beq no_panel
+    jsr draw_text
+    .a8
+    jmp take
+no_panel:
     lda.b title_state
     cmp #1
     beq draw_title
@@ -363,6 +393,13 @@ wanted_row:
     sta.b expect
     cmp #17
     beq whole
+    cmp #2                      ; all there is of a text
+    bne more_rows
+    lda.b asking
+    cmp #$fe
+    bne more_rows
+    jmp text_here
+more_rows:
     rts
 whole:
     stz.b expect
@@ -375,8 +412,11 @@ whole:
     lda.l $7f0002,x
     cmp.b asked
     beq is_it
-    cmp #WANT_GOING             ; can come in place of a shelf
+    cmp #WANT_LEAVE             ; can come in place of a shelf
+    beq for_shelf
+    cmp #WANT_GOING
     bne not_it
+for_shelf:
     lda.b asked
     cmp #WANT_SHELF
     bne not_it
@@ -549,18 +589,6 @@ console_cell:
     dey
     bne console_row
     rts
-words_map:                      ; a = where, x = the first of 64 tiles
-    .a16
-    .i16
-    sta $2116
-    ldy #64
-words_cell:
-    stx $2118
-    inx
-    dey
-    bne words_cell
-    rts
-
 new_shelf:                      ; its block is at 7f:0000
     .a16
     .i16
@@ -573,13 +601,6 @@ new_shelf:                      ; its block is at 7f:0000
     and #$00ff
     sta.b in_versions
     pla
-    ldx.b console               ; the first shelf says which; after that it is Y's
-    bpl console_known
-    xba
-    and #1
-    sta.b console
-    inc.b recolour
-console_known:
     stz.b slot
     stz.b at_column
     stz.b offset
@@ -794,26 +815,6 @@ words_done:
 powers:
     db 128,64,32,16,8,4,2,1
 
-set_theme:                      ; a = which, 8 bits: the letters' colour
-    .a8
-    .i16
-    rep #$20
-    and #$00ff
-    asl
-    tax
-    lda.l theme_ink,x
-    sep #$20
-    pha
-    lda #1
-    sta $2121
-    pla
-    sta $2122
-    xba
-    sta $2122
-    rts
-theme_ink:                      ; none, then Dark, Amber, Blue and Pink as in screen.asm
-    dw 0,$7fff,$1adf,$7ecd,$6a7f
-
 ; ---- between frames
 nmi:
     rep #$30
@@ -866,10 +867,9 @@ with_words:
 seen:
     sta $212c
     lda.b console
-    beq is_one
-    lda #4
-is_one:
-    ora #$60
+    asl
+    asl
+    adc #$64
     sta $2107
     lda.b bright
     sta $2100
@@ -911,6 +911,14 @@ first_colours:
     ldy #32
     jmp to_colours
 no_recolour:
+    lda.b look
+    beq no_look
+    jmp send_look
+no_look:
+    lda.b panel_up
+    beq no_panel_up
+    jmp panel_job
+no_panel_up:
     lda.b clear_all
     beq no_clear_all
     stz.b clear_all
@@ -958,7 +966,7 @@ not_clear_yet:
     bne no_title
     stz.b title_state
     lda #TITLE
-    ldx #$5400
+    ldx #$31c0
     bra send_words
 no_title:
     lda.b name_state
@@ -966,7 +974,7 @@ no_title:
     bne no_name
     stz.b name_state
     lda #NAME
-    ldx #$5600
+    ldx #$33c0
 send_words:
     stx $2116
     sta $4302
@@ -1210,6 +1218,12 @@ answers:                        ; what came, and what to ask for next
     cmp #WANT_SHELF
     beq is_shelf
     stz.b got
+    cmp #WANT_LEAVE
+    bne not_leave
+    ldx #6
+    stx.b mode
+    rts
+not_leave:
     cmp #WANT_GOING
     beq going
     cmp.b asked
@@ -1217,7 +1231,11 @@ answers:                        ; what came, and what to ask for next
     jmp our_part
 going:
     lda.b mode                  ; the same block goes on coming
+    beq goes
+    cmp #8
     bne answers_done
+    inc.b panel_shut
+goes:
     lda #WANT_NOTHING-1
     sta $6004
     lda #12
@@ -1229,8 +1247,12 @@ going:
 answers_done:
     rts
 is_shelf:
+    jsr came_back
+    .a16
+    bcs same_shelf
     jsr new_shelf
     .a16
+same_shelf:
     stz.b shelf_wanted
     bra taken
 not_shelf:
@@ -1325,7 +1347,7 @@ all_let_go:
     ldx.b mode
     jmp (modes,x)
 modes:
-    dw shelf_mode,sink_mode,wait_mode,leave_mode
+    dw shelf_mode,sink_mode,wait_mode,leave_mode,text_mode,letters_mode
 
 shelf_mode:
     .a16
@@ -1371,23 +1393,18 @@ moved:
     sta.b offset
 still:
     lda.b pad_new
-    bit #$1000                  ; Start: back to the Game Boy's
-    beq not_leaving
-    ldx #6
-    stx.b mode
-    rts
-not_leaving:
+    bit #$1000                  ; Start: the menu
+    beq not_start
+    ldx #WANT_START
+    bra shelf_turn
+not_start:
+    jsr holds                   ; Select, and either of the two held
+    .a16
+    lda.b pad_new
     bit #$0040                  ; X: the theme
     beq not_theme
-    inc.b theme
-    lda.b theme
-    and #3
-    sta.b theme
-    sep #$20
-    inc
-    jsr set_theme
-    .a8
-    rep #$20
+    jsr next_theme
+    .a16
 not_theme:
     lda.b pad_new
     bit #$4000                  ; Y: the console
@@ -1664,10 +1681,10 @@ zero:
 settings:                       ; registers from 2100, and what is in them
     db $05,$09                  ; three layers, the letters on top
     db $08,$73                  ; the shelf's map, 64 by 64
-    db $07,$60
-    db $09,$68                  ; the words'
-    db $0b,$04                  ; tiles: the consoles at 4000, the shelf at 0
-    db $0c,$05
+    db $07,$64
+    db $09,$6c                  ; the words'
+    db $0b,$05                  ; tiles: the consoles at 5000, the shelf at 0, the words at 3000
+    db $0c,$03
     db $23,$30                  ; only the middle of the shelf is seen while its window is used
     db $26,80,$27,175
     db $2c,$07

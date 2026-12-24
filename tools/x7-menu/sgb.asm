@@ -9,6 +9,9 @@
     db 0,0,0,0
     jr start
 swap:                       ; the menu draws itself again afterwards
+    ld a,[store_first]
+    cp $d5
+    ret z                   ; the SNES version is on, which has no border: snes_part.py
     call border
     call $217a
     call $09cc
