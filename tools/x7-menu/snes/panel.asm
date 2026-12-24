@@ -235,6 +235,9 @@ stars:                          ; where they are in the next frame
 star_slot:
     phx
     stz.b n2                    ; none
+    lda.b opening               ; nor while versions open or close: split.asm moves them
+    lsr
+    bne star_none
     lda.b slot_state,x
     cmp #4
     bne star_none

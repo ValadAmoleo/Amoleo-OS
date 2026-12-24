@@ -43,6 +43,8 @@ import numpy as np
 from PIL import Image
 
 import gbc_art
+import x7_icons
+import x7_snes_box
 import x7_snes_view
 
 FACES = {"F": "front", "R": "right", "B": "back", "L": "left", "T": "top", "U": "bottom"}
@@ -341,8 +343,9 @@ def main() -> None:
         folder.mkdir(parents=True, exist_ok=True)
         for name, data in made.items():
             (folder / f"{name}.BIN").write_bytes(data)
-        x7_snes_view.write([args.output / "SYSTEM/SLOT/BOXES/SNES" / folder.name], snes)
-        print(f"{game}: {len(made) + len(snes)} files")
+        turned = x7_snes_box.files(faces, x7_icons.plain_name(game))
+        x7_snes_view.write([args.output / "SYSTEM/SLOT/BOXES/SNES" / folder.name], {**snes, **turned})
+        print(f"{game}: {len(made) + len(snes) + len(turned)} files")
 
 
 if __name__ == "__main__":

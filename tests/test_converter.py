@@ -421,6 +421,24 @@ class ConverterTests(unittest.TestCase):
             data=b.turn_data(faces,rows);self.assertEqual(len(data),45*512)
             for part in (data[43*512:44*512],data[44*512:]):self.assertFalse(any(part[400:]))
 
+    def test_x7_snes_box_textures(self):
+        import x7_snes_box as b,x7_snes_view as v
+        sizes=dict(F=(280,280),R=(48,280),B=(280,280),L=(48,280),T=(280,48),U=(280,48))
+        colour=dict(F=(255,0,0),R=(0,255,0),B=(0,0,255),L=(255,255,0),T=(0,255,255),U=(255,0,255))
+        faces={k:Image.new('RGB',s,colour[k]) for k,s in sizes.items()};faces['L'].info['missing']=True
+        made=b.files(faces,'Pok\u00e9mon '+'x'*60);self.assertEqual(list(made),['PAGE007/SCREEN00.BIN'])
+        file=made['PAGE007/SCREEN00.BIN'];self.assertEqual(len(file),17*5120)
+        blocks=[file[n*5120:][:5120] for n in range(17)]
+        for block in blocks:self.assertEqual(sum(int.from_bytes(block[i:i+2],'little') for i in range(0,5120,2))&0xffff,0)
+        first=blocks[0][128:];self.assertEqual(tuple(first[:5]),(17,156,156,27,0b110111))
+        words=[int.from_bytes(first[i:i+2],'little') for i in range(16,16+2*476,2)]
+        self.assertEqual([words[n] for n in (0,110,220,284,348,412)],[31,31<<10,31<<5,31<<5|31,31<<10|31<<5,31<<10|31])
+        self.assertTrue(any(first[968:968+52*32]));self.assertFalse(any(first[968+52*32:]))
+        # A column of the front has the front, the right side on its side and the top; and so with the back.
+        for block,runs in ((1,(1,111,175)),(9,(1,111,175))):
+            column=blocks[block][128+20*0:][224*2:224*3]
+            self.assertEqual((column[0],column[80],column[159],column[160],column[190],column[192],column[222]),(runs[0],)*3+(runs[1],)*2+(runs[2],)*2)
+
     def test_x7_box_needs_only_a_front(self):
         import make_x7_box as b
         d=self.base/'faces';d.mkdir()
