@@ -241,6 +241,7 @@ no_slots:
     lda #-2
     sta.b asking
     sta.b shelf_wanted
+    sta.b console
     stz.b dest
     stz.b got
     jsr our_part
@@ -568,7 +569,17 @@ new_shelf:                      ; its block is at 7f:0000
     lda.l $7f0008
     sta.b game
     lda.l $7f000a
+    pha
+    and #$00ff
     sta.b in_versions
+    pla
+    ldx.b console               ; the first shelf says which; after that it is Y's
+    bpl console_known
+    xba
+    and #1
+    sta.b console
+    inc.b recolour
+console_known:
     stz.b slot
     stz.b at_column
     stz.b offset

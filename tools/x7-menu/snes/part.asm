@@ -45,6 +45,8 @@ no_snes:                        ; as it was
     call far7                   ; the letters
     ld a,$91
     ldh [$40],a
+    ld b,3                      ; an SGB2 misses a command sent as the screen comes on
+    call link_frames
     ld hl,show_packet
     jp link_send
 show_packet:
@@ -171,6 +173,11 @@ the_shelf:
     ld a,[$bc86]
     ld b,a
     call browser_out
+    ld a,[$c135]                ; Console in the Appearance page: bit 1 is 0 for an SGB2
+    cpl
+    rrca
+    and 1
+    ld [head+7],a
     push bc
     ld hl,$c145+340             ; the last line of its text: the player's name and the time
     push hl

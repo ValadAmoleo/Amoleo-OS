@@ -635,7 +635,7 @@ def super_game_boy_shelf(colour):
         ends.append(bytes(c.vram[0][0x1a20:0x1a34]).decode('latin1'))
         arranged(c)
     data = tree({'GB': {'Backups': [name, 'No Art', 'Zelda']}}, None, {'Zelda': ((2,), '3DS', ('link',))}, extra={'USERNAME.TXT': b'Player\r\n'})
-    c = go(data, [see('No Art'), RIGHT, see('The Legend Of A Very'), wait, RIGHT, see('Zelda'), icons, *menu('Help', False), lettered_menu, B, lettered_menu, B, see('Zelda'), icons, RIGHT, see('No Art'), LEFT, icons], False, sgb=True)
+    c = go(data, [see('No Art'), RIGHT, see('The Legend Of A Very'), wait, RIGHT, see('Zelda'), icons, *menu('Help', False)[:-1], DOWN, A, lettered_menu, B, lettered_menu, B, see('Zelda'), icons, RIGHT, see('No Art'), LEFT, icons], False, sgb=True)
     assert ends[0].endswith('Long Name'), ends
     _same(c.wrong, [])
 
@@ -857,7 +857,9 @@ def super_game_boy_snes(colour):
         yield from games(c, ('Tetris', 'Tetris'), ('Wario Land', 'Wario Land'), ('Zelda', 'Zelda [3DS eShop]'))
         for wanted, found in ((0x7011, ('GB - Extras', 2, 0, 0)), (0x7011, ('GB - Backups', 3, 0, 0)), (0x7010, ('GB - Extras', 2, 0, 0)),
                               (0x8001, ('Homebrew Two', 3, 0, 1))):
-            _same(shelf((yield from c.turn(wanted))), found)
+            c.mem[SETTINGS] ^= 2                        # Console in the Appearance page
+            block = yield from c.turn(wanted)
+            _same((shelf(block), block[11]), (found, int(not c.mem[SETTINGS] & 2)))
         yield from games(c, ('Original', 'Homebrew Two'), ('Hack A', 'Homebrew Two/Hack A'), ('Hack B', None))
         _same(shelf((yield from c.turn(0x7014))), ('GB - Extras', 2, 1, 0))
         yield from c.turn(0x8000, link_sim.GOING)

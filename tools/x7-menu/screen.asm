@@ -2352,12 +2352,6 @@ play:
     ld a,3
     ld [$bc9a],a
     jp $a30d
-to_kind:                    ; hl on to the end of the words
-    ld a,[hl]
-    cp $20
-    ret c
-    inc hl
-    jr to_kind
 piece8:
 loading:                    ; in place of the first "Loading...": keep the game's name
     ld hl,sp+$29            ; the start routine's own argument, the file's entry
@@ -10046,3 +10040,9 @@ recent_over:                ; in place of part 8's end; keeps e
     ld [$d500],a            ; no line colours,
     ld [$d43c],a            ; and no picture to show
     ret
+to_kind:                    ; hl on to the end of the words
+    ld a,[hl]
+    cp $20
+    ret c
+    inc hl
+    jr to_kind

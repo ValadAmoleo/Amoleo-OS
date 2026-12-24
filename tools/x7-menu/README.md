@@ -512,6 +512,8 @@ always starts as above.
   of the Game Boy's own start.
 - Controls: Left and Right, Up and Down for the shelves, A, B back from versions, Y the other console, and Start, which
   restarts the SGB to go back to the usual menu.
+- An SGB only takes commands when it saw a game made for it as it started. The restart shows it the game that starts, so
+  after one that isn't, there is no SNES mode, and no border, until the console's Reset. The menu then stays as it was.
 - Not there yet: the icons, favourites, the list of letters, the Start and Select menus, box art, manuals and
   About this game.
 - `shelf.asm` has run in Mesen with both SGBs' system ROMs, with `snes/test_cart.asm` in place of the menu, as Mesen has no
