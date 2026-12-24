@@ -415,6 +415,49 @@ class ConverterTests(unittest.TestCase):
         import gbc_art
         self.assertIn(b'Year: 1991',(self.base/'made/SYSTEM/SLOT/MANUALS/X7'/gbc_art.file_name('Unknown')[:8]/'GAMEINFO.TXT').read_bytes())
 
+    def test_about_pictures(self):
+        import make_about as a,about_pictures as p,gbc_art,random
+        rng=random.Random(4);cell=lambda n,w=160,h=144:Image.effect_noise((w//8,h//8),90).convert('RGB').resize((w,h),0)
+        one,two,three=(cell(n) for n in range(3));same=lambda x,y:self.assertEqual(x.tobytes(),y.tobytes())
+        # back to the console's own pixels
+        for got in (one,one.resize((640,576),0),one.resize((1200,1080),0)):same(p.native(got,(160,144))[0],one)
+        border=Image.new('RGB',(256,224),'red');border.paste(one,(48,40));same(p.native(border,(160,144))[0],one)
+        self.assertEqual(p.native(one.resize((640,576),0),(160,144))[1],0);self.assertGreater(p.native(one.resize((397,355),3),(160,144))[1],1)
+        self.assertIsNone(p.native(one.resize((300,144)),(160,144)));self.assertIsNone(p.native(one.resize((80,72)),(160,144)))
+        # four shades, whichever colours they came in
+        shades=Image.new('RGB',(160,144));shades.putdata([[(20,30,10),(80,90,40),(150,160,70),(220,230,150)][i%4] for i in range(160*144)])
+        self.assertEqual([c for _,c in sorted(p.greys(shades).getcolors(),key=lambda c:c[1])],[(v,)*3 for v in (0,85,170,255)])
+        # what to fetch, and what to keep: English first, no blanks, none twice, the sharp before the blurred
+        rows=[['Gameplay','Japan','j'],['Gameplay','','n'],['Gameplay','Europe','e'],['Game Title','Japan','tj'],['Game Title','World','tw'],['Gameplay','Italy','i'],['Gameplay','North America','u']]
+        self.assertEqual(p.wanted(rows),(['tw'],['u','e','n']));self.assertEqual(p.wanted(rows[:1]),([],['j']))
+        def save(name,picture):
+            f=self.base/name;f.parent.mkdir(parents=True,exist_ok=True);picture.save(f);return f
+        blurred=save('blurred.png',two.resize((397,355),3));title=save('title.png',one);sharp=save('sharp.png',three);blank=save('blank.png',Image.new('RGB',(160,144),'blue'));bad=self.base/'bad.png';bad.write_bytes(b'no')
+        kept=p.choose([title],[blank,bad,blurred,title,sharp],'GB',3);self.assertEqual(len(kept),3);same(kept[0],one);same(kept[1],three)
+        self.assertEqual(len(p.choose([title],[sharp],'GB',1)),1);self.assertEqual(p.choose([title],[],'GB',0),[])
+        # the files
+        data=p.slot_file([one,two]);self.assertEqual((data[:7],len(data)),(b'SPIC\x02\xa0\x90',512+2*160*144*2))
+        r,g,b=two.getpixel((3,5));at=512+160*144*2+(5*160+3)*2;self.assertEqual(int.from_bytes(data[at:at+2],'little'),r>>3|g>>3<<5|b>>3<<10)
+        self.assertEqual({k:len(v)//512 for k,v in p.x7_files([one]).items()},{'PAGE201C.BIN':16,'PAGE201S.BIN':13,'PAGE201G.BIN':12})
+        long={'Title':'T','about':'word '*600};self.assertEqual([a.x7_file(long,n)[:3] for n in (0,3)],[b'9\nT'.ljust(3)[:2]+b' ',b'63\n'])
+        # a whole card, from the database and from pictures of your own
+        xml="""<?xml version="1.0"?><LaunchBox><Game><Name>Blocks</Name><Platform>Nintendo Game Boy</Platform><DatabaseID>1</DatabaseID><ReleaseYear>1990</ReleaseYear></Game>
+<GameImage><DatabaseID>1</DatabaseID><FileName>t.png</FileName><Type>Screenshot - Game Title</Type></GameImage><GameImage><DatabaseID>1</DatabaseID><FileName>g.png</FileName><Type>Screenshot - Gameplay</Type></GameImage>
+<GameImage><DatabaseID>1</DatabaseID><FileName>../bad.png</FileName><Type>Screenshot - Gameplay</Type></GameImage><GameImage><DatabaseID>1</DatabaseID><FileName>f.png</FileName><Type>Box - Front</Type></GameImage></LaunchBox>"""
+        cache=self.base/'cache';save('cache/launchbox/pictures/t.png',one);save('cache/launchbox/pictures/g.png',two);(cache/'wikipedia').mkdir();(cache/'wikipedia/multiplayer-game-boy.txt').write_text('x')
+        with zipfile.ZipFile(cache/'launchbox/Metadata.zip','w') as z:z.writestr('Metadata.xml',xml)
+        self.rom('GB','Blocks.gb');self.rom('GB','Mine.gb');save('own/Mine/1.png',three.resize((200,300)));made=self.base/'made'
+        def run(*more):
+            args,sys.argv=sys.argv,['x','--card',str(self.base/'card'),'--output',str(made),'--cache',str(cache),'--pictures',str(self.base/'own'),*more]
+            try:self.assertEqual(a.main(),0)
+            finally:sys.argv=args
+        run();about=made/'SYSTEM/SLOT/ABOUT/GB';self.assertEqual({f.name:f.read_bytes()[4] for f in about.glob('*.pic')},{'Blocks.pic':2,'Mine.pic':1})
+        self.assertEqual((about/'Mine.txt').read_text(),'Title: Mine\n\n\n')
+        run('--screenshots','0');self.assertFalse((about/'Blocks.pic').exists())
+        run('--target','x7');x7=made/'SYSTEM/SLOT/MANUALS/X7'/gbc_art.file_name('Blocks')[:8]
+        self.assertEqual(sorted(f.name for f in x7.iterdir()),['GAMEINFO.TXT']+[f'PAGE20{n}{m}.BIN' for n in (1,2) for m in 'CGS']);self.assertEqual((x7/'GAMEINFO.TXT').read_bytes()[:3],b'12\n')
+        (x7/'PAGE001C.BIN').write_bytes(b'manual');run('--target','x7','--screenshots','1');self.assertEqual(sorted(f.name for f in x7.iterdir()),['GAMEINFO.TXT','PAGE001C.BIN']+[f'PAGE201{m}.BIN' for m in 'CGS'])
+
 if __name__=='__main__':
     runner=unittest.main(verbosity=2,exit=False)
     result=runner.result

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the text files behind "About this game": year, publisher, genre, players and a description.
+"""Makes the files behind "About this game": year, publisher, genre, players, a description and screenshots.
 
     python tools/make_about.py --card E:/ --cache D:/aboutcache                 # GBA cartridges
     python tools/make_about.py --card E:/ --cache D:/aboutcache --target x7     # EverDrive GB X7
@@ -20,6 +20,10 @@ say replaces what the database says, a line at a time, and a title is the one to
 
     The description, after an empty line.
 
+Screenshots come from the same database, up to three a game: the title screen and two of the game.
+They are kept in --cache too. --pictures is a folder of your own, <game>/*.png or .jpg, shown in name
+order instead of those. See about_pictures.py.
+
 GBA cartridges read SYSTEM/SLOT/ABOUT/<GBA|GB|GBC>/<game>.txt and wrap it themselves, so it can be
 edited on the card. The GB X7 reads SYSTEM/SLOT/MANUALS/X7/<hash>/GAMEINFO.TXT, which has 512 bytes for
 each page, already laid out in lines of 20.
@@ -28,14 +32,18 @@ Copyright 2026. GPL-3.0-or-later.
 from __future__ import annotations
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
 import textwrap
 import unicodedata
 import xml.etree.ElementTree as ElementTree
 import zipfile
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import about_pictures
 import gbc_art
 from make_box_art import carts, fetch, key_of
 
@@ -74,27 +82,31 @@ def shorten(text: str, length: int) -> str:
 
 def read_database(archive: Path) -> list[dict]:
     """The three handhelds' games. The whole file is half a gigabyte, so it is read as a stream."""
-    games, names = [], {}
+    games, names, pictures = [], {}, {}
     with zipfile.ZipFile(archive) as z, z.open("Metadata.xml") as handle:
         events = ElementTree.iterparse(handle, events=("start", "end"))
         _, root = next(events)
         for event, element in events:
-            if event == "start" or element.tag not in ("Game", "GameAlternateName"):
+            if event == "start" or element.tag not in ("Game", "GameAlternateName", "GameImage"):
                 continue
             found = {child.tag: child.text for child in element}
             if element.tag == "GameAlternateName":
                 names.setdefault(found.get("DatabaseID"), []).append(found.get("AlternateName") or "")
+            elif element.tag == "GameImage":
+                kind = (found.get("Type") or "").removeprefix("Screenshot - ")
+                if kind in ("Game Title", "Gameplay") and found.get("FileName"):
+                    pictures.setdefault(found.get("DatabaseID"), []).append([kind, found.get("Region") or "", found["FileName"]])
             elif found.get("Platform") in PLATFORMS:
                 games.append(found)
             root.clear()
     keep = "Name", "ReleaseDate", "ReleaseYear", "Overview", "MaxPlayers", "Cooperative", "ReleaseType", "Genres", "Developer", "Publisher"
     return [{**{k: g[k] for k in keep if g.get(k)}, "System": PLATFORMS[g["Platform"]],
-             "Others": names.get(g.get("DatabaseID"), [])} for g in games]
+             "Others": names.get(g.get("DatabaseID"), []), "Pictures": pictures.get(g.get("DatabaseID"), [])} for g in games]
 
 
 class Database:
     def __init__(self, cache: Path):
-        archive, small = cache / "launchbox" / "Metadata.zip", cache / "launchbox" / "handhelds.json"
+        archive, small = cache / "launchbox" / "Metadata.zip", cache / "launchbox" / "handhelds-2.json"
         if not archive.is_file():
             print("downloading the LaunchBox Games Database, about 110 MB", file=sys.stderr)
         if not fetch(SOURCE, archive):
@@ -218,8 +230,9 @@ def x7_lines(about: dict[str, str]) -> list[list[str]]:
     return out
 
 
-def x7_file(about: dict[str, str]) -> bytes:
-    """512 bytes a page: how many pages there are, the title, its lines, and spaces after a 0."""
+def x7_file(about: dict[str, str], pictures: int = 0) -> bytes:
+    """512 bytes a page: how many pages there are and, if there are any, pictures, a digit each;
+    then the title, the page's lines, and spaces after a 0. At most 9 with the pictures."""
     pages, page = [], []
     for block in x7_lines(about):
         if len(page) + len(block) > X7_ROWS:
@@ -227,14 +240,15 @@ def x7_file(about: dict[str, str]) -> bytes:
             page = []
         if page or block != [""]:
             page += block
-    if page:
+    if page or not pages:
         pages.append(page)
-    pages = pages[:X7_PAGES]
+    pages = pages[:X7_PAGES - pictures]
+    head = f"{len(pages)}{pictures or ''}\n".encode("ascii")
     title = about.get("Title", "About this game")[:X7_WIDTH].strip().center(X7_WIDTH).rstrip()
     out = b""
     for page in pages:
         text = "\n".join([title, ""] + page).encode("ascii")
-        out += (b"%d\n" % len(pages) + text + b"\0").ljust(512, b" ")
+        out += (head + text + b"\0").ljust(512, b" ")
     return out
 
 
@@ -246,6 +260,36 @@ def linked(folder: Path) -> bool:
     return any(folder.glob("[[]Link Cable Supported*.txt"))
 
 
+def fetched(cache: Path, games: list[dict]) -> dict[str, Path]:
+    """{file name: where it is} for the screenshots of these games worth looking at."""
+    names = {name for game in games for kind in about_pictures.wanted(game.get("Pictures", [])) for name in kind if re.fullmatch(r"[\w.-]+", name)}
+    where = {name: cache / "launchbox" / "pictures" / name for name in sorted(names)}
+    new = [name for name, path in where.items() if not path.is_file()]
+    if new:
+        print(f"downloading {len(new)} screenshots", file=sys.stderr)
+        where[new[0]].parent.mkdir(parents=True, exist_ok=True)
+    for start in range(0, len(new), 100):
+        some = [name for name in new[start:start + 100]]
+        lines = [f'url = "{about_pictures.HOST}{name}"\noutput = "{(where[name].parent / name).as_posix()}.part"' for name in some]
+        done = subprocess.run(["curl", "-sfL", "-m", "120", "--parallel", "--parallel-max", "6", "-w", "%{exitcode} %{url}\\n", "-K", "-"],
+                              input="\n".join(lines), capture_output=True, encoding="utf-8")
+        whole = {line[2:].rsplit("/", 1)[-1] for line in done.stdout.splitlines() if line.startswith("0 ")}
+        for name in some:
+            part = where[name].with_name(name + ".part")
+            if name in whole and part.is_file():
+                part.replace(where[name])
+            part.unlink(missing_ok=True)
+        print(f"{min(start + 100, len(new))} of {len(new)}", file=sys.stderr)
+    return {name: path for name, path in where.items() if path.is_file()}
+
+
+def picture_files(jobs: list[tuple]) -> list[dict[str, bytes]]:
+    if len(jobs) < 8:
+        return [about_pictures.made(job) for job in jobs]
+    with ProcessPoolExecutor(min(8, max(1, (os.cpu_count() or 2) // 2))) as pool:
+        return list(pool.map(about_pictures.made, jobs, chunksize=4))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--card", type=Path, required=True, help="card root holding Games/")
@@ -255,11 +299,17 @@ def main() -> int:
     parser.add_argument("--output", type=Path, help="write under this root instead of the card")
     parser.add_argument("--target", choices=("slot", "x7"), default="slot", help="GBA cartridges, or the EverDrive GB X7")
     parser.add_argument("--length", type=int, default=LENGTH, help=f"longest description, in letters ({LENGTH})")
+    parser.add_argument("--screenshots", type=int, default=3, help="most a game has, 0 to 5 (3)")
+    parser.add_argument("--pictures", type=Path, help="folder of your own screenshots, <game>/*.png or .jpg")
     args = parser.parse_args()
+    if not 0 <= args.screenshots <= about_pictures.MOST:
+        parser.error(f"--screenshots is 0 to {about_pictures.MOST}")
     if not args.cache and not args.text:
         parser.error("give --cache, --text or both")
     if not 40 <= args.length <= 3000:
         parser.error("--length is 40 to 3000")
+    shots = {p.name.casefold(): sorted(q for q in p.iterdir() if q.suffix.lower() in (".png", ".jpg", ".jpeg"))
+             for p in args.pictures.iterdir() if p.is_dir()} if args.pictures else {}
     own = {p.stem.casefold(): p for p in args.text.glob("*.txt")} if args.text else {}
     wanted = {name.casefold() for name in args.only or ()}
     games = [(system, rom) for system, rom in carts(args.card) if args.target == "slot" or system != "GBA"]
@@ -268,7 +318,7 @@ def main() -> int:
     if not games:
         parser.error("no such games on the card")
     base = Database(args.cache) if args.cache else None
-    root, made, missing, notes = (args.output or args.card) / "SYSTEM" / "SLOT", 0, [], {}
+    root, ready, missing, notes = (args.output or args.card) / "SYSTEM" / "SLOT", [], [], {}
     for system, rom in games:
         title, about = plain(rom.stem), {}
         mine = {}                               # your own words win, the whole name's most of all
@@ -290,19 +340,40 @@ def main() -> int:
         together(about, ways)
         about.update(mine)
         about = tidy(about, args.length)
-        if not set(about) - {"Title"}:
+        mine = shots.get(rom.stem.casefold()) or shots.get(title.casefold()) or []
+        if not set(about) - {"Title"} and not mine:
             missing.append(f"{system}/{title}")
             continue
-        if args.target == "x7":
-            out = root / "MANUALS" / "X7" / gbc_art.file_name(rom.parent.name if own_folder else rom.stem)[:8] / "GAMEINFO.TXT"
-            data = x7_file({**about, "Title": ascii_text(title)})
+        folder = rom.parent.name if own_folder else rom.stem
+        ready.append((system, rom.stem, folder, {**about, "Title": ascii_text(title)}, found or {}, mine))
+    x7, jobs = args.target == "x7", []
+    where = fetched(args.cache, [game for *_, game, mine in ready if not mine]) if args.cache and args.screenshots else {}
+    for system, _, _, _, game, mine in ready:
+        titles, plays = ([where[name] for name in kind if name in where] for kind in about_pictures.wanted(game.get("Pictures", [])))
+        jobs.append((titles, plays, mine, system, args.screenshots, game.get("System") == "GB", x7))
+    alike = list(dict.fromkeys(tuple(map(tuple, job[:3])) + job[3:] for job in jobs))      # a game's versions share theirs
+    files = dict(zip(alike, picture_files(alike)))
+    pictured = 0
+    for (system, stem, folder, about, _, _), job in zip(ready, jobs):
+        pictures = files[tuple(map(tuple, job[:3])) + job[3:]]
+        pictured += bool(pictures)
+        if x7:
+            out = root / "MANUALS" / "X7" / gbc_art.file_name(folder)[:8]
+            for old in out.glob("PAGE20[1-9]?.BIN") if out.is_dir() else ():
+                if old.name not in pictures:
+                    old.unlink()
+            pictures = {out / name: data for name, data in pictures.items()}
+            pictures[out / "GAMEINFO.TXT"] = x7_file(about, len(pictures) // 3)
         else:
-            out = root / "ABOUT" / system / (rom.stem + ".txt")
-            data = slot_file({**about, "Title": ascii_text(title)})
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(data)
-        made += 1
-    print(f"{made} of {len(games)} games")
+            out = root / "ABOUT" / system
+            if not pictures:
+                (out / (stem + ".pic")).unlink(missing_ok=True)
+            pictures = {out / (stem + name): data for name, data in pictures.items()}
+            pictures[out / (stem + ".txt")] = slot_file(about)
+        out.mkdir(parents=True, exist_ok=True)
+        for path, data in pictures.items():
+            path.write_bytes(data)
+    print(f"{len(ready)} of {len(games)} games, {pictured} with screenshots")
     for note in notes.values():
         print(note)
     if missing:

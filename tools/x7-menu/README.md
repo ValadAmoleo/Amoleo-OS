@@ -378,7 +378,8 @@ cartridge.
 
 `about.asm`, the fourth and last part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like the letters. It shows
 `SYSTEM/SLOT/MANUALS/X7/<hash>/GAMEINFO.TXT` from `tools/make_about.py`, a sector a page (see its
-start), and reads the file from the beginning for each page. It has the manual's folder so that the
+start), and reads the file from the beginning for each page. Screenshots follow the text: pages 201 on in
+the same folder, one screen each, put up by the manual viewer's own routines (23 to 26 of part 8). It has the manual's folder so that the
 same code finds both. `offer` adds the line when the file is there, so the launch menu can have eight.
 Our lines' words are in the ROM, where every part can see them. It has only run in the simulator.
 

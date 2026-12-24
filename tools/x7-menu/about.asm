@@ -3,6 +3,9 @@
 ; /SYSTEM/SLOT/MANUALS/X7/<hash>/GAMEINFO.TXT, from the card: 512 bytes for each page, which are how many
 ; pages there are (one digit) and a new line, then its lines, the title first, and a 0. The OS can't skip through a
 ; file, so it is read from the start for every page. Left and Right turn the pages, A or B closes.
+; A second digit is how many screenshots follow the text: pages 201 on in the same folder, one screen
+; each as the manual's are, which the manual's viewer in part 8 shows. d439 is 3 here, so that is
+; what it takes them for.
     db 0,0,0,0
     ld hl,$d60f             ; the game's hash, last byte first, into the name
     ld de,folder
@@ -16,6 +19,12 @@ hash_byte:
     dec b
     jr nz,hash_byte
 show_page:
+    ld a,[texts]
+    ld b,a
+    ld a,[at]
+    sub b
+    jr nc,picture
+    call put_back
     ld hl,path
     ld de,$d400
     ld b,path_end-path
@@ -24,7 +33,7 @@ show_page:
     call far
     ld a,e
     or a
-    jr nz,over
+    jp nz,over
     ld a,[at]
     inc a
     ld b,a
@@ -43,8 +52,22 @@ read_page:
     ld hl,$d200
     ld a,[hl+]
     sub $30
+    ld [texts],a
     ld [pages],a
     ld a,[hl+]
+    ld b,a
+    sub $31
+    cp 9
+    jr nc,no_pictures
+    inc a
+    ld c,a
+    ld a,[pages]
+    add c
+    ld [pages],a
+    ld a,[hl+]
+    ld b,a
+no_pictures:
+    ld a,b
     cp 13
     jr nz,first_line
     inc hl                  ; written on Windows
@@ -106,7 +129,11 @@ title_cell:
     ld [$c29c],a
     call $09cc
 wait:
+    ld a,[viewing]
+    or a
+    jr nz,picture_wait
     call $1fb5
+pressed_one:
     ld a,e
     and 3
     jr nz,over
@@ -136,9 +163,50 @@ turned:
     ld e,1                  ; a tick
     ld c,5
     call far7
-    jr show_page
+    jp show_page
 over:
+    call put_back
+    ld a,[viewed]
+    or a
+    jr z,left
+    ld [$d690],a            ; the shelf is read again: the ring turns until it is up
+left:
     jp $217a
+
+picture:                    ; a = which, from 0
+    add 200
+    ld [$d5bc],a
+    ld a,[viewing]
+    or a
+    jr nz,viewer_on
+    ld c,23
+    call far
+    ld a,1
+    ld [viewing],a
+    ld [viewed],a
+viewer_on:
+    ld c,24
+    call far
+    ld a,[$d437]            ; set once a picture is up
+    or a
+    jr nz,picture_wait
+    ld [at],a               ; no such file: back to the start
+    jp show_page
+picture_wait:
+    ld c,25
+    call far
+    ld e,c
+    jr pressed_one
+put_back:                   ; the screen as the menus have it, after a picture
+    ld a,[viewing]
+    or a
+    ret z
+    ld c,26
+    call far
+    xor a
+    ld [viewing],a
+    ld [$d690],a            ; no ring over the text
+    ret
 
 hex_digit:
     and $0f
@@ -152,7 +220,13 @@ digit:
     ret
 at:
     db 0
+texts:
+    db 1
 pages:
+    db 0
+viewing:
+    db 0
+viewed:
     db 0
 foot:                       ; " 1/1 < > page B back", in the highlight's colours
     db $a0,$b1,$af,$b1,$a0,$bc,$a0,$be,$a0,$f0,$e1,$e7,$e5,$a0,$c2,$a0,$e2,$e1,$e3,$eb
