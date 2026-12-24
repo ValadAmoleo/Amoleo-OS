@@ -8,7 +8,7 @@ import argparse
 import sys
 import textwrap
 from functools import lru_cache
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import io
 import json
 import os
@@ -19,6 +19,7 @@ import unicodedata
 import zipfile
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from simple_cartridge import shell_face
+from special_cartridge import special_face
 import gbc_art
 import x7_icons
 
@@ -30,24 +31,42 @@ SPECS = {
     'GBA': ((360, 212), (48, 50, 264, 136), (120, 71)),
     'GB': ((312, 337), (44, 95, 223, 199), (104, 112)),
     'GBC': ((312, 337), (45, 110, 223, 199), (104, 112)),
+    # Carts that are another shape. The GBA menus know them by their height, and where
+    # their labels are from slot_labels in common/slot_render.h: keep the two in step.
+    'DOZER': ((360, 288), (39, 126, 282, 129), (120, 96)),
+    'TWISTED': ((360, 288), (39, 126, 282, 129), (120, 96)),
+    'TALL': ((360, 288), (39, 126, 282, 129), (120, 96)),
+    'RUMBLE': ((312, 330), (18, 15, 276, 111), (104, 110)),
 }
+SPECIAL = {'dozer': ('GBA',), 'twisted': ('GBA',), 'tall': ('GBA',), 'rumble': ('GB', 'GBC')}
+GBA_SHAPES = {'V49': 'dozer', 'RZW': 'twisted', 'KYG': 'tall', 'U3I': 'tall', 'U32': 'tall', 'U33': 'tall', 'KHPJ': 'tall'}
+RUMBLE_CARTS = (0x1c, 0x1d, 0x1e)              # header byte 0x147
 DEFAULTS = {'GBA': ('35353a', 'solid'), 'GB': ('9a978f', 'solid'), 'GBC': ('7c7a8a', 'clear')}
 # Slot shell.rs: longer code overrides are tested before region-independent prefixes.
 GBA_CODES = {'AXV': ('c2332e', 'clear'), 'AXP': ('2f5cc0', 'clear'), 'BPE': ('399c3c', 'clear'),
              'BPR': ('d85224', 'solid'), 'BPG': ('63b044', 'solid'), 'U3I': ('d9dbd8', 'clear'),
-             'U32': ('d9dbd8', 'clear'), 'U33': ('d9dbd8', 'clear'), 'V49': ('a9513b', 'solid'),
-             'KYGE': ('2f8f4e', 'solid'), 'KYGP': ('2f8f4e', 'solid'),
+             'U32': ('d9dbd8', 'clear'), 'U33': ('d9dbd8', 'clear'), 'V49': ('5f4c3d', 'solid'), 'V49J': ('976150', 'solid'),
+             'KYGE': ('2f8f4e', 'solid'), 'KYGP': ('2f8f4e', 'solid'), 'KYGJ': ('2f8f4e', 'solid'),
+             'A9D': ('cd1b30', 'clear'),
              'RZW': ('5f6264', 'clear'), 'RZWJ': ('eceee8', 'solid')}
 GB_CODES = {'AAU': ('b38b3a', 'solid'), 'AAUJ': ('333031', 'solid'), 'AAX': ('a9aaa7', 'solid'),
             'AAXJ': ('333031', 'solid'), 'BYT': ('86b9bf', 'glitter'), 'BXT': ('86b9bf', 'glitter'),
             'KTN': ('ec94b4', 'clear'), 'KKK': ('ec94b4', 'clear'), 'KCE': ('1f9fb6', 'clear'),
-            'VCA': ('f0a95e', 'clear'), 'VPHJ': ('e2b413', 'solid'), 'BMG': ('333031', 'solid')}
+            'VCA': ('f0a95e', 'clear'), 'VPHJ': ('e2b413', 'solid'), 'BMG': ('333031', 'solid'),
+            'V33J': ('eeb801', 'clear')}
+# Carts whose headers have no game code, by the start of the title.
+GB_TITLES = (('POKEMON RED', 'c0282c'), ('POKEMON BLU', '2b3a88'), ('POKEMON YEL', 'e9a826'),
+             ('DONKEYKONGLAND', 'eeb801'), ('KILLERINSTINCT', '333031'))
+# Japanese Famicom Mini: F..J. The ten that were disk games are yellow, the others brown-red.
+FAMICOM_DISK = ('FM2J', 'FNMJ', 'FMRJ', 'FPTJ', 'FLBJ', 'FFMJ', 'FTKJ', 'FTUJ', 'FADJ', 'FSDJ')
+COVERS = {'VPHJ': '2b292a', 'V33J': '2b292a'}  # battery covers that are not the shell's colour
 
 @dataclass(frozen=True)
 class Shell:
     outline: str
     colour: str
     finish: str
+    cover: str = ''                             # the battery cover, if it is another colour
 
 
 def key(s: str) -> str:
@@ -71,7 +90,7 @@ def parse_ini(data: bytes) -> dict[str, str]:
 
 def parse_shell(value: str) -> Shell | None:
     words = value.split()
-    if (len(words) == 3 and words[0] in ('auto', 'notched', 'rounded')
+    if (len(words) == 3 and words[0] in ('auto', 'notched', 'rounded', *SPECIAL)
             and re.fullmatch('[0-9a-fA-F]{6}', words[1]) and words[2] in ('solid', 'clear', 'glitter')):
         return Shell(words[0], words[1].lower(), words[2])
     return None
@@ -160,7 +179,7 @@ def lookup(code: str, table: dict) -> tuple | None:
 
 def automatic_shell(platform: str, rom: Path | None) -> Shell:
     colour, finish = DEFAULTS[platform]
-    outline = 'auto'
+    outline, cover = 'auto', ''
     if rom:
         with rom.open('rb') as stream:
             header = stream.read(0x150)
@@ -171,6 +190,9 @@ def automatic_shell(platform: str, rom: Path | None) -> Shell:
                 colour, finish = choice
             elif code.startswith('M'):
                 colour, finish = 'c6c6c9', 'solid'
+            elif re.fullmatch('F[A-Z0-9]{2}J', code):
+                colour, finish = 'd2ac00' if code in FAMICOM_DISK else '5e2f28', 'solid'
+            outline = lookup(code, GBA_SHAPES) or 'auto'
         elif platform in ('GB', 'GBC') and len(header) >= 0x14b:
             flag = header[0x143]
             outline = 'rounded' if flag == 0xc0 else 'notched'
@@ -181,14 +203,18 @@ def automatic_shell(platform: str, rom: Path | None) -> Shell:
             if choice:
                 colour, finish = choice
             elif header[0x14a] != 0:
-                title = header[0x134:0x13f].split(b'\0', 1)[0].decode('ascii', 'replace')
-                for prefix, ink in [('POKEMON RED', 'c0282c'), ('POKEMON BLU', '2b3a88'), ('POKEMON YEL', 'e9a826')]:
-                    if title == prefix:
+                title = header[0x134:0x143].split(b'\0', 1)[0].decode('ascii', 'replace')
+                for prefix, ink in GB_TITLES:
+                    if title.startswith(prefix):
                         colour, finish = ink, 'solid'
-    return Shell(outline, colour, finish)
+            if header[0x147] in RUMBLE_CARTS:
+                outline, cover = 'rumble', COVERS.get(code, '')
+    return Shell(outline, colour, finish, cover)
 
 
 def shape_for(platform: str, shell: Shell) -> str:
+    if platform in SPECIAL.get(shell.outline, ()):
+        return shell.outline.upper()
     if platform == 'GBA':
         return platform
     return {'notched': 'GB', 'rounded': 'GBC'}.get(shell.outline, platform)
@@ -250,6 +276,27 @@ def generated_label(title: str, size: tuple[int, int]) -> Image.Image:
     return im
 
 
+def needs_own_label(shape, label):
+    """Whether a scan is from another cart: too square for a special cart's wide label."""
+    if shape.lower() not in SPECIAL:
+        return False
+    panel = SPECS[shape][1]
+    return label.width / label.height * 1.25 < panel[2] / panel[3]
+
+
+def whole_on_plain(label, size):
+    """All of a label that is the wrong shape, on a plain ground of its edges' colour."""
+    fitted = ImageOps.contain(label, size, Image.Resampling.LANCZOS)
+    left, right = (fitted.crop((x, 0, x + 1, fitted.height)).convert('RGB') for x in (0, fitted.width - 1))
+    sides = [c for strip in (left, right) for c in strip.getdata()]
+    ground = Image.new('RGBA', size, tuple(sorted(channel)[len(sides) // 2] for channel in zip(*sides)) + (255,))
+    ground.alpha_composite(fitted, ((size[0] - fitted.width) // 2, (size[1] - fitted.height) // 2))
+    return ground
+
+
+OWN_LABEL = 'needs a scan of its own cartridge\'s label, which is wide and thin: the label it has was shrunk to fit.'
+
+
 def label_mask(size):
     # One missing pixel at each corner, with the rest of every edge intact.
     mask=Image.new('L',size,255);w,h=size
@@ -263,12 +310,15 @@ def compose(platform: str, title: str, label: Image.Image | None, shell: Shell, 
     clear = shell.finish != 'solid'
     # Colour the plastic beneath the entire label too. Slot's rectangular grey
     # well was exposed when our sticker mask rounded its corners.
-    if skeuomorphic:
+    special = shape.lower() in SPECIAL
+    if special:
+        face = special_face(ASSETS / 'special', shape, shell.colour, shell.finish, shell.cover, skeuomorphic).copy()
+    elif skeuomorphic:
         face = tinted(f'{shape.lower()}_{"clear" if clear and shape != "GB" else "neutral"}.png',
                       shell.colour, None, clear, shell.finish == 'glitter').copy()
     else:
         face=shell_face(ASSETS,shape,shell.colour,shell.finish,panel).copy()
-    if clear and skeuomorphic:
+    if clear and skeuomorphic and not special:
         # Slot's three composited layers, flattened before GBA quantisation.
         back = tinted(f'{shape.lower()}_interior.png', shell.colour).copy()
         board = Image.open(ASSETS / ('board.png' if shape == 'GBA' else 'gb_board.png')).convert('RGBA')
@@ -286,7 +336,9 @@ def compose(platform: str, title: str, label: Image.Image | None, shell: Shell, 
         border_y=max(1,round(label.height/(panel[3]/3)))
         if label.width>2*border_x and label.height>2*border_y:
             label=label.crop((border_x,border_y,label.width-border_x,label.height-border_y))
-        if fit == 'contain':
+        if needs_own_label(shape, label):
+            label = whole_on_plain(label, final_size)
+        elif fit == 'contain':
             contained = ImageOps.contain(label, final_size, Image.Resampling.LANCZOS)
             label = Image.new('RGBA', final_size, '#e9e4d8')
             label.alpha_composite(contained, ((final_size[0]-contained.width)//2, (final_size[1]-contained.height)//2))
@@ -408,7 +460,7 @@ def convert(source: Path, output: Path, rom_root: Path | None=None, fit='cover',
             validate_name(stem, rom.suffix if rom else ('.gba' if platform=='GBA' else '.'+platform.lower()))
             shell = shells.get(stem, automatic_shell(platform,rom))
             if shell.outline == 'auto':
-                shell = Shell(automatic_shell(platform,rom).outline, shell.colour, shell.finish)
+                shell = replace(shell, outline=automatic_shell(platform,rom).outline)
             label = None
             text_label=False
             if label_path:
@@ -416,6 +468,8 @@ def convert(source: Path, output: Path, rom_root: Path | None=None, fit='cover',
                     src.load()
                     label = src.copy()
                     text_label=str(src.info.get('slot-label','')).startswith('text ')
+            if label and not text_label and needs_own_label(shape_for(platform,shell),label):
+                manifest['warnings'].append(f'{stem}: {OWN_LABEL}')
             old=old_items.get((platform,normalized),{})
             existing_name=f'SYSTEM/SLOT/CARTS/{platform}/{stem}.bmp'
             existing=incoming.optional(existing_name) if label is None and not (old and not old.get('scraped_label') and not old.get('recovered_existing_cart')) else b''
@@ -428,6 +482,8 @@ def convert(source: Path, output: Path, rom_root: Path | None=None, fit='cover',
                 # Rebuild the plastic, then reuse the surviving label pixels.
                 face,_=compose(platform,stem,None,shell)
                 shape=shape_for(platform,shell);panel=SPECS[shape][1]
+                room=round(panel[2]/3),round(panel[3]/3)
+                if small_label.size!=room:small_label=whole_on_plain(small_label,room)
                 face.alpha_composite(small_label,(round(panel[0]/3),round(panel[1]/3)))
                 recovered=True
             else:
@@ -459,7 +515,7 @@ def convert(source: Path, output: Path, rom_root: Path | None=None, fit='cover',
         incoming.close()
 
 
-def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews=False):
+def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews=False, warnings=None):
     """The same cartridges as GB Color tiles, for the EverDrive GB X7 menu patch.
 
     One SYSTEM/SLOT/CARTS/X7/<digit>/<name hash>.ART per GB or GBC ROM found anywhere under rom_root,
@@ -489,7 +545,9 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
                 unlabelled.append(rom.name)
             shell = shells.get(stem, automatic_shell(platform, rom))
             if shell.outline == 'auto':
-                shell = Shell(automatic_shell(platform, rom).outline, shell.colour, shell.finish)
+                shell = replace(shell, outline=automatic_shell(platform, rom).outline)
+            if warnings is not None and label and needs_own_label(shape_for(platform, shell), label):
+                warnings.append(f'{stem}: {OWN_LABEL}')
             flat, _ = compose(platform, stem, label, shell, fit, skeuomorphic=False)
             data, picture = gbc_art.encode(flat)
             own = x7_icons.own_game(rom)
@@ -541,10 +599,12 @@ def main():
         if not args.roms:
             parser.error('--target x7 needs --roms')
         try:
-            written,unlabelled=convert_x7(args.input,args.output,args.roms,args.fit,args.previews)
+            warnings=[]
+            written,unlabelled=convert_x7(args.input,args.output,args.roms,args.fit,args.previews,warnings)
         except (ValueError,OSError,zipfile.BadZipFile) as e:
             parser.exit(1,f'Error: {e}\n')
         print(f'{len(written)} cartridges into {args.output / "SYSTEM/SLOT/CARTS/X7"}, {len(unlabelled)} without a label scan')
+        for warning in sorted(set(warnings)): print('Warning:',warning)
         return
     try:
         manifest=convert(args.input,args.output,args.roms,args.fit,args.dither,args.previews)

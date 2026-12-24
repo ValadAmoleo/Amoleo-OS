@@ -85,27 +85,29 @@ static unsigned Slot_SplitNames(unsigned platform,unsigned chosen)
 static const uint16_t *Slot_VersionArt(unsigned index,unsigned version,unsigned bank)
 {
     uint16_t *pixels=(uint16_t*)(SLOT_CACHE_BASE+bank*SLOT_CACHE_STRIDE);
-    unsigned platform=Slot_GamePlatform(index),found=0;
+    unsigned platform=Slot_GamePlatform(index),kind=0;
     slot_cache[bank].valid=0;
     if(version && version<slot_version_count) {
         char *dot;
         snprintf(slot_line,sizeof(slot_line),"%s",slot_version_files[version]);
         dot=strrchr(slot_line,'.');if(dot)*dot=0;
         snprintf(slot_path,sizeof(slot_path),SLOT_DIR "/%s/%s/%s.bmp",slot_skeuo?"CARTS":"CARTS_FLAT",slot_platform_names[platform],slot_line);
-        found=Slot_LoadBMP(slot_path,pixels,platform);
+        kind=Slot_LoadBMP(slot_path,pixels,platform);
     }
     Slot_Stem(index,slot_line,sizeof(slot_line));
-    if(!found) {
+    if(!kind) {
         snprintf(slot_path,sizeof(slot_path),SLOT_DIR "/%s/%s/%s.bmp",slot_skeuo?"CARTS":"CARTS_FLAT",slot_platform_names[platform],slot_line);
-        if(!Slot_LoadBMP(slot_path,pixels,platform))Slot_LoadFallback(pixels,slot_line,platform);
+        kind=Slot_LoadBMP(slot_path,pixels,platform);
+        if(!kind)Slot_LoadFallback(pixels,slot_line,platform);
     }
+    kind=kind?kind-1:platform;slot_cache[bank].kind=kind;
     slot_flag_override=SLOT_NO_FLAG;slot_source_override=0;
     if(version && version<slot_version_count) {
         unsigned region,source;
         source=Slot_PlainName(slot_version_names[version],slot_line,sizeof(slot_line),1,&region);
         slot_flag_override=region;slot_source_override=source;
     }
-    Slot_Badges(pixels,index);
+    Slot_Badges(pixels,index,kind);
     slot_flag_override=SLOT_NO_FLAG;slot_source_override=0;
     Slot_InvalidateFastSource(pixels);
     return pixels;
@@ -124,11 +126,11 @@ static void Slot_ShowVersion(unsigned index,unsigned version)
 }
 
 /* open runs from 0 (one cartridge, at rest) to 256 (fully split). art holds
-   each version's picture, by version number modulo SLOT_SPLIT_BANKS. */
+   each version's picture, by version number modulo SLOT_SPLIT_BANKS, and the
+   cache bank of that number knows which kind it is. */
 static void Slot_SplitDraw(const uint16_t *const *art,unsigned platform,unsigned chosen,unsigned open)
 {
-    const int full_w=(int)slot_shown_widths[platform],full_h=(int)slot_shown_heights[platform];
-    const int rest_y=platform==0?116-full_h:126-full_h;
+    const int full_w=(int)slot_shown_widths[platform];
     const SlotSplitLayout at=Slot_SplitLayout(platform);
     unsigned first=Slot_SplitFirst(chosen),pass,i;
     char count[24];
@@ -138,16 +140,22 @@ static void Slot_SplitDraw(const uint16_t *const *art,unsigned platform,unsigned
     }
     /* The chosen one last, so it is on top while they overlap. */
     for(pass=0;pass<2;pass++)for(i=first;i<first+at.shown;i++) {
-        int x,y,cw,ch;
+        int x,y,cw,ch,full_h,rest_y,w,h;unsigned kind;
         if((i==chosen)!=pass)continue;
-        x=at.left+(int)(i-first)*(at.w+at.gap);
-        y=at.centre-at.h/2-(i==chosen?7:0);
-        cw=full_w+(at.w-full_w)*(int)open/256;
-        ch=full_h+(at.h-full_h)*(int)open/256;
+        kind=slot_cache[i%SLOT_SPLIT_BANKS].kind;
+        if(Slot_KindIsGBA(kind)!=Slot_KindIsGBA(platform) || kind<3)kind=platform;
+        full_h=(int)slot_shown_heights[kind];rest_y=platform==0?116-full_h:126-full_h;
+        w=at.w;h=(int)slot_heights[kind]*w/(int)slot_widths[kind];
+        /* A deep one stands on the same line; it is smaller if it would reach the title. */
+        if(h>at.h && at.centre-at.h/2+at.h-h<24){h=at.centre-at.h/2+at.h-24;w=h*(int)slot_widths[kind]/(int)slot_heights[kind];}
+        x=at.left+(int)(i-first)*(at.w+at.gap)+(at.w-w)/2;
+        y=at.centre-at.h/2+at.h-h-(i==chosen?7:0);
+        cw=full_w+(w-full_w)*(int)open/256;
+        ch=full_h+(h-full_h)*(int)open/256;
         x=(120-full_w/2)+(x-(120-full_w/2))*(int)open/256;
         y=rest_y+(y-rest_y)*(int)open/256;
         /* the art's own size, which for GBA is not the size it is shown at */
-        Slot_Image(art[i%SLOT_SPLIT_BANKS],(int)slot_widths[platform],(int)slot_heights[platform],x,y,cw,ch);
+        Slot_Image(art[i%SLOT_SPLIT_BANKS],(int)slot_widths[kind],(int)slot_heights[kind],x,y,cw,ch);
     }
     if(open==256) {
         Slot_SplitNames(platform,chosen);
