@@ -321,6 +321,10 @@ int main(int argc,char **argv)
         memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
         mock_keys[2]=KEY_A;mock_keys[4]=KEY_B;mock_keys[6]=KEY_B;
         CHECK(Manual_Read(&file) && mock_event==7 && (box_pages[box_shown][(80*240+120)/2]&255)==1);
+        /* and so does A, at the second press: the D-pad then turns the page */
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_A;mock_keys[4]=KEY_A;mock_keys[6]=KEY_RIGHT;mock_keys[8]=KEY_B;
+        CHECK(Manual_Read(&file) && mock_event==9 && (box_pages[box_shown][(80*240+120)/2]&255)==3);
         /* Select turns the page zoomed; L shows it whole again */
         memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
         mock_keys[2]=KEY_R;mock_keys[4]=KEY_SELECT|KEY_RIGHT;mock_keys[6]=KEY_L;mock_keys[8]=KEY_B;

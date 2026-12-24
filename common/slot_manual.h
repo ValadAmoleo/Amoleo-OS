@@ -21,7 +21,7 @@ static unsigned Manual_Open(BoxBig *big,FIL *file,unsigned page,unsigned zoom)
 }
 /* The box viewer's controls: R or A zooms in, L zooms out, B steps back and
    the D-pad moves. A page opens whole, where Left/Right turn the page and B
-   closes. Zoomed in, the D-pad scrolls from the top left, L or B show the whole
+   closes. Zoomed in, the D-pad scrolls from the top left, A, L or B show the whole
    page again, and Select with Left/Right turns the page, still zoomed.
    Returns 0 if it could not be read. */
 static unsigned Manual_Read(FIL *file)
@@ -56,7 +56,7 @@ static unsigned Manual_Read(FIL *file)
                 if(!zoom) break;
                 zoom=0;load=1;continue;
             }
-            if((down&KEY_L) && zoom){zoom=0;load=1;UIAudio_PlayBack();continue;}
+            if((down&(KEY_L|KEY_A)) && zoom){zoom=0;load=1;UIAudio_PlayBack();continue;}
             if((down&(KEY_R|KEY_A)) && !zoom){zoom=load=1;UIAudio_PlaySfx(UI_SFX_MOVE);continue;}
             if((turn&KEY_RIGHT) && at+1<pages){at++;load=1;UIAudio_PlaySfx(UI_SFX_MOVE);continue;}
             if((turn&KEY_LEFT) && at){at--;load=1;UIAudio_PlaySfx(UI_SFX_MOVE);continue;}

@@ -344,17 +344,17 @@ def build(stock: bytes):
     d[head:head + 9] = b'AmoleoOS\0'       # runs into the "0" and " of " that follow it
     assert d[off(0xa567):off(0xa56a)] == bytes.fromhex('2103bc')
     d[off(0xa567):off(0xa56a)] = bytes([0xc3, 0x13, 0xa6])      # and print no page numbers
-    menu, leaving, letters, about, _ = programs(symbols)
-    mark = hashlib.sha256(menu + leaving + letters + about).digest()[:4]
+    menu, leaving, letters, about, held, _ = programs(symbols)
+    mark = hashlib.sha256(menu + leaving + letters + about + held).digest()[:4]
     at = 6 * 0x2000 + symbols['menu_mark'] - 0xa000
     d[at:at + 4] = mark
     return bytes(d), symbols
 
 
 def programs(symbols):
-    """menu.asm, leave.asm, letters.asm and about.asm, without the build's mark, and where leave.asm's records go."""
+    """menu.asm, leave.asm, letters.asm, about.asm and held.asm, without the build's mark, and where leave.asm's records go."""
     blobs, records = [], 0
-    for name in ('menu.asm', 'leave.asm', 'letters.asm', 'about.asm'):
+    for name in ('menu.asm', 'leave.asm', 'letters.asm', 'about.asm', 'held.asm'):
         source = (Path(__file__).parent / name).read_text(encoding='utf-8')
         blob, labels = assemble(source, MENU, {**symbols, **LETTERS} if name == 'letters.asm' else symbols)
         if name == 'leave.asm':
@@ -365,6 +365,7 @@ def programs(symbols):
         blobs.append(blob + help_text.pack()[2] if name == 'menu.asm' else blob)
     assert MENU + len(blobs[2]) <= LETTERS['shown'], 'letters.asm is too big'
     assert MENU + len(blobs[3]) <= 0xd200, 'about.asm is too big'            # where it reads a page to
+    assert MENU + len(blobs[4]) <= 0xd200, 'held.asm is too big'             # where the favourites are written from
     return *blobs, records - MENU
 
 
@@ -434,7 +435,7 @@ def restoring(stock, patched, symbols):
 def companion(stock, patched, symbols):
     """The card's own file, GBCSYS/AMOLEOOS.BIN, with the stock bytes in it left blank, and
     where they come from: (bytes, [(offset in it, offset in the stock file, length)])."""
-    menu, leaving, letters, about, records = programs(symbols)
+    menu, leaving, letters, about, held, records = programs(symbols)
     out, copies = bytearray(leaving), []
 
     def record(at, length):
@@ -449,9 +450,9 @@ def companion(stock, patched, symbols):
     record(symbols['shelf_limit'], 2)       # the stock browser lists up to 1000
     out.extend((0x10000 - OS_ENTRIES).to_bytes(2, 'little'))
     out.append(0xff)
-    print(f'menu: {len(menu)} of {MENU_SIZE} bytes, stock OS: {len(out)} of {MENU_SIZE}, letters: {len(letters)} of {LETTERS["shown"] - MENU}, about: {len(about)} of {0xd200 - MENU}')
+    print(f'menu: {len(menu)} of {MENU_SIZE} bytes, stock OS: {len(out)} of {MENU_SIZE}, letters: {len(letters)} of {LETTERS["shown"] - MENU}, about: {len(about)} of {0xd200 - MENU}, held: {len(held)} of {0xd200 - MENU}')
     assert len(menu) <= MENU_SIZE and len(out) <= MENU_SIZE, 'the menu file is too big'
-    whole = bytearray(menu.ljust(MENU_SIZE, b'\0') + bytes(out).ljust(MENU_SIZE, b'\0') + letters.ljust(MENU_SIZE, b'\0') + about.ljust(MENU_SIZE, b'\0'))
+    whole = bytearray(menu.ljust(MENU_SIZE, b'\0') + bytes(out).ljust(MENU_SIZE, b'\0') + letters.ljust(MENU_SIZE, b'\0') + about.ljust(MENU_SIZE, b'\0') + held.ljust(MENU_SIZE, b'\0'))
     at = 6 * 0x2000 + symbols['menu_mark'] - 0xa000
     for start in range(0, len(whole), MENU_SIZE):
         whole[start:start + 4] = patched[at:at + 4]

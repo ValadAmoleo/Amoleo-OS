@@ -56,6 +56,8 @@ int main(int argc,char **argv)
     CHECK(slot_shelf_total==3);CHECK(!slot_shelf_names[0][0]);
     CHECK(!strcmp(slot_shelf_names[1],"Backups") && !strcmp(slot_shelf_names[2],"Backups-Demos"));
     CHECK(slot_count==1 && !strcmp(slot_label,"GBA"));
+    /* With one system, round from its first folder to its last. */
+    CHECK(Slot_ChangeFolder(-1));CHECK(slot_shelf[0]==2 && Slot_ChangeFolder(1));CHECK(slot_shelf[0]==0);
     CHECK(Slot_ChangeFolder(1));CHECK(slot_count==2 && !strcmp(slot_label,"GBA - Backups"));
     CHECK(!strcmp(pFilename_buffer[1].filename,"Drill Dozer.gba"));
     slot_index[0]=1;Slot_ReadTitle();CHECK(!strcmp(slot_title,"Drill Dozer"));

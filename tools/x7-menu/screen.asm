@@ -2755,7 +2755,7 @@ combo:                      ; e = the buttons; a lone Select waits to see what f
     ld a,e
     cp 4
     ret nz
-    ld a,45                 ; three quarters of a second
+    ld a,60                 ; a second, as for B
     ldh [$93],a
 held:
     push de
@@ -2770,7 +2770,7 @@ held:
     dec a
     ldh [$93],a
     jr nz,held
-    inc a                   ; held down: the favourites, by way of Start's menu
+    inc a                   ; held down: its own menu, by way of Start's
     ldh [$88],a
     ld e,8
     ret
@@ -5333,7 +5333,7 @@ man_count:
 ; 5 thin letters; 6-7 start: 0 last game, 1 first shelf, 2 the shelf at c139), c137 theme,
 ; c138 line colours off, c139 three folder ids.
 ; In high memory: ff80 the folder's count / 256, ff81 the selected entry's id, ff85 depth,
-; ff86 the cartridge is to come up, ff87 scratch, ff88 favourites asked for, ff89 the icons'
+; ff86 the cartridge is to come up, ff87 scratch, ff88 held Select's menu asked for, ff89 the icons'
 ; palette and count, ff92 the count for an
 ; original Game Boy + 1, ffa7 set when the stock picker is to have a help line (Select's), fff8 the id of the system it leaves out, ff93 how long Select has been held.
 ; ---------------------------------------------------------------- the title and the top line
@@ -5631,7 +5631,7 @@ part6:
     dw from_start,hash_more,show_sides6,clear_sides6
     dw side_greys,console_off,console_now,cache_find,letters
     dw message_place,message_gone,about_game,color_only
-about_game:                 ; 19: about.asm, the file's last part
+about_game:                 ; 19: about.asm
     ld b,12
     jr run_part
 letters:                    ; 16: held B's list, from the menu's file
@@ -5674,16 +5674,8 @@ message_place:              ; 17: before one of the OS's messages. The ring and 
     ld [$d690],a
     call grey_system
     ret z
-    xor a                   ; the paper's colour: on black the text is white, and on any other it is
-    ldh [$68],a             ; the theme's own
-    call vwait
-    ldh a,[$69]
-    ld b,a
-    ld a,1
-    ldh [$68],a
-    call vwait
-    ldh a,[$69]
-    or b
+    call paper              ; on black the text is white, and on any other it is the theme's own
+    or e
     ld e,0
     jr nz,message_cells
     ld hl,message_white
@@ -5744,7 +5736,6 @@ find_next:
     ldh [$fc],a
     add $ac
     ld l,a
-    jp cache_name
 cache_name:
     ld e,$bc
 name_byte:
@@ -5774,6 +5765,11 @@ our_menu:                   ; e: 0 back to the shelf, 1 the EverDrive's menu, 2 
     jr z,menu_again
     xor a
     ldh [$88],a
+    ld b,15                 ; held.asm, the file's last part; without it, straight to the list
+    call run_part
+    or a
+    ld e,a
+    ret z
     call favourites
     ld e,a
     ret
@@ -6353,7 +6349,7 @@ save_colour:
     jr nz,save_colour
     ret
 
-black:                      ; palette 3 all in the paper's colour, so nothing of it shows
+paper:                      ; de = the paper's colour, and a = d
     xor a
     ldh [$68],a
     call vwait
@@ -6364,6 +6360,9 @@ black:                      ; palette 3 all in the paper's colour, so nothing of
     call vwait
     ldh a,[$69]
     ld d,a
+    ret
+black:                      ; palette 3 all in the paper's colour, so nothing of it shows
+    call paper
     ld a,$98
     ldh [$68],a
     ld b,4

@@ -186,9 +186,13 @@ in blank space in the OS's own ROM (73E1-7CFF), which is now nearly full.
 ## Our menu, settings and favourites
 
 **Start** opens our menu, laid out as the GBA one: six rows at a time, always the same size, with
-help for the chosen row under them. It is `menu.asm`, the first of four parts of `GBCSYS/AMOLEOOS.BIN`, read
+help for the chosen row under them. It is `menu.asm`, the first of five parts of `GBCSYS/AMOLEOOS.BIN`, read
 into CE00-D3FF each time, as the OS file has no room for it. Both files carry the same 4-byte
 mark, made from the menu's code; if the file is missing or another build's, Start opens the stock main menu.
+
+**Hold Select** for a second for the favourites' menu, as on the GBA: add or remove the game, or go to
+Favourites. It is `held.asm`, the fifth and last part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like
+`menu.asm`, and has some 800 bytes left. Without the file, it opens the list of favourites.
 
 **EverDrive settings** changes the OS's own switches, C02D-C031 (1 = on: cheats, swap A/B, hide
 GBCSYS, Sys button, Pocket fix), the bytes its Options page changes. **Exit to stock OS** runs
@@ -376,7 +380,7 @@ cartridge.
 
 ## About this game
 
-`about.asm`, the fourth and last part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like the letters. It shows
+`about.asm`, the fourth part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like the letters. It shows
 `SYSTEM/SLOT/MANUALS/X7/<hash>/GAMEINFO.TXT` from `tools/make_about.py`, a sector a page (see its
 start), and reads the file from the beginning for each page. It has the manual's folder so that the
 same code finds both. `offer` adds the line when the file is there, so the launch menu can have eight.

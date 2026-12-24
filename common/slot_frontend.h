@@ -180,6 +180,14 @@ static void Slot_Message(const char *title,const char *line)
     Slot_Background(); Slot_Centred(title,62,Slot_Ink()); Slot_Centred(line,82,Slot_Ink()); Slot_Present();
 }
 static void Slot_ScanBlank(void){if(!slot_busy){Slot_BlankShelf();Slot_Present();}}
+/* To another folder of this system, each keeping its place. */
+static void Slot_EnterFolder(unsigned next)
+{
+    slot_shelf_index[slot_platform][slot_shelf[slot_platform]]=slot_index[slot_platform];
+    slot_shelf[slot_platform]=next;slot_index[slot_platform]=slot_shelf_index[slot_platform][next];
+}
+/* While Up/Down step into another system: 1 for its first folder, -1 its last. */
+static int slot_enter_from;
 /* skip_empty: 1 leaves the shelf alone if there is nothing to show; 2 the same,
    while stepping from system to system. */
 static unsigned Slot_ScanShelf(unsigned show_blank,unsigned skip_empty)
@@ -199,6 +207,7 @@ static unsigned Slot_ScanShelf(unsigned show_blank,unsigned skip_empty)
     slot_scan_missing=Slot_FileMissing(result);
     if(result!=FR_OK) { slot_scan_error=!slot_scan_missing; slot_shelf_total=0; Slot_SetFolder(); goto done; }
     if(skip_empty && !slot_shelf_total)return 0;
+    if(slot_enter_from)Slot_EnterFolder(slot_enter_from>0?0:slot_shelf_total-1);
     #if CART_RETURN_HAS_PATH
     if(slot_return_pending && slot_platform==slot_return_platform)Slot_ReturnShelf();
 #endif
@@ -257,6 +266,7 @@ static unsigned Slot_ChangeShelf(int direction)
     Slot_ClearNav();
     for(n=1;n<SLOT_SHELF_COUNT;n++) {
         slot_platform=(original+(direction>0?n:SLOT_SHELF_COUNT-n))%SLOT_SHELF_COUNT;
+        if(slot_enter_from && slot_platform==SLOT_FAVOURITES)continue;
         Slot_Busy(0);
         if(Slot_ScanShelf(1,2)) {
             if(slot_platform!=SLOT_FAVOURITES)slot_last_platform=slot_platform;
@@ -271,16 +281,20 @@ static unsigned Slot_ChangeShelf(int direction)
     Slot_SetFolder();
     return 0;
 }
-/* Up/Down: the next folder of this system. */
+/* Up/Down: the next folder, and past a system's last the first of the next system, so
+   that they reach every folder. Round to the same system when no other has games. */
 static unsigned Slot_ChangeFolder(int direction)
 {
-    unsigned now,next;
-    if(slot_platform==SLOT_FAVOURITES || slot_shelf_total<2)return 0;
-    Slot_ClearNav();
+    unsigned now,moved;
+    if(slot_platform==SLOT_FAVOURITES)return 0;
     now=slot_shelf[slot_platform];
-    next=(now+(direction>0?1:slot_shelf_total-1))%slot_shelf_total;
-    slot_shelf_index[slot_platform][now]=slot_index[slot_platform];
-    slot_shelf[slot_platform]=next;slot_index[slot_platform]=slot_shelf_index[slot_platform][next];
+    if(direction>0?now+1>=slot_shelf_total:!now) {
+        slot_enter_from=direction;moved=Slot_ChangeShelf(direction);slot_enter_from=0;
+        if(moved)return 1;
+    }
+    if(slot_shelf_total<2)return 0;
+    Slot_ClearNav();
+    Slot_EnterFolder((now+(direction>0?1:slot_shelf_total-1))%slot_shelf_total);
     slot_config_dirty=1;Slot_Busy(1);Slot_Scan();slot_busy=0;return 1;
 }
 static unsigned Slot_ShowFavourites(void)
@@ -384,7 +398,7 @@ static void Slot_Play(void)
     Slot_ClearNav();
     /* Start from the displayed cache. Card access belongs after the insert. */
     if(slot_animations) {
-        /* The first frame is a full repaint: the B screen leaves text at the top. */
+        /* The first frame is a full repaint: the versions leave text at the top. */
         slot_partial_motion=0;start=slot_vblanks;
         do {
             unsigned elapsed=slot_vblanks-start+1;
@@ -405,7 +419,7 @@ static unsigned Slot_RefreshClock(void);
 #include "slot_appearance.h"
 static unsigned slot_menu_version;
 #define Slot_MenuPlatform() Slot_GamePlatform(slot_index[slot_platform])
-/* The copy the B menu is showing; each keeps its own features and save type. */
+/* The copy the game options are showing; each keeps its own features and save type. */
 static unsigned Slot_OptionsPath(char path[256])
 {
     char target[MAX_path_len];int n;
