@@ -12,7 +12,7 @@ import x7_snes                      # noqa: E402
 from asm import assemble            # noqa: E402
 from asm816 import assemble as assemble_snes    # noqa: E402
 
-RAM = {'link_now': 0xd800, 'head': 0xd810, 'head_words': 0xd818, 'shelf_games': 0xd8a0, 'shelf_picked': 0xd8a1, 'shelf_first': 0xd8a2, 'shelf_start': 0xd8a3}
+RAM = {'link_now': 0xd800, 'head': 0xd810, 'head_words': 0xd818, 'shelf_games': 0xd8a0, 'shelf_picked': 0xd8a1, 'shelf_first': 0xd8a2, 'shelf_start': 0xd8a3, 'shelf_star': 0xd8a4}
 
 
 PROGRAM, MORE_AT = 4096, 1280

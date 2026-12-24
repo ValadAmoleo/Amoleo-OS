@@ -466,7 +466,7 @@ def snes_blob(symbols, there):
             known['changes'] = MENU + len(assemble(source, MENU, {**known, 'changes': 0})[0])
         own = set(re.findall(r'^(\w+):', source, flags=re.M))
         for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', source, flags=re.M):
-            assert target in own or target in ('c', 'z', 'nc', 'nz') or symbols[target] < 0x8000 or target == 'run_part', f'{names[0]}: {target} is not mapped'
+            assert target in own or target in ('c', 'z', 'nc', 'nz') or symbols[target] < 0x8000 or target in ('run_part', 'fav_find'), f'{names[0]}: {target} is not mapped'
         code = assemble(source, MENU, known)[0]
         if not codes:
             for part, at, new in there:

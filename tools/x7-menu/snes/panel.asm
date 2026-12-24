@@ -46,8 +46,350 @@ repeat = $d6
 closing = $d8
 blink = $da                     ; another panel comes where one is: not seen until it is all there
 
+STARS = $7e3a00                 ; for the SNES's sprites: 128 of four bytes, and two bits more for each
+
 org $7e8000
 more:
+; ---- the star of a favourite, on its cartridge: four sprites for each of the five slots
+star_tiles:                     ; the picture is off
+    .a16
+    .i16
+    ldx #508
+no_star_yet:
+    lda #$f000
+    sta.l STARS,x
+    txa
+    lsr
+    lsr
+    and #3
+    ora #$20fc                  ; in front of the cartridges, not of the consoles
+    sta.l STARS+2,x
+    dex
+    dex
+    dex
+    dex
+    bpl no_star_yet
+    ldx #30
+no_more_yet:
+    lda #0
+    sta.l STARS+512,x
+    dex
+    dex
+    bpl no_more_yet
+    lda #$4fc0
+    sta $2116
+    jsr star_tile_out
+    .a16
+    lda #$59d0                  ; behind the first console's tiles: two lines of a shadow
+    sta $2116
+    lda #$ffff
+    sta $2118
+    sta $2118
+    ldx #14
+shadow_blank:
+    stz $2118
+    dex
+    bne shadow_blank
+    lda #$219d                  ; its eleven sprites are behind the stars'
+    ldx #40
+shadow_tile:
+    sta.l STARS+82,x
+    dex
+    dex
+    dex
+    dex
+    bpl shadow_tile
+    sep #$20
+    lda #129
+    sta $2121
+    lda #$3f                    ; gold, and its edge
+    sta $2122
+    lda #$1b
+    sta $2122
+    lda #$86
+    sta $2122
+    lda #$04
+    sta $2122
+    rep #$20
+    rts
+star_tile_out:
+    ldx #0
+star_tile:
+    ldy #8
+star_line:
+    lda.l star,x
+    inx
+    inx
+    sta $2118
+    dey
+    bne star_line
+    ldy #8
+star_blank:                     ; its other two bits
+    stz $2118
+    dey
+    bne star_blank
+    cpx #64
+    bne star_tile
+    rts
+star:
+    db 0,4,4,10,4,10,14,$f1,$7f,$80,$1f,$60,$1f,$20,$1b,$24
+    db 0,0,0,0,0,0,0,$e0,$c0,$20,0,$c0,0,$80,0,$80
+    db $20,$5b,0,$71,0,0,0,0,0,0,0,0,0,0,0,0
+    db $80,$40,0,$c0,0,0,0,0,0,0,0,0,0,0,0,0
+; the GBA menus' path into the console (Slot_CartQ8), frame by frame: to the slot, a catch there, and in
+way_in:
+    db 0,1,4,10,17,24,32,39,43,46,46,47,48,49,50,51,52,52,58,69,86,103,122,136,147,152,154
+glide:                          ; what is left to go, as the GBA menus' spring (slot_navigation.h) has it: 34/128 is 16/60, 98/128 its exp
+    .a16
+    .i16
+    lda.b options
+    and #2
+    bne glide_over              ; animation is off
+    lda.b position
+    ora.b velocity
+    beq glided
+    lda.b position
+    ldx #34
+    jsr part_of
+    .a16
+    clc
+    adc.b velocity
+    sta.b n0
+    clc
+    adc.b position
+    ldx #98
+    jsr part_of
+    .a16
+    sta.b position
+    lda.b n0
+    ldx #34
+    jsr part_of
+    .a16
+    eor #$ffff
+    sec
+    adc.b velocity
+    ldx #98
+    jsr part_of
+    .a16
+    sta.b velocity
+    clc
+    adc #40
+    cmp #81
+    bcs glides
+    lda.b position
+    clc
+    adc #40
+    cmp #81
+    bcs glides
+glide_over:
+    stz.b position
+    stz.b velocity
+glides:
+    lda.b position              ; in whole pixels
+    clc
+    adc #64
+    asl
+    xba
+    and #$00ff
+    bcc glides_left
+    ora #$ff00
+glides_left:
+    sta.b offset
+glided:
+    rts
+part_of:                        ; a times x, over 128, by the picture chip: the letters use the other multiplier
+    .a16
+    sep #$20
+    sta $211b
+    xba
+    sta $211b
+    txa
+    sta $211c
+    rep #$20
+    lda $2133                   ; its lowest byte is at 2134
+    asl
+    lda $2135
+    rol
+    rts
+send_stars:
+    .a16
+    .i16
+    stz $2102
+    lda #$0400
+    sta $4300
+    lda #STARS-$7e0000
+    sta $4302
+    lda #544
+    sta $4305
+    sep #$20
+    lda #$7e
+    sta $4304
+    lda #1
+    sta $420b
+    rep #$20
+    rts
+stars:                          ; where they are in the next frame
+    .a16
+    .i16
+    ldx #8
+star_slot:
+    phx
+    stz.b n2                    ; none
+    lda.b slot_state,x
+    cmp #4
+    bne star_none
+    lda.b mode                  ; only the picked one goes in
+    beq star_seen
+    cmp #8
+    bcs star_seen
+    cpx.b slot
+    bne star_none
+star_seen:
+    sec                         ; how far it is from the left
+    lda.b slot_column,x
+    sbc.b at_column
+    and #63
+    cmp #32
+    bcc star_right
+    ora #$ffc0
+star_right:
+    asl
+    asl
+    asl
+    sec
+    sbc.b offset
+    clc
+    adc #80
+    sta.b n0
+    txa
+    xba
+    asl
+    asl
+    asl
+    asl
+    tax
+    lda.l $7f0000+STORE+11,x
+    and #$00ff
+    beq star_none
+    lda.l $7f0000+STORE+12,x
+    and #$00ff
+    clc
+    adc.b n0
+    sta.b n0
+    clc
+    adc #16
+    cmp #272
+    bcs star_none
+    lda.l $7f0000+STORE+13,x
+    and #$00ff
+    adc #32
+    adc.b sunk
+    cmp #224
+    bcs star_none
+    xba
+    sta.b n1
+    inc.b n2
+star_none:
+    lda 1,s                     ; 16 bytes a slot
+    asl
+    asl
+    asl
+    tax
+    lda.b n2
+    bne star_there
+    lda #$f000
+    sta.l STARS,x
+    sta.l STARS+4,x
+    sta.l STARS+8,x
+    sta.l STARS+12,x
+    bra star_next
+star_there:
+    stz.b n2
+    inx
+    inx
+    inx
+    inx
+    lda.b n0                    ; its right half
+    clc
+    adc #8
+    jsr star_half
+    .a16
+    asl.b n2
+    asl.b n2
+    dex
+    dex
+    dex
+    dex
+    lda.b n0
+    jsr star_half
+    .a16
+star_next:
+    lda 1,s
+    lsr
+    tax
+    sep #$20
+    lda.b n2
+    sta.l STARS+512,x
+    rep #$20
+    plx
+    dex
+    dex
+    bpl star_slot
+    lda #$f000                  ; and the shadow under the picked one, when it is where it belongs
+    sta.b n1
+    ldx.b slot
+    lda.b slot_state,x
+    cmp #4
+    bne shadow_is
+    lda.b sunk
+    bne shadow_is
+    lda.b offset
+    clc
+    adc #6
+    cmp #13
+    bcs shadow_is
+    lda #$8a00
+    sta.b n1
+shadow_is:
+    lda #163                    ; from its right end
+    sec
+    sbc.b offset
+    ldx #40
+shadow_part:
+    pha
+    ora.b n1
+    sta.l STARS+80,x
+    pla
+    sec
+    sbc #8
+    cpx #4
+    bne shadow_on
+    adc #1                      ; the last two overlap: 86 across
+shadow_on:
+    dex
+    dex
+    dex
+    dex
+    bpl shadow_part
+    rts
+star_half:                      ; two sprites, one under the other, at a
+    .a16
+    pha
+    and #$00ff
+    ora.b n1
+    sta.l STARS,x
+    clc
+    adc #$0800
+    sta.l STARS+8,x
+    pla
+    and #$0100                  ; bit 8 of where they are
+    beq star_on_screen
+    lda.b n2
+    ora #$0011
+    sta.b n2
+star_on_screen:
+    rts
+
 ; ---- a screen of text has come: called from `row` when its two rows are there
 text_here:
     .a8
@@ -1172,6 +1514,17 @@ send_look:                      ; the theme
     ldy #3
     jsr look_colours
     .a8
+    lda #131                    ; the shadow
+    sta $2121
+    rep #$20
+    lda.b theme
+    asl
+    tax
+    sep #$20
+    lda.l shades,x
+    sta $2122
+    lda.l shades+1,x
+    sta $2122
     rep #$20
     rts
 look_colours:
@@ -1192,6 +1545,8 @@ looks:
     dw 0,$1adf,$0465,$052d,$1adf,$0465,$052d,$11d5
     dw 0,$7ecd,$2082,$4124,$7ecd,$2082,$4124,$5609
     dw 0,$6a7f,$1467,$28ad,$6a7f,$1467,$28ad,$49b5
+shades:
+    dw $0843,$6339,0,0,0
 next_theme:
     .a16
     lda.b theme
@@ -1309,6 +1664,30 @@ same_name:
     bpl same_name
     lda.b t0
     bne other_shelf
+    ldx.b slot                  ; its star may have come or gone: with versions, of them all
+    lda.b in_versions
+    beq star_again
+    ldx #8
+star_again:
+    phx
+    txa
+    xba
+    asl
+    asl
+    asl
+    asl
+    tax
+    sep #$20
+    lda.l $7f000b
+    sta.l $7f0000+STORE+11,x
+    rep #$20
+    plx
+    lda.b in_versions
+    beq stars_known
+    dex
+    dex
+    bpl star_again
+stars_known:
     lda #1                      ; the time may be another
     sta.b name_state
     sec
@@ -1469,6 +1848,11 @@ letters_mode:
     cmp.b across
     beq letters_ready
     inc.b shown
+    lda.b options
+    and #2
+    beq letters_move
+    lda.b across
+    sta.b shown
 letters_move:
     lda #4
     sta.b text_new
@@ -1478,6 +1862,10 @@ letters_out:
     lda.b shown
     beq letters_gone
     dec.b shown
+    lda.b options
+    and #2
+    beq letters_move
+    stz.b shown
     bra letters_move
 letters_gone:
     stz.b panel_on

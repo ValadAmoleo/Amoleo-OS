@@ -128,6 +128,14 @@ supply:
     ld a,b
     cp $70
     jr z,not_game
+    and $f0
+    cp $60
+    jr nz,no_pick
+    ld a,c
+    ld [shelf_picked],a
+    jr the_shelf
+no_pick:
+    ld a,b
     rla
     jr nc,a_game
     ld a,1
@@ -144,6 +152,13 @@ not_game:
     ld a,2
     ld [shelf_start],a
 not_start:
+    cp $17                      ; Select: every other one is a favourite, and then the others
+    jr nz,no_favourites
+    ld a,[shelf_star]
+    inc a
+    ld [shelf_star],a
+    jr the_shelf
+no_favourites:
     sub $20
     jr c,the_shelf
     ld [shelf_picked],a         ; a letter: any game will do
@@ -176,6 +191,7 @@ zeros:
     ld [head+2],a
     ld a,[shelf_picked]
     ld [head+4],a
+    call star_of
     ld hl,foot
     ld de,head_words+64
     ld b,12
@@ -200,7 +216,15 @@ settings_on:
     jr z,words_on
     ld hl,shelf_two
     jr words_on
+star_of:
+    ld hl,shelf_star
+    add [hl]
+    and 1
+    ld [head+7],a
+    ret
 a_game:
+    ld a,c
+    call star_of
     ld a,[shelf_first]
     add c
     push af

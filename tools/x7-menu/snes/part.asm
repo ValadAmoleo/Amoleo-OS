@@ -90,17 +90,26 @@ supply:
     ld a,b
     cp $70
     jr z,shelf_thing
+    and $f0
+    cp $60
+    jr z,picked
+    ld a,b
     rla
     jp nc,a_game
-    call browser                ; start it: chosen, and then A
+    call pick                   ; start it: chosen, and then A
+    ld e,1
+    jr set_button
+picked:
+    call pick
+    jr empty
+pick:
+    call browser
     ld a,c
     ld [$bc84],a
     ld a,b
-    and $7f
+    and 1
     ld [$bc85],a
-    call browser_out
-    ld e,1
-    jr set_button
+    jr browser_out
 shelf_thing:
     ld a,c
     cp $20
@@ -185,6 +194,11 @@ the_shelf:
     pop bc
     call browser_out
     push bc
+    ld a,[head+4]
+    ld c,a
+    ld a,[head+5]
+    ld b,a
+    call has_star
     ld hl,$c145+340             ; the last line of its text: the player's name and the time
     push hl
     ld b,20
@@ -289,21 +303,43 @@ id_in:
     ld b,4
     jp move
 
-a_game:                         ; bc = which
+has_star:                       ; the bc'th game: whether it is a favourite, for the SNES. Among versions, whether their game is
+    call browser
+    ld a,[$bc86]
+    ldh [$a4],a
+    ld hl,$bcac
+    cp 4
+    jr z,star_for
+    call id_at
+star_for:
+    call id_in
+    ld a,6                      ; where the favourites are
+    ld [$bd08],a
+    ld de,$d670
+    call fav_find
+    ld a,0
+    jr nz,no_star
+    inc a
+no_star:
+    ld [head+7],a
+    jr browser_out
+id_at:                          ; hl = where the bc'th id of this folder is
     ld h,b
     ld l,c
     add hl,hl
     add hl,hl
     ld de,$c6f3
     add hl,de
+    ret
+
+a_game:                         ; bc = which
+    push bc
+    call has_star
+    pop bc
+    call id_at
     call id_in
     call entry_get
-    call browser
-    ld a,[$bc86]
-    ld b,a
-    call browser_out
-    ld a,b
-    ldh [$a4],a
+    ldh a,[$a4]
     cp 4
     jr nz,by_name
     ld a,[$d400+228]            ; the game itself, among its versions: a file, not a folder

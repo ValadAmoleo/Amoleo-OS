@@ -4,7 +4,8 @@
 ;   SNES to Game Boy: 16 bits, what is wanted, as the buttons of pads 1 and 2 (6004, 6005), until it has it.
 ;   Game Boy to SNES: 5440 bytes, as the first 17 rows of tiles of its picture, for as long as nothing else is wanted:
 ;     0 "AO", 2 what this is, 4 a word that makes all the words add up to 0, 6 how many games, 8 which one is picked,
-;     10 1 when it is a game's versions, 16 two palettes of sixteen colours, 80 a word for each column of tiles: a bit for
+;     10 1 when it is a game's versions, 11 1 when that game, or the picked one, is a favourite, 12 and 13 where on the
+;     cartridge its star goes, 16 two palettes of sixteen colours, 80 a word for each column of tiles: a bit for
 ;     each of them from the top, 1 for the second palette. 128 156 tiles, 12 across and 13 down. 5120 words, 64 bytes, 0
 ;     after the last, and with a shelf two more in the next 64: the player's name and the time. The rest zeros.
 ; What is wanted: 0 and up a game of the shelf, $8000 more to start it; the rest below. After a shelf before or after, a
@@ -17,6 +18,8 @@
 ; what is held, until there is a shelf again.
 ; `nmi` does everything seen, in the time between frames. The rest of the time is for taking rows (`take`), which
 ; the SGB's chip keeps for three rows' time only; a missed one is taken from the next frame.
+WANT_PICK = $6000               ; and up: that game is the picked one, before a button that has to do with it. The answer is empty.
+                                ; $200 more when its bytes would be the same, as only raw buttons are
 WANT_LETTERS = $7000
 WANT_ONE = $7001                ; the two consoles, 26 tiles by 6
 WANT_TWO = $7002
@@ -98,6 +101,10 @@ up_end = $9c
 panel_shut = $9e                ; it is to go
 settings_was = $a0              ; c136 and c137 as they last came
 is_up = $dc                     ; the game has started
+told = $de                      ; the game that the Game Boy has as the picked one
+position = $e0                  ; offset in 128ths, how much it changes in a frame, and the steps still to do
+velocity = $e2
+owed = $e4
 look = $a2                      ; the theme's colours are to be sent
 GAP = 14                        ; columns from a cartridge to the next
 STORE = $2000                   ; the slots' blocks in bank 7f: here and each $2000 after
@@ -211,6 +218,8 @@ hello:
     phb
     mvn $7f,$7e
     plb
+    jsr star_tiles
+    .a16
     lda #WANT_ONE
     jsr fetch
     .a16
@@ -226,11 +235,11 @@ hello:
     jsr put_console
     .a16
     lda #$6400                  ; the consoles' maps, in palette 1
-    ldx #$0401
+    ldx #$2401                  ; in front of the star of a cartridge that goes in
     jsr console_map
     .a16
     lda #$6800
-    ldx #$04a1
+    ldx #$24a1
     jsr console_map
     .a16
     inc.b recolour
@@ -597,6 +606,7 @@ new_shelf:                      ; its block is at 7f:0000
     sta.b games
     lda.l $7f0008
     sta.b game
+    sta.b told
     lda.l $7f000a
     pha
     and #$00ff
@@ -605,6 +615,9 @@ new_shelf:                      ; its block is at 7f:0000
     stz.b slot
     stz.b at_column
     stz.b offset
+    stz.b position
+    stz.b velocity
+    stz.b owed
     stz.b turn
     stz.b to_build
     lda #1
@@ -666,7 +679,17 @@ place_is:
     lda.b n0
     bne no_game
 two_games:
+    lda.b options               ; wrapping is off: nothing past the ends
+    lsr
     lda.b game
+    bcc wraps
+    clc
+    adc.b n0
+    bmi no_game
+    cmp.b games
+    bcs no_game
+    bra has_game
+wraps:
     clc
     adc.b n0
 game_low:
@@ -854,18 +877,21 @@ nmi:
     sta $2110
     xba
     sta $2110
-    ldx #$0700                  ; all is seen
+    ldx #$1700                  ; all is seen
     lda.b panel_up
     beq panel_whole
     lda.b blink
     beq panel_whole
-    ldx #$0300
+    ldx #$1300
 panel_whole:
     lda.b mode
     beq seen
     cmp #8
     bcs seen
-    ldx #$0302                  ; but only the picked one while it goes in, and no title
+    ldx #$1302                  ; but only the picked one while it goes in, and no title until it is in
+    cmp #4
+    bne seen
+    ldx #$1702
 seen:
     rep #$20
     txa
@@ -881,6 +907,8 @@ seen:
     lda.b bright
     sta $2100
     rep #$20
+    jsr send_stars
+    .a16
     jsr job
     .a16
     jsr answers
@@ -888,6 +916,8 @@ seen:
     jsr think
     .a16
     jsr build
+    .a16
+    jsr stars
     .a16
     inc.b frames
     rep #$30
@@ -1235,7 +1265,13 @@ not_leave:
     beq going
     cmp.b asked
     bne answers_done
+    cmp #WANT_LETTERS
+    bcc pick_known
     jmp our_part
+pick_known:
+    lda.b game
+    sta.b told
+    bra taken
 going:
     lda.b mode                  ; the same block goes on coming
     beq goes
@@ -1256,7 +1292,7 @@ answers_done:
 is_shelf:
     jsr came_back
     .a16
-    bcs same_shelf
+    bcs same_shelf              ; but the picked one may be a favourite now
     jsr new_shelf
     .a16
 same_shelf:
@@ -1290,6 +1326,23 @@ ask_more:
     beq asked_already
     stx.b asking
     stz.b dest
+    bit #$8000                  ; a start says which
+    bne asks_shelf
+    ldx.b game
+    cpx.b told
+    beq asks_shelf
+    txa
+    ora #WANT_PICK
+    sta.b n0
+    and #$00ff
+    cmp #>WANT_PICK
+    beq pick_again
+    lda.b n0
+    jmp ask
+pick_again:
+    lda.b n0
+    ora #$0200
+asks_shelf:
     jmp ask
 no_shelf:
     lda.b asking
@@ -1362,43 +1415,16 @@ shelf_mode:
     lda.b bright
     cmp #15
     bcs lit
-    ldx.b slot                  ; dark until there is something to see
+    lda.b shelf_wanted          ; dark until there is something to see
+    bne lit
+    ldx.b slot
     ldy.b slot_state,x
     cpy #4
     bcc lit
     inc.b bright
 lit:
-    lda.b offset                ; a sixth of the way that is left, and at least 1
-    beq still
-    bpl move_left
-    lsr
-    lsr
-    ora #$c000
-    cmp #-13
-    bcs slow_right
-    lda #-13
-slow_right:
-    eor #$ffff
-    adc.b offset
-    bmi moved
-    lda #0
-    bra moved
-move_left:
-    lsr
-    lsr
-    inc
-    cmp #14
-    bcc slow_left
-    lda #13
-slow_left:
-    eor #$ffff
-    sec
-    adc.b offset
-    bpl moved
-    lda #0
-moved:
-    sta.b offset
-still:
+    jsr glide
+    .a16
     lda.b pad_new
     bit #$1000                  ; Start: the menu
     beq not_start
@@ -1434,6 +1460,7 @@ shelf_turn:
     lda.b shelf_wanted
     bne not_after
     stx.b shelf_wanted
+    stz.b owed
     rts
 not_after:
     lda.b shelf_wanted
@@ -1449,51 +1476,87 @@ not_after:
 not_b:
     and #$0080                  ; A
     beq not_in
-    lda.b offset
-    bne not_in
+    lda.b offset                ; as good as there
+    clc
+    adc #8
+    cmp #17
+    bcs not_in
     lda.b slot_state,x
     cmp #4
     bne not_in
     lda.b game
     ora #$8000
     sta.b shelf_wanted
+    stz.b owed
+    stz.b position
+    stz.b velocity
+    stz.b offset
     rts
 not_in:
     lda.b pad
     and #$0300
     beq let_go
     inc.b held_for
-    lda.b games
-    cmp #2
-    bcc nothing
     lda.b pad_new
     and #$0300
-    bne step_now
-    lda.b held_for
-    cmp #18
-    bcc nothing
-    lda.b offset                ; held: on as soon as it is nearly there
-    clc
-    adc #24
-    cmp #49
-    bcs nothing
-step_now:
-    lda.b offset                ; the one that left last has to be gone
+    bne first_step
+    lda.b held_for              ; held: after 24 frames, and every 12 from then on
+    cmp #24
+    bcc owed_step
+    lda #12
+    bra one_more
+first_step:
+    lda #0
+one_more:
+    sta.b held_for
+    lda.b pad
+    bit #$0100
+    beq one_left
+    inc.b owed
+    bra owed_step
+one_left:
+    dec.b owed
+    bra owed_step
+let_go:
+    stz.b held_for
+owed_step:                      ; the steps that were asked for, as soon as the one that left last is gone
+    lda.b owed
+    beq nothing
+    lda.b offset
     clc
     adc #40
     cmp #81
     bcs nothing
-    lda.b pad
-    bit #$0100
-    beq step_left
+    lda.b games
+    cmp #2
+    bcs may_step
+    stz.b owed
+nothing:
+    rts
+may_step:
+    lda.b owed
+    bmi step_left
+    dec.b owed
     lda #1
     ldx #4
     bra step
 step_left:
+    inc.b owed
     lda #-1
     ldx #6
 step:                           ; a = 1 or -1, x = the slot that comes round, from the old middle
     sta.b n2
+    lda.b options               ; to the other end, if it may
+    lsr
+    lda.b n2
+    bcc step_free
+    clc
+    adc.b game
+    bmi nothing
+    cmp.b games
+    bcs nothing
+    lda.b n2
+step_free:
     clc
     adc.b game
     bpl step_low
@@ -1532,6 +1595,18 @@ turn_high:
     sec
     adc.b offset
     sta.b offset
+    tya                         ; and in 128ths
+    asl
+    asl
+    asl
+    asl
+    asl
+    asl
+    asl
+    eor #$ffff
+    sec
+    adc.b position
+    sta.b position
     lda.b n2
     asl
     clc
@@ -1587,9 +1662,6 @@ next_high:
     bne nothing
     dec.b slot_state,x
     rts
-let_go:
-    stz.b held_for
-nothing:
     rts
 
 sink_mode:
@@ -1597,20 +1669,19 @@ sink_mode:
     .i16
     jsr game_there
     .a16
-    inc.b speed
-    lda.b speed
-    lsr
-    cmp #8
-    bcc sink_on
-    lda #8
-sink_on:
-    clc
-    adc.b sunk
+    ldx.b speed
+    lda.b options
+    and #2
+    beq goes_in
+    ldx #26                     ; animation is off
+goes_in:
+    lda.l way_in,x
+    and #$00ff
     sta.b sunk
-    cmp #176
+    inx
+    stx.b speed
+    cpx #27
     bcc nothing
-    lda #176
-    sta.b sunk
     ldx #4
     stx.b mode
     stz.b speed
@@ -1696,6 +1767,7 @@ restart:
 zero:
     dw 0
 settings:                       ; registers from 2100, and what is in them
+    db $01,$02                  ; the stars' tiles: from 4000
     db $05,$09                  ; three layers, the letters on top
     db $08,$73                  ; the shelf's map, 64 by 64
     db $07,$64

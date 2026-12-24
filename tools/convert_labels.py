@@ -566,9 +566,13 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
                 warnings.append(f'{stem}: {OWN_LABEL}')
             flat, _ = compose(platform, stem, label, shell, fit, skeuomorphic=False)
             data, picture = gbc_art.encode(flat)
-            large = x7_snes.encode(compose(platform, stem, label, shell, fit, width=x7_snes.WIDTH)[0])[0]
+            face = compose(platform, stem, label, shell, fit, width=x7_snes.WIDTH)[0]
+            native, panel, _ = SPECS[shape_for(platform, shell)]
+            panel = [round(at * x7_snes.WIDTH / native[0]) for at in panel]
+            star = panel[0] + panel[2] - 12, panel[1] + 1 + x7_snes.HEIGHT - face.height
             own = x7_icons.own_game(rom)
             tags = x7_icons.tags_of(rom.parent, rom.stem, rom.parent.name) if own else x7_icons.tags_of(rom.parent, rom.stem)
+            large = x7_snes.encode(x7_snes.badged(face, panel, *tags), star)[0]
             # Versions often share the game's file name: the game's own picture is the one to keep.
             if own or art_name not in owned:
                 save(art_name, x7_icons.add(data, *tags), large)
@@ -580,7 +584,9 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
             # A version's folder (<Game>/<Version>/<rom>) is looked up as "<Game>/<Version>".
             if not own:
                 version = gbc_art.file_name(f'{rom.parent.parent.name}/{rom.parent.name}')
-                tags = x7_icons.tags_of(rom.parent.parent, rom.parent.parent.name, rom.parent.name)
+                before, tags = tags, x7_icons.tags_of(rom.parent.parent, rom.parent.parent.name, rom.parent.name)
+                if tags != before:
+                    large = x7_snes.encode(x7_snes.badged(face, panel, *tags), star)[0]
                 save(version, x7_icons.add(data, *tags), large)
             if previews:
                 (output / 'PREVIEWS').mkdir(parents=True, exist_ok=True)

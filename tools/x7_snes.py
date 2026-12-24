@@ -1,10 +1,12 @@
 """Cartridge pictures for the SNES version of the GB X7 menu, on a Super Game Boy.
 
 Each is 5120 bytes, as the menu sends it to the SNES (see x7-menu/snes/shelf.asm): 128 bytes of which the first 16
-are the menu's to fill in, and 156 tiles of 16 colours, 12 across and 13 down. Of the 128: from 16 two palettes, so
+are the menu's to fill in, but for 12 and 13, where a favourite's star goes, and 156 tiles of 16 colours, 12 across and 13 down. Of the 128: from 16 two palettes, so
 that a cartridge has 30 colours, and from 80 a word for each column of tiles, whose bit n is 1 when the tile n down
 has the second. Word 4 makes the words of the file add up to 0."""
 from PIL import Image, ImageChops
+
+import x7_icons
 
 WIDTH, HEIGHT = 96, 104
 SIZE = 5120
@@ -59,6 +61,55 @@ def pack(picture, across, down, colours=15):
     return balanced(out.ljust(SIZE, b'\0')), preview
 
 
+# The GBA menus' badges: common/slot_star.h and slot_source.h, whose colours these are
+EDGE, INK, PAPER = (48, 32, 8), (40, 40, 47), (250, 250, 250)
+SYMBOLS = {**x7_icons.SYMBOLS, 'motion': ('..kkkkk.k', '.k....kk.', 'k....kkk.', 'k........', '........k', '.kkk....k', '.kk....k.', '.k.kkkk..')}
+STORES = {
+    '3DS': ('ooooooooooo', 'oooowwwoooo', 'ooowooowooo', 'oowwwwwwwoo', 'oowwwwwwwoo', 'oowwowowwoo',
+            'oowwwwwwwoo', 'oowwooowwoo', 'oowwwwwwwoo', 'oowwwwwwwoo', 'ooooooooooo'),
+    'WII U': ('ccccccccccc', 'ccccccccccc', 'cwwwwwwwwwc', 'wwcccccccww', 'wkcwwwwwckw', 'wwcwwwwwcww',
+              'wkcwwwwwcww', 'wwcccccccww', 'cwwwwwwwwwc', 'ccccccccccc', 'ccccccccccc'),
+    'NSO': ('rrrrrrrrrrr', 'rrwwwrwwrrr', 'rwrrwrwwwrr', 'rwwrwrwwwwr', 'rwrrwrwwwwr', 'rwrrwrwwrwr',
+            'rwrrwrwwwwr', 'rwrrwrwwwwr', 'rwrrwrwwwrr', 'rrwwwrwwrrr', 'rrrrrrrrrrr'),
+    'STEAM': ('nnnnnnnnnnn', 'nnnnnnwwwnn', 'nnnnnwnnnwn', 'nnnnnwnwnwn', 'nnnnnwnnnwn', 'wwnnwnwwwnn',
+              'nwwwnwnnnnn', 'nnwnnnwnnnn', 'nnwnnnwnnnn', 'nnnwwwnnnnn', 'nnnnnnnnnnn'),
+    'EVER': ('dddddddddrr', 'ddddddddddr', 'dwwwwwwwwda', 'dwkkkkkkkwa', 'rakwkwkwkaa', 'awkwkwkwkwd',
+             'dwkkkkkkkwd', 'rwwwwwwwwwd', 'rddrrddrrdd', 'dddrrddrddd', 'drrddrrdddd'),
+    'ITCH': ('wwwwwwwwwww', 'wiiiiiiiiiw', 'iiwiiwiiwii', 'iwiiwiiwiiw', 'wiiiiiiiiiw', 'wiiwwwwwiiw',
+             'wiwwiiiwwiw', 'wiwiiiiiwiw', 'wiiiwwwiiiw', 'wiiiiiiiiiw', 'wwwwwwwwwww'),
+    'SET': ('ggggggggggg', 'gggkkkkkkkg', 'gggkwwwwwkg', 'gkkkkkkkwkg', 'gkwwwwwkwkg', 'kkkkkkkwwkg',
+            'kwwwwwkwkkg', 'kwwwwwkwkgg', 'kwwwwwkkkgg', 'kkkkkkkgggg', 'ggggggggggg'),
+}
+PAINT = {'o': (240, 128, 8), 'c': (0, 156, 204), 'r': (228, 8, 24), 'n': (24, 40, 72), 'i': (248, 88, 88), 'g': (232, 168, 32),
+         'a': (148, 148, 156), 'd': (64, 64, 74), 'k': INK, 'w': PAPER}
+
+
+def badged(picture, panel, regions=(), source=None, features=()):
+    """The cartridge with its flag, store and symbols on the label, which is `panel` (left, top, width, height) of it."""
+    picture = picture.copy()
+    left, top, width, height = panel
+
+    def badge(x, y, rows):
+        for v, row in enumerate(rows):
+            for u, colour in enumerate(row):
+                picture.putpixel((x + u, y + v), (*colour, 255))
+    edged = lambda rows: [[EDGE] * (len(rows[0]) + 2), *([EDGE, *row, EDGE] for row in rows), [EDGE] * (len(rows[0]) + 2)]
+    if regions:
+        flag = [[x7_icons._flag(regions[-1] if x > 5 else regions[0], x, y) for x in range(11)] for y in range(8)]
+        if regions[0] == 4:                     # this has an edge, so its black needs none
+            flag = [[(20, 20, 20) if y < 3 else c for c in row] for y, row in enumerate(flag)]
+        badge(left + 1, top + 1, edged(flag))
+    if source:
+        badge(picture.width // 2 - 6, top + 1, edged([[PAINT[c] for c in row] for row in STORES[source]]))
+    for n, name in enumerate(name for name in features if name not in x7_icons.UNUSED):
+        rows = edged([[PAPER if c == '.' else INK for c in row] for row in SYMBOLS[name]])
+        for y in range(10) if name in x7_icons.CROSSES else ():
+            x = (y * 10 + 4) // 9
+            rows[y][x] = rows[y][10 - x] = x7_icons.CROSSES[name]
+        badge(left + 1 + 12 * n, top + height - 11, rows)
+    return picture
+
+
 SEEN = .55 ** 2, .8 ** 2, .45 ** 2          # how much a difference in red, green and blue shows
 
 
@@ -84,8 +135,8 @@ def _drawn(solid, palette):
     return [v % 15 for v in px.getdata()], [sum(v * by for v, by in zip(tile_of, SEEN)) for tile_of in zip(*parts)]
 
 
-def encode(picture):
-    """A cartridge, already WIDTH across or near it: (block, preview)."""
+def encode(picture, star=(71, 35)):
+    """A cartridge, already WIDTH across or near it: (block, preview). star: where a favourite's goes."""
     canvas = Image.new('RGBA', (WIDTH, HEIGHT))
     if picture.width > WIDTH or picture.height > HEIGHT:
         picture = picture.copy()
@@ -137,4 +188,5 @@ def encode(picture):
         out[80 + x * 2:82 + x * 2] = bits.to_bytes(2, 'little')
     shown = Image.new('RGB', canvas.size)
     shown.putdata(preview)
+    out[12:14] = bytes(star)
     return balanced(out), shown

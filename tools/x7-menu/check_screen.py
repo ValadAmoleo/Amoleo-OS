@@ -906,6 +906,17 @@ def super_game_boy_snes(colour):
         yield from c.screen(('Favourites', 'Add to favourites'))
         yield from c.press(B)
         _same(shelf((yield from c.expect(link_sim.SHELF, link_sim.LET_GO))), same)
+        _same((block[11], (yield from c.ask(0))[11]), (0, 0))
+        yield from c.ask(0x6000)                    # the other game is up: what is chosen is for that one
+        yield from c.ask(0x7017)
+        yield from c.screen(('Game Menu', 'Favourite'))
+        yield from c.press(UP, 'Game Menu')
+        yield from c.press(A)
+        block = yield from c.expect(link_sim.SHELF, link_sim.LET_GO)
+        _same((shelf(block), block[11]), (('GB - Extras', 2, 0, 0), 1))
+        _same(((yield from c.ask(0))[11], (yield from c.ask(1))[11]), (1, 0))
+        yield from c.ask(0x6001)
+        c.pads = link_sim.LET_GO
         block = yield from c.turn(0x7011)
         _same(block[5216:5220], (1 << 20 | 1 << 23 | 1 << 26).to_bytes(4, 'little'))
         for letter, found in ((26, 2), (20, 0), (23, 1)):
