@@ -81,9 +81,9 @@ no_head:
     cp $70
     jr nz,not_file
     ld a,c
-    cp 3
+    cp 4
     jr nc,not_file
-    ld de,$8000                 ; the letters and the two consoles: 10 sectors each from 8
+    ld de,$8000                 ; the letters, the two consoles and the last of the program: 10 sectors each from 8
     ld b,a
     add a
     add a

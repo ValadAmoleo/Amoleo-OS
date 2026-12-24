@@ -258,9 +258,15 @@ star_right:
     asl
     sec
     sbc.b offset
+    sec
+    sbc.b lean
     clc
     adc #80
     sta.b n0
+    jsr raised                  ; 8 higher then
+    .a16
+    lsr
+    sta.b n1
     txa
     xba
     asl
@@ -284,6 +290,10 @@ star_right:
     and #$00ff
     adc #32
     adc.b sunk
+    lsr.b n1
+    bcc star_height
+    sbc #8
+star_height:
     cmp #224
     bcs star_none
     xba
@@ -342,6 +352,7 @@ star_next:
     cmp #4
     bne shadow_is
     lda.b sunk
+    ora.b in_versions
     bne shadow_is
     lda.b offset
     clc
@@ -1270,14 +1281,23 @@ no_words:
     dex
     dex
     bpl no_words
+    lda.b in_versions           ; those names are in a panel's colours: palette 1
+    xba
+    asl
+    asl
+    adc #$2038
+    sta.b f0
     ldx #126
 some_words:
     txa
     lsr
     clc
-    adc #$2038
+    adc.b f0
     sta.l MAP7E+$480,x          ; the title, from row 18
-    adc #$40
+    txa
+    lsr
+    clc
+    adc #$2078
     sta.l MAP7E+$40,x           ; the name, from row 1
     dex
     dex
@@ -1625,6 +1645,18 @@ send_words7e:                   ; y bytes from x in bank 7e
 came_back:                      ; a shelf is at 7f:0000: c set if it is the one that is up, at the same game
     .a16
     .i16
+    lda.b t0                    ; letters may be being drawn
+    pha
+    lda.b t1
+    pha
+    jsr is_it_back
+    .a16
+    pla
+    sta.b t1
+    pla
+    sta.b t0
+    rts
+is_it_back:
     lda.b mode
     cmp #8
     bne not_from_text
@@ -1641,6 +1673,7 @@ not_from_text:
     lda.l $7f000a
     eor.b in_versions
     and #$00ff
+    ora.b alone
     sta.b t0
     lda.l $7f0006
     eor.b games
@@ -1659,6 +1692,7 @@ same_name:
     sta.b t0
     pla
     sta.l SHELF_IS,x
+    sta.l $7fcf00,x             ; for `draw_head`
     dex
     dex
     bpl same_name

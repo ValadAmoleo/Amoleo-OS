@@ -1,6 +1,6 @@
 """Cartridge pictures for the SNES version of the GB X7 menu, on a Super Game Boy.
 
-Each is 5120 bytes, as the menu sends it to the SNES (see x7-menu/snes/shelf.asm): 128 bytes of which the first 16
+A file has two, one for the shelf and a smaller one for a game's versions. Each is 5120 bytes, as the menu sends it to the SNES (see x7-menu/snes/shelf.asm): 128 bytes of which the first 16
 are the menu's to fill in, but for 12 and 13, where a favourite's star goes, and 156 tiles of 16 colours, 12 across and 13 down. Of the 128: from 16 two palettes, so
 that a cartridge has 30 colours, and from 80 a word for each column of tiles, whose bit n is 1 when the tile n down
 has the second. Word 4 makes the words of the file add up to 0."""
@@ -9,6 +9,7 @@ from PIL import Image, ImageChops
 import x7_icons
 
 WIDTH, HEIGHT = 96, 104
+SMALL = 76                                  # across, in the middle of the same
 SIZE = 5120
 
 

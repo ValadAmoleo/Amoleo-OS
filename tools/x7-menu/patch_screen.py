@@ -74,7 +74,7 @@ WHERE = {}                              # label: (part, where in the file); `bui
 PART8 = set()                           # what is in part 8: `build` fills it in for `spin`
 SNES = Path(__file__).parent / 'snes'
 SNES_AT = 30                            # the sector its part starts at in the menu's file
-SNES_RAM = {'head': 0xd370, 'head_words': 0xd378, 'words_end': 0xb6, 'link_now': 0xd3f8, 'button': 0xd3fa, 'part_was': 0xd3fb}
+SNES_RAM = {'head': 0xd370, 'head_words': 0xd378, 'words_end': 0xb6, 'link_now': 0xd3f8, 'button': 0xd3fa, 'part_was': 0xd3fb, 'sectors_on': 0xd3fc}
 SNES_PART = SNES_AT + 12                # and the one that goes on from it, behind the SNES's program
 LAUNCH = 0xabc7                         # A on a file: `ld hl,$bc03`, then the launch menu
 

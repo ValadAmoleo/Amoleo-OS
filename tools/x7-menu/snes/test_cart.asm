@@ -138,6 +138,19 @@ no_pick:
     ld a,b
     rla
     jr nc,a_game
+    ld a,[shelf_first]          ; the first shelf's games have versions: the second's
+    or a
+    jr nz,starts
+    ld a,GAMES_ONE
+    ld [shelf_first],a
+    ld a,VERSIONS
+    ld [shelf_games],a
+    ld a,1
+    ld [shelf_versions],a
+    dec a
+    ld [shelf_picked],a
+    jr the_shelf
+starts:
     ld a,1
     ld [shelf_start],a
     ld a,c
@@ -147,6 +160,8 @@ not_game:
     ld a,c
     cp $12
     jr c,two_shelves
+    cp $14                      ; B: from the versions
+    jr z,two_shelves
     cp $16
     jr nz,not_start
     ld a,2
@@ -164,6 +179,8 @@ no_favourites:
     ld [shelf_picked],a         ; a letter: any game will do
     jr the_shelf
 two_shelves:
+    xor a
+    ld [shelf_versions],a
     ld a,[shelf_first]          ; there are only two
     or a
     ld a,GAMES_ONE
@@ -192,6 +209,8 @@ zeros:
     ld a,[shelf_picked]
     ld [head+4],a
     call star_of
+    ld a,[shelf_versions]
+    ld [head+6],a
     ld hl,foot
     ld de,head_words+64
     ld b,12
@@ -223,12 +242,14 @@ star_of:
     ld [head+7],a
     ret
 a_game:
+    ld a,b
+    ld [shelf_big],a
     ld a,c
     call star_of
     ld a,[shelf_first]
     add c
     push af
-    ld e,a                      ; 10 sectors each, from sector 38
+    ld e,a                      ; 20 sectors each, from sector 48
     ld d,0
     ld h,d
     ld l,e
@@ -236,7 +257,16 @@ a_game:
     add hl,hl
     add hl,de
     add hl,hl
-    ld de,38
+    add hl,hl
+    ld de,48
+    ld a,[shelf_versions]
+    or a
+    jr z,big_one
+    ld a,[shelf_big]
+    or a
+    jr nz,big_one
+    ld de,58
+big_one:
     add hl,de
     ld de,$8000
     ld b,10

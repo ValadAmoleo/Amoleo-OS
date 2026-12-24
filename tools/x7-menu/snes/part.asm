@@ -332,10 +332,25 @@ id_at:                          ; hl = where the bc'th id of this folder is
     add hl,de
     ret
 
-a_game:                         ; bc = which
+a_game:                         ; bc = which, and 4000 for its big picture among versions, which else have the file's second
     push bc
+    ld a,b
+    and 1
+    ld b,a
     call has_star
     pop bc
+    ldh a,[$a4]
+    cp 4
+    ld a,10
+    jr nz,which_picture
+    bit 6,b
+    jr nz,which_picture
+    add a
+which_picture:
+    ld [sectors_on],a
+    ld a,b
+    and 1
+    ld b,a
     call id_at
     call id_in
     call entry_get
@@ -398,8 +413,14 @@ picture:                        ; the file with the hash at ffbc, to 8000; z whe
     or a
     jr nz,picture_out
     ld hl,$8000
-    ld b,10
+    ld a,[sectors_on]
+    ld b,a
 picture_sector:
+    ld a,b                      ; the last 10 are the ones that stay
+    cp 10
+    jr nz,not_the_first
+    ld h,$80
+not_the_first:
     push bc
     call sector_in
     pop bc

@@ -854,22 +854,23 @@ def super_game_boy_snes(colour):
     for n, name in enumerate(('Tetris', 'Wario Land', 'Zelda [3DS eShop]', 'Homebrew One', 'Homebrew Two', 'Homebrew Two/Hack A', None), 1):
         file = gbc_art.file_name(name) if name else '00000000.ART'       # what a game without one has
         made.setdefault(file[0], {})[file] = picture(n)
-        pictures[name] = picture(n)[128:]
+        made[file[0]][file] += picture(n + 100)     # the smaller one, for versions
+        pictures[name] = picture(n)[128:], picture(n + 100)[128:]
     whole, done = snes_file.file()[0], []
 
     def shelf(block):
         return link_sim.words(block), int.from_bytes(block[6:8], 'little'), int.from_bytes(block[8:10], 'little'), block[10]
 
-    def games(c, *names):
+    def games(c, *names, ask=0, small=0):
         for n, (name, file) in enumerate(names):
-            block = yield from c.ask(n)
-            _same((link_sim.words(block), block[128:5120] == pictures[file]), (name, True))
+            block = yield from c.ask(ask + n)
+            _same((link_sim.words(block), block[128:5120] == pictures[file][small]), (name, True))
 
     def script(c):
         for _ in range(8):
             yield
         assert c.loaded == whole[:4096], 'the program is not as it is in the file'
-        for n in range(3):
+        for n in range(4):
             block = yield from c.ask(0x7000 + n)
             assert block[128:5120] == whole[(8 + 10 * n) * 512 + 128:(18 + 10 * n) * 512], f'part {n} of the file'
         block = yield from c.expect(link_sim.SHELF, link_sim.LET_GO)
@@ -881,7 +882,10 @@ def super_game_boy_snes(colour):
             c.mem[SETTINGS] ^= 2                        # Console in the Appearance page
             block = yield from c.turn(wanted)
             _same((shelf(block), block[5220]), (found, c.mem[SETTINGS]))
-        yield from games(c, ('Original', 'Homebrew Two'), ('Hack A', 'Homebrew Two/Hack A'), ('Hack B', None))
+        versions = ('Original', 'Homebrew Two'), ('Hack A', 'Homebrew Two/Hack A'), ('Hack B', None)
+        yield from games(c, *versions, small=1)
+        yield from games(c, *versions, ask=0x4000)
+        yield from games(c, *versions, ask=0x4200)
         _same(shelf((yield from c.turn(0x7014))), ('GB - Extras', 2, 1, 0))
         # its screens of text, and the letters
         same = ('GB - Extras', 2, 1, 0)

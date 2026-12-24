@@ -18,11 +18,13 @@
 ; what is held, until there is a shelf again.
 ; `nmi` does everything seen, in the time between frames. The rest of the time is for taking rows (`take`), which
 ; the SGB's chip keeps for three rows' time only; a missed one is taken from the next frame.
+WANT_BIG = $4000                ; added to a game: its picture as on the shelf, not as among versions
 WANT_PICK = $6000               ; and up: that game is the picked one, before a button that has to do with it. The answer is empty.
                                 ; $200 more when its bytes would be the same, as only raw buttons are
 WANT_LETTERS = $7000
 WANT_ONE = $7001                ; the two consoles, 26 tiles by 6
 WANT_TWO = $7002
+WANT_LAST = $7003               ; the last part of this program
 WANT_BEFORE = $7010             ; the shelf before or after, and its first game's place
 WANT_AFTER = $7011
 WANT_SHELF = $7012              ; the shelf it is on
@@ -105,6 +107,15 @@ told = $de                      ; the game that the Game Boy has as the picked o
 position = $e0                  ; offset in 128ths, how much it changes in a frame, and the steps still to do
 velocity = $e2
 owed = $e4
+lean = $e6                      ; versions.asm's: more to the scroll
+alone = $e8                     ; 1 the big picture is to come, to alone_slot, 2 it is there
+alone_slot = $ea
+wide = $ec                      ; for `put_map`: all twelve columns, among versions
+rows_left = $ee
+height = $f0                    ; `raised`, for `build`
+letters_most = $f2              ; that `words` draws
+names_at = $f4                  ; frames, for names that go by
+names_long = $f6                ; some do
 look = $a2                      ; the theme's colours are to be sent
 GAP = 14                        ; columns from a cartridge to the next
 STORE = $2000                   ; the slots' blocks in bank 7f: here and each $2000 after
@@ -242,6 +253,17 @@ hello:
     ldx #$24a1
     jsr console_map
     .a16
+    lda #WANT_LAST
+    jsr fetch
+    .a16
+    ldx #128
+    ldy #last_part-$7e0000
+    lda #4991
+    phb
+    mvn $7f,$7e
+    plb
+    lda #42
+    sta.b letters_most
     inc.b recolour
     inc.b look
     jsr plain_map               ; the words' layer: title and name
@@ -310,6 +332,14 @@ no_panel:
     lda.b name_state
     cmp #1
     bne take
+    lda #3                      ; being drawn: if it is 1 again by the end, once more
+    sta.b name_state
+    lda.b in_versions
+    beq draw_name
+    jsr draw_head
+    .a8
+    bra name_drawn
+draw_name:
     rep #$20
     lda #WORDS                  ; the shelf's name is still where it came
     sta.b source
@@ -334,10 +364,22 @@ no_panel:
     lda #NAME
     jsr words_more
     .a8
-    lda #2
-    sta.b name_state
+name_drawn:
+    lda.b name_state
+    lsr
+    beq name_again
+    dec.b name_state
+name_again:
     jmp take
 draw_title:
+    lda #3
+    sta.b title_state
+    lda.b in_versions
+    beq one_title
+    jsr draw_names
+    .a8
+    bra title_drawn
+one_title:
     rep #$20
     lda.b slot
     xba
@@ -351,8 +393,12 @@ draw_title:
     lda #TITLE
     jsr words
     .a8
-    lda #2
-    sta.b title_state
+title_drawn:
+    lda.b title_state
+    lsr
+    beq title_again
+    dec.b title_state
+title_again:
     jmp take
 
 row:                            ; a = what 6000 says now: the row before is whole
@@ -366,6 +412,13 @@ row:                            ; a = what 6000 says now: the row before is whol
     pha
     and #3
     sta $6001
+    ldx.b asking                ; the last block goes on coming: only what is waited for may be written, as rows can be missed
+    inx
+    bne is_awaited
+    pla
+    stz.b expect
+    rts
+is_awaited:
     pla
     lsr
     lsr
@@ -608,10 +661,17 @@ new_shelf:                      ; its block is at 7f:0000
     sta.b game
     sta.b told
     lda.l $7f000a
-    pha
     and #$00ff
+    cmp.b in_versions
+    beq same_kind
     sta.b in_versions
-    pla
+    inc.b panel_shut            ; the title's place in the map has other colours
+same_kind:
+    stz.b alone
+    stz.b names_at
+    jsr lean_is
+    .a16
+    sta.b lean
     stz.b slot
     stz.b at_column
     stz.b offset
@@ -665,9 +725,16 @@ place_is:
     sta.b n1
     asl
     asl
+    ldy.b in_versions
+    bne ten_times
     asl
     sec
     sbc.b n1
+    bra columns_on
+ten_times:
+    clc
+    adc.b n1
+columns_on:
     clc
     adc.b at_column
     and #63
@@ -679,7 +746,8 @@ place_is:
     lda.b n0
     bne no_game
 two_games:
-    lda.b options               ; wrapping is off: nothing past the ends
+    lda.b options               ; wrapping is off, or all are seen: nothing past the ends
+    ora.b in_versions
     lsr
     lda.b game
     bcc wraps
@@ -743,7 +811,7 @@ how_long:
     lda (source),y
     beq end_of_words
     iny
-    cpy #42
+    cpy.b letters_most
     bne how_long
 end_of_words:
     rep #$20
@@ -763,7 +831,7 @@ letter:
     lda (source),y
     and #$00ff
     beq words_done
-    cpy #42
+    cpy.b letters_most
     beq words_done
     phy
     sec
@@ -863,6 +931,8 @@ nmi:
     asl
     clc
     adc.b offset
+    clc
+    adc.b lean
     sec
     sbc #80
     sep #$20
@@ -977,11 +1047,14 @@ no_panel_up:
     rep #$20
     rts
 no_clear_all:
+    lda.b alone                 ; the others are to go at once
+    bne clear_now
     lda.b offset                ; one that leaves is still seen, and its colours are for the one that comes
     clc
     adc #48
     cmp #97
     bcs not_clear_yet
+clear_now:
     ldx #8
 any_clear:
     lda.b slot_clear,x
@@ -990,6 +1063,7 @@ any_clear:
     lda #-1
     sta.b slot_clear,x
     pla
+    stz.b wide
     ldx #zero-$7e0000
     ldy #$1809                  ; the same word all the time
     jmp put_map
@@ -1039,8 +1113,14 @@ any_slot:
     bcs not_this
     cmp #3
     bne half
-    cpy #6                      ; only the three in the middle
-    bcs not_this
+    cpy #6                      ; only the three in the middle, on a shelf
+    bcc in_middle
+    lda.b in_versions
+    beq not_this
+in_middle:
+    jsr is_seen
+    .a16
+    bcc not_this
     cpy #0
     beq place_it
     lda.b offset
@@ -1119,6 +1199,8 @@ is_built:
     jsr to_colours
     .a16
     plx
+    lda.b alone
+    sta.b wide
     lda.b slot_column,x
     ldx #MAP
     ldy #$1801
@@ -1126,6 +1208,30 @@ put_map:                        ; 12 columns from x in bank 7e, y how: at column
     .a16
     .i16
     sta.b n0
+    lda #26
+    sta.b n1
+    lda #$7080                  ; from row 4
+    sta.b n2
+    lda #12
+    sta.b rows_left
+    lda.b in_versions
+    beq map_place
+    lda #28                     ; a row more on top, for the chosen one
+    sta.b n1
+    lda #$7060
+    sta.b n2
+    lda.b wide
+    bne map_place
+    lda #10                     ; the first column and the last are empty, and others' are there
+    sta.b rows_left
+    inc.b n0
+    cpy #$1801
+    bne map_place
+    txa
+    clc
+    adc #28
+    tax
+map_place:
     sty $4300
     stx $4302
     sep #$20
@@ -1134,11 +1240,11 @@ put_map:                        ; 12 columns from x in bank 7e, y how: at column
     lda #$81                    ; down the columns
     sta $2115
     rep #$20
-    ldx #12
+    ldx.b rows_left
 map_column:
     lda.b n0
     and #31
-    ora #$7080                  ; from row 4
+    ora.b n2
     pha
     lda.b n0
     and #32
@@ -1152,7 +1258,7 @@ near_half:
 far_half:
     sta $2116
     inc.b n0
-    lda #26
+    lda.b n1
     sta $4305
     sep #$20
     lda #1
@@ -1171,6 +1277,11 @@ build:                          ; out of the time between frames: the map's part
     stx.b built
     dex
     dex
+    jsr raised
+    .a16
+    sta.b height
+    lda #12
+    sta.b rows_left
     lda.b slot_turn,x           ; palettes 2 and 3, 4 and 5 or 6 and 7
     asl
     xba
@@ -1198,6 +1309,14 @@ build_column:
     stx.b n2
     plx
     sta.b n1
+    lda.b height
+    cmp #1
+    bne no_row_above
+    lda #0
+    sta.l $7e0000+MAP,x
+    inx
+    inx
+no_row_above:
     lda.b n0
     ldy #13
 build_cell:
@@ -1213,9 +1332,17 @@ first_palette:
     adc #12
     dey
     bne build_cell
+    lda.b height
+    cmp #2
+    bne no_row_below
+    lda #0
+    sta.l $7e0000+MAP,x
+    inx
+    inx
+no_row_below:
     txy
     inc.b n0
-    cpx #312
+    dec.b rows_left
     bne build_column
 nothing_to_build:
     rts
@@ -1310,6 +1437,10 @@ not_shelf:
     lda.b slot_state,x
     bne taken
     inc.b slot_state,x
+    lda.b in_versions
+    beq taken
+    lda #1
+    sta.b title_state
 taken:
     lda #-1
     sta.b asking
@@ -1363,6 +1494,13 @@ ask_slot:
     adc #STORE
     sta.b dest
     lda.b slot_want,x
+    ldy.b alone
+    beq asks_it
+    ora #WANT_BIG
+    cmp #$4040                  ; the same on both pads would be buttons
+    bne asks_it
+    ora #$0200
+asks_it:
     jmp ask
 here_already:
     iny
@@ -1425,6 +1563,12 @@ shelf_mode:
 lit:
     jsr glide
     .a16
+    jsr names_tick
+    .a16
+    lda.b alone
+    beq shelf_buttons
+    jmp alone_step
+shelf_buttons:
     lda.b pad_new
     bit #$1000                  ; Start: the menu
     beq not_start
@@ -1455,6 +1599,8 @@ not_console:
 not_before:
     bit #$0410
     beq not_after
+    ldx.b in_versions           ; down starts one of those
+    bne press_a
     ldx #WANT_AFTER
 shelf_turn:
     lda.b shelf_wanted
@@ -1476,6 +1622,8 @@ not_after:
 not_b:
     and #$0080                  ; A
     beq not_in
+press_a:
+    ldx.b slot
     lda.b offset                ; as good as there
     clc
     adc #8
@@ -1484,6 +1632,10 @@ not_b:
     lda.b slot_state,x
     cmp #4
     bne not_in
+    lda.b in_versions
+    beq start_it
+    jmp start_one
+start_it:
     lda.b game
     ora #$8000
     sta.b shelf_wanted
@@ -1547,14 +1699,18 @@ step_left:
 step:                           ; a = 1 or -1, x = the slot that comes round, from the old middle
     sta.b n2
     lda.b options               ; to the other end, if it may
+    ora.b in_versions
     lsr
     lda.b n2
     bcc step_free
     clc
     adc.b game
-    bmi nothing
+    bmi no_further
     cmp.b games
-    bcs nothing
+    bcc step_on
+no_further:
+    jmp past_end
+step_on:
     lda.b n2
 step_free:
     clc
@@ -1570,10 +1726,21 @@ step_high:
     sta.b game
     ldy #112                    ; what is seen stays where it is for now
     lda #14
+    ldx.b in_versions
+    beq far_apart
+    ldy #80
+    lda #10
+far_apart:
     bit.b n2
     bpl step_right
-    ldy #-112
-    lda #-14
+    eor #$ffff
+    inc
+    pha
+    tya
+    eor #$ffff
+    inc
+    tay
+    pla
 step_right:
     clc
     adc.b at_column
@@ -1644,6 +1811,8 @@ round_high:
 not_asked:
     pla
     jsr assign
+    .a16
+    jsr stepped
     .a16
     lda.b n2                    ; the map is 64 across, which is room for four: the next one along is put there now
     asl

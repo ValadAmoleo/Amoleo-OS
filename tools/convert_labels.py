@@ -536,7 +536,16 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
         atomic(carts / 'X7' / name[0] / name, data)
         atomic(carts / 'SGB' / name[0] / name, x7_sgb.encode(data)[0])
         atomic(carts / 'SNES' / name[0] / name, large)
-    atomic(carts / 'SNES/0/00000000.ART', x7_snes.encode(compose('GB', '', None, Shell('notched', '9a978f', 'solid'), width=x7_snes.WIDTH)[0])[0])
+    def for_snes(platform, stem, label, shell, tags=()):
+        out = b''                               # as on the shelf, and smaller, among a game's versions
+        for width in (x7_snes.WIDTH, x7_snes.SMALL):
+            face = compose(platform, stem, label, shell, fit, width=width)[0]
+            native, panel, _ = SPECS[shape_for(platform, shell)]
+            panel = [round(at * width / native[0]) for at in panel]
+            star = (x7_snes.WIDTH - width) // 2 + panel[0] + panel[2] - 12, x7_snes.HEIGHT - face.height + panel[1] + 1
+            out += x7_snes.encode(x7_snes.badged(face, panel, *tags), star)[0]
+        return out
+    atomic(carts / 'SNES/0/00000000.ART', for_snes('GB', '', None, Shell('notched', '9a978f', 'solid')))
     incoming = Input(source.resolve())
     try:
         labels = incoming.labels()
@@ -566,13 +575,9 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
                 warnings.append(f'{stem}: {OWN_LABEL}')
             flat, _ = compose(platform, stem, label, shell, fit, skeuomorphic=False)
             data, picture = gbc_art.encode(flat)
-            face = compose(platform, stem, label, shell, fit, width=x7_snes.WIDTH)[0]
-            native, panel, _ = SPECS[shape_for(platform, shell)]
-            panel = [round(at * x7_snes.WIDTH / native[0]) for at in panel]
-            star = panel[0] + panel[2] - 12, panel[1] + 1 + x7_snes.HEIGHT - face.height
             own = x7_icons.own_game(rom)
             tags = x7_icons.tags_of(rom.parent, rom.stem, rom.parent.name) if own else x7_icons.tags_of(rom.parent, rom.stem)
-            large = x7_snes.encode(x7_snes.badged(face, panel, *tags), star)[0]
+            large = for_snes(platform, stem, label, shell, tags)
             # Versions often share the game's file name: the game's own picture is the one to keep.
             if own or art_name not in owned:
                 save(art_name, x7_icons.add(data, *tags), large)
@@ -586,7 +591,7 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
                 version = gbc_art.file_name(f'{rom.parent.parent.name}/{rom.parent.name}')
                 before, tags = tags, x7_icons.tags_of(rom.parent.parent, rom.parent.parent.name, rom.parent.name)
                 if tags != before:
-                    large = x7_snes.encode(x7_snes.badged(face, panel, *tags), star)[0]
+                    large = for_snes(platform, stem, label, shell, tags)
                 save(version, x7_icons.add(data, *tags), large)
             if previews:
                 (output / 'PREVIEWS').mkdir(parents=True, exist_ok=True)
