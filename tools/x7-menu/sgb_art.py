@@ -2,7 +2,8 @@
 
 usage: sgb_art.py        (Pillow is needed here; building the menu only needs sgb_art.bin)
 They are the last five rows of a Super Game Boy's border, 256 pixels wide. The two have to be the same
-shape: they share their tiles and map, so a colour here is a pair, one for each console, and there are 15.
+shape: they share their tiles and map, so a colour here is a pair, one for each console, and there are 14.
+The 15th is what is round the console, which is black in the pictures: sgb.asm makes it the theme's paper.
 The file: how many colours, the two palettes (32 bytes each), five rows of map from FIRST to LAST, 2 KB of tiles."""
 from pathlib import Path
 
@@ -12,6 +13,7 @@ ROW = 23                                # the border's first row below the scree
 FIRST, LAST = 5, 26                     # the columns with the console in, black outside them
 WIDTH = (LAST - FIRST + 1) * 2          # bytes
 TILES = 64
+PAPER = 15
 
 
 def tile_bytes(px):
@@ -35,13 +37,19 @@ def convert():
         for box in ((0, 0, FIRST * 8, 40), ((LAST + 1) * 8, 0, 256, 40)):
             assert not im.crop(box).getbbox(), 'the console is too wide'
     one, two = one.load(), two.load()
-    pairs = {(one[0, 0], two[0, 0]): 1}             # black
-    tiles = [(0,) * 64, (1,) * 64]                  # clear, and black: sgb.asm uses both
+    black, outside, more = ((0, 0, 0),) * 2, set(), [(0, 0), (255, 0)]
+    while more:                                     # all the black that can be reached from the corners
+        x, y = more.pop()
+        if (x, y) not in outside and 0 <= x < 256 and 0 <= y < 40 and (one[x, y], two[x, y]) == black:
+            outside.add((x, y))
+            more += (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)
+    pairs = {black: 1}
+    tiles = [(0,) * 64, (PAPER,) * 64]              # clear, and paper: sgb.asm uses both
     cells = bytearray()
     for row in range(5):
         for column in range(FIRST, LAST + 1):
             at = [(column * 8 + x, row * 8 + y) for y in range(8) for x in range(8)]
-            px = tuple(pairs.setdefault((one[p], two[p]), len(pairs) + 1) for p in at)
+            px = tuple(PAPER if p in outside else pairs.setdefault((one[p], two[p]), len(pairs) + 1) for p in at)
             for flips in range(4):
                 if flipped(px, flips & 1, flips >> 1) in tiles:
                     break
@@ -49,7 +57,7 @@ def convert():
                 flips = 0
                 tiles.append(px)
             cells += bytes([tiles.index(flipped(px, flips & 1, flips >> 1)), 0x10 | flips << 6])
-    assert len(pairs) <= 15, f'{len(pairs)} colours, and there is room for 15'
+    assert len(pairs) < PAPER, f'{len(pairs)} colours, and there is room for 14'
     assert len(tiles) <= TILES, f'{len(tiles)} tiles, and there is room for {TILES}'
     out = bytearray([len(pairs)])
     for model in (0, 1):

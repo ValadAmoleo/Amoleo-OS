@@ -582,6 +582,25 @@ def super_game_boy(colour):
     _same((c.wrong, c.mem[SETTINGS]), ([], 0xa5))
 
 
+def super_game_boy_paper(colour):
+    """The border round the screen and the console is the theme's paper, as it is changed and at power on."""
+    white, black = (255, 255, 255), (0, 0, 0)
+
+    def paper(want):
+        def look(c):
+            tv = c.tv()
+            _same([tv.getpixel(at) for at in ((0, 0), (255, 0), (20, 100), (235, 100), (48, 50), (207, 50), (0, 223), (255, 223), (38, 200), (217, 200))], [want] * 10)
+        return look
+    steps = []
+    for name, want in (('Light', white), ('Dark', black), ('Time of day', white), ('Standard', black)):
+        steps += [RIGHT, see(name), paper(want)]
+        card = Card(tree(SHELF, extra={'USERNAME.TXT': b'Player\r\n'}))
+        c = go(card, [paper(black), *menu('Appearance', False), *steps, DOWN, A, see('SGB2'), paper(want), B, B, see('Tetris'), paper(want), RIGHT, paper(want)], False, sgb=True)
+        _same(c.wrong, [])
+        c = go(card, [paper(want), RIGHT, paper(want)], False, sgb=True)       # switched off and on
+        _same(c.wrong, [])
+
+
 def bands(c):
     """The lines of the screen with anything on them, as (first, last) of each run."""
     im = c.picture()
@@ -2077,7 +2096,7 @@ def together(colour):
 
 box_stepped, box_crossing_stepped, box_nearest_stepped = map(stepped, (box, box_crossing, box_nearest))
 COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file, together]
-GREY_ONLY = [super_game_boy, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_starts, super_game_boy_messages]
+GREY_ONLY = [super_game_boy, super_game_boy_paper, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_starts, super_game_boy_messages]
 SCENARIOS += GREY_ONLY
 SCENARIOS += COLOR_ONLY         # an original Game Boy never uses the file
 

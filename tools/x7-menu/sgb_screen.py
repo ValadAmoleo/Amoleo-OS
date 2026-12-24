@@ -462,6 +462,7 @@ CHANGES = (
     ('grey_put', 0, 'ldh [$47],a\n ret', 'jp sgb_paper'),
     ('way', 24, 'db "X7 "', 'db "SGB"'), ('way_here', 'call dir_look', None, 'call sgb_folder'),
     ('plain_centre', 'ld hl,$9825', None, 'ld hl,$9885'),
+    ('start_look', 'ldh a,[$47]', None, 'ld a,$23'),         # Standard, whatever sgb.asm has set
 )
 ROOM = {'store_first': 100, 'pocket_map': 19, 'paint_blank': 'blank_now', 'stops': 'stops_off', 'band': 'blank_below',
         'to_vram': 'plain_centre', 'console_cell': 'console_colours',

@@ -131,6 +131,7 @@ mask:
     xor [hl]
 put_again:
     ld [hl],a
+to_again:
     jp again
 not_switch:
     cp 15
@@ -139,6 +140,7 @@ not_switch:
     ld a,[hl]
     xor 2
     ld [hl],a
+new_border:
     ld a,6
     ld b,18                 ; and of sgb.asm: it changes the border, and the menu comes back
     ret
@@ -194,15 +196,18 @@ not_lines:
     ld c,2
 look_again:
     call far7
-    jp again
+    ld a,[$c2b3]
+    cp 2                    ; an SGB's border has the theme's paper
+    jr z,new_border
+    jr to_again
 next_console:
     call grey_system
     jr nz,next_case
     ld a,[hl]               ; an original Game Boy only has the one with the Pocket, 5, or without
     cp $50
-    ld b,$50
-    jr c,case_set
-    ld b,0
+    db $9f                  ; sbc a,a: ff below $50
+    and $50
+    ld b,a
     jr case_set
 next_case:
     ld c,7                  ; 5 and 6 are the Pocket

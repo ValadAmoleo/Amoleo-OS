@@ -441,7 +441,7 @@ The OS finds an SGB by itself (C2B3: 1 a Game Boy, 2 an SGB, 3 a Color).
 - `sgb.asm` is the sixth part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 at power on (from `settings_in`) and
   when Console is changed. The consoles' tiles are the 4 sectors after it. Without the file there is no border.
 - The pictures are `consoles/*.png`. After changing one, run `sgb_art.py`, which makes `sgb_art.bin`. The two
-  share their tiles and have 15 colours, each a pair of one from either.
+  share their tiles and have 14 colours, each a pair of one from either.
 - `sgb_screen.py` is the shelf's layout. There is no room left in the menu's file for a second one, so `patch_screen.py`
   puts it in a seventh part (`sgb_shelf.asm`) as a list of changes, made at power on to the running menu, in the
   cartridge's memory, over code only a Color uses. Where that memory can't be written, the shelf is an original
@@ -457,6 +457,8 @@ The OS finds an SGB by itself (C2B3: 1 a Game Boy, 2 an SGB, 3 a Color).
   whole, so a button can wait up to 20 frames for it. One more command turns all of it grey before anything moves
   (`sgb_grey`). A game that starts goes down in its shell's palette: the squares stay where they are on the screen.
 - **Standard** is light on dark, as on a Color. The other themes are the original Game Boy's.
+- The border round the screen and the console is the theme's paper. It is the last of the border's 15 colours, black in
+  `consoles/*.png`, and `sgb.asm` sets it, so a change of theme sends the border again, as a change of console does.
 - The cartridge slot is 82 pixels wide, for the 80 of the cartridge.
 - The border is sent as pictures of tiles, over the letters and the map, while the SGB holds the old picture
   (`MASK_EN`). The letters are made again afterwards.
