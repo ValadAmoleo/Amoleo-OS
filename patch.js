@@ -22,6 +22,18 @@ export async function patchMenu(cart, stock) {
   return patched;
 }
 
+/** Files made partly from the stock menu: [{path, data}]. copies: [[to, from, length]]. */
+export async function madeFiles(cart, stock) {
+  const files = [];
+  for (const { path, data: blank, copies, sha256: wanted } of cart.made ?? []) {
+    const data = unbase64(blank);
+    for (const [to, from, length] of copies) data.set(stock.subarray(from, from + length), to);
+    if (await sha256(data) !== wanted) throw new Error('The menu file did not check out. Reload the page and try again.');
+    files.push({ path, data });
+  }
+  return files;
+}
+
 const table = Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
   return n >>> 0;
@@ -87,7 +99,7 @@ async function start() {
       try {
         if (file.size > 4 << 20) throw new Error(`That file is too big to be ${cart.input.name}.`);
         const stock = new Uint8Array(await file.arrayBuffer());
-        const entries = [{ path: cart.path, data: await patchMenu(cart, stock) }];
+        const entries = [{ path: cart.path, data: await patchMenu(cart, stock) }, ...await madeFiles(cart, stock)];
         for (const extra of cart.files) {
           const data = new Uint8Array(await (await get(extra.url)).arrayBuffer());
           if (await sha256(data) !== extra.sha256) throw new Error('A download was incomplete. Reload and try again.');
