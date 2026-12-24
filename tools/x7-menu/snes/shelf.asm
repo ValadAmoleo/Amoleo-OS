@@ -155,7 +155,7 @@ start:
     sta $6004
     lda #>HELLO
     sta $6005
-    ldx #$fe                    ; the direct page
+    ldx #$1fe                   ; the direct page, and what split.asm has behind it
 wipe:
     stz.b 0,x
     dex
@@ -676,18 +676,26 @@ new_shelf:                      ; its block is at 7f:0000
     sta.b told
     lda.l $7f000a
     and #$00ff
+    stz.b opening
+    stz SPLIT_SEND
     cmp.b in_versions
     beq same_kind
     sta.b in_versions
     inc.b panel_shut            ; the title's place in the map has other colours
+    cmp #0
+    beq same_kind
+    jsr will_open
+    .a16
+    bcs opens
 same_kind:
+    jsr opens_not
+    .a16
+opens:
     stz.b alone
     stz.b names_at
     jsr lean_is
     .a16
     sta.b lean
-    stz.b slot
-    stz.b at_column
     stz.b offset
     stz.b position
     stz.b velocity
@@ -695,8 +703,9 @@ same_kind:
     stz.b turn
     stz.b to_build
     lda #1
-    sta.b clear_all
     sta.b name_state
+    eor.b opening
+    sta.b clear_all
     lda #-1
     sta.b title_for
     sta.b asking
@@ -704,12 +713,27 @@ same_kind:
 new_slot:
     lda #-1
     sta.b slot_clear,x
+    txa                         ; from the picked one's slot
+    sec
+    sbc.b slot
+    bpl step_from
+    clc
+    adc #10
+step_from:
+    phx
+    tax
     lda.l steps,x
+    plx
     jsr assign
     .a16
     dex
     dex
     bpl new_slot
+    lda.b opening
+    beq no_held
+    ldx SPLIT_HELD              ; the big one is there yet
+    jmp no_game
+no_held:
     rts
 steps:                          ; from the one picked, for slots 0 to 4
     dw 0,1,2,-2,-1
@@ -1066,6 +1090,10 @@ no_panel_up:
     rep #$20
     rts
 no_clear_all:
+    lda SPLIT_SEND
+    beq no_split
+    jmp split_job
+no_split:
     lda.b alone                 ; the others are to go at once
     bne clear_now
     lda.b offset                ; one that leaves is still seen, and its colours are for the one that comes
@@ -1093,6 +1121,8 @@ not_clear:
 not_clear_yet:
     lda.b title_state
     cmp #2
+    bne no_title
+    lda.b opening
     bne no_title
     stz.b title_state
     lda #TITLE
@@ -1132,6 +1162,8 @@ any_slot:
     bcs not_this
     cmp #3
     bne half
+    lda.b opening               ; split.asm has them
+    bne not_this
     cpy #6                      ; only the three in the middle, on a shelf
     bcc in_middle
     lda.b in_versions
@@ -1196,26 +1228,7 @@ is_built:
     stz.b built
     inc.b slot_state,x
     phx
-    lda.b slot_turn,x           ; its colours
-    asl
-    asl
-    asl
-    asl
-    asl
-    adc #32
-    sep #$20
-    sta $2121
-    rep #$20
-    txa
-    xba
-    asl
-    asl
-    asl
-    asl
-    adc #STORE+16
-    tax
-    ldy #64
-    jsr to_colours
+    jsr slot_colours
     .a16
     plx
     lda.b alone
@@ -1287,6 +1300,28 @@ far_half:
     bne map_column
     rts
 
+slot_colours:                   ; of slot x
+    .a16
+    lda.b slot_turn,x
+    asl
+    asl
+    asl
+    asl
+    asl
+    adc #32
+    sep #$20
+    sta $2121
+    rep #$20
+    txa
+    xba
+    asl
+    asl
+    asl
+    asl
+    adc #STORE+16
+    tax
+    ldy #64
+    jmp to_colours
 build:                          ; out of the time between frames: the map's part for a slot
     .a16
     .i16
@@ -1590,6 +1625,10 @@ lit:
     .a16
     jsr names_tick
     .a16
+    lda.b opening
+    beq not_opening
+    jmp split_step
+not_opening:
     lda.b alone
     beq shelf_buttons
     jmp alone_step
@@ -1643,7 +1682,7 @@ not_after:
     beq not_in
     lda #WANT_BACK
     sta.b shelf_wanted
-    rts
+    jmp will_close
 not_b:
     and #$0080                  ; A
     beq not_in

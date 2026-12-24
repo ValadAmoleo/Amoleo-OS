@@ -16,7 +16,7 @@ RAM = {'link_now': 0xd800, 'head': 0xd810, 'head_words': 0xd818, 'shelf_games': 
 
 
 PROGRAM, MORE_AT, BLOCK = 4096, 1280, x7_snes.SIZE
-SOURCES = 'shelf.asm', 'panel.asm', 'versions.asm', 'view.asm', 'pan.asm', 'box_start.asm', 'box.asm'      # sent with DATA_TRN, what comes with the letters, a block of its own, and another
+SOURCES = 'shelf.asm', 'split.asm', 'panel.asm', 'versions.asm', 'view.asm', 'pan.asm', 'box_start.asm', 'box.asm'      # sent with DATA_TRN, what comes with the letters, a block of its own, and another
 
 
 @cache

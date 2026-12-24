@@ -19,6 +19,11 @@ lean_is:                        ; a = how far to the right of the chosen one the
     beq no_lean
     lda.b alone
     bne no_lean
+    lda.b opening               ; the big one is there yet
+    lsr
+    bne lean_opens
+    bcs no_lean
+lean_opens:
     lda.b games
     cmp #2
     bcc no_lean
