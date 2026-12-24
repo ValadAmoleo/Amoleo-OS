@@ -319,7 +319,7 @@ Press **Start** on a shelf. The menu is laid out like the GBA one: **Up** and **
 - **Animation, Wrap carousel, UI sounds, Show footer, Font, Show titles:** each is a choice of two.
 - **Start shelf:** open on the last game, the first shelf or this one, the shelf you are on.
 - **Show footer:** the time, and a name from `USERNAME.TXT` as above. The time changes when you move, not while you wait.
-- **Color games** (original Game Boy): off at first, which hides the `Games/GBC` folder and any favourites in it. Keep Game Boy Color games that also run on an original Game Boy in `Games/GB`.
+- **Color games** (original Game Boy): off at first, which hides the `Games/GBC` folder and any favourites in it. It also hides versions of a game that only a Game Boy Color can play; color hacks that still work on both stay. Keep Game Boy Color games that also run on an original Game Boy in `Games/GB`.
 - **EverDrive settings:** the cartridge's own options: Cheats, Swap A/B, Hide GBCSYS (which also hides our art), Sys button and Pocket fix.
   - **Clock and tools** opens the EverDrive's main menu, for setting the clock, cheats, recently played games and diagnostics.
   - **Exit to stock OS** leaves Amoleo OS for Krikzz's own file browser until you power off.

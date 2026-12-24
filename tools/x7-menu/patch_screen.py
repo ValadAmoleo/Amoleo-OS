@@ -240,6 +240,7 @@ def build(stock: bytes):
             assert (origin < 0x8000 and origin not in UNUSED) or set(there) == {0xff} or hashlib.sha256(there).hexdigest() == UNUSED.get(origin), f'part {number} is not free there'
         d[at:at + len(blob)] = blob
         if n == 14:
+            assert symbols['favs'] == origin + len(blob), 'the favourites would be kept over code'
             d[at + len(blob):at + len(blob) + 512] = bytes(512)            # no favourites yet
     assert fits, 'some pieces are too big'
     # the help line's words: after the pairs, then wherever there is room in part 4 and the ROM

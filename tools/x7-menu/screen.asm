@@ -3599,6 +3599,8 @@ view_exit:                  ; the launch menu closes next, and the shelf is draw
     ld b,32
     call put_pal
 shelf_again:
+    ld a,1
+    ld [$d690],a            ; the ring turns until the shelf is up
     ldh a,[$e1]
     or a
     ret z
@@ -4410,7 +4412,7 @@ box_draw:                   ; the box as d430, d5b0 and d5b6 have it; z when it 
     call z,grey_white
     ld a,[$d5b2]
     or a
-    call z,load_turn
+    call z,load_ring
     ld a,[$d5b2]
     dec a
     ret nz
@@ -6529,12 +6531,6 @@ hexdigit:                   ; low nibble of a -> [de+]
     inc de
     ret
 
-prefix:
-    db "/SYSTEM/SLOT/CARTS/X7/",0
-favs:
-
-; ---------------------------------------------------------------- part 7 of the file
-; The letters, themes, sounds, the footer, the loading screen's title, and the help.
 ; Among a game's versions, an original Game Boy leaves out those that only a Color plays, unless
 ; "Color games" is on. The game's own header says so (0143: both top bits), as many color hacks
 ; still play on both. That is two sectors a version: its folder, for where the ROM is, and the ROM's
@@ -6566,6 +6562,12 @@ in_folder:
 not_it:
     jp not_the_rom
 
+prefix:
+    db "/SYSTEM/SLOT/CARTS/X7/",0
+favs:                       ; last: the favourites are kept in the memory after it
+
+; ---------------------------------------------------------------- part 7 of the file
+; The letters, themes, sounds, the footer, the loading screen's title, and the help.
 piece17:
 part7:
     dw letters,part7,theme,load_words,load_name,sound,footer,page,start_look,plain,plain_here,plain_short,plain_line
@@ -9241,11 +9243,8 @@ sectors:                    ; b sectors through the buffer at hl; z when read
     jr nz,sectors
     ret
 
-versions_left:              ; a = how many of its versions a game shows
-    ld a,[$bc9a]
-    or a
+versions_left:              ; the same, for a game's versions
     ld a,[$bc9d]
-    ret nz                  ; only passing through: bc84 is still the shelf's
 in_list:                    ; a = how many there are now: the one we came out of may have just gone
     ld hl,$bc84
     dec a
@@ -9716,3 +9715,10 @@ line_e:                     ; the end of line e
     cp e
     jr nz,line_e
     jp hblank_next
+load_ring:                  ; the box's files, with the ring turning on the black screen (Color: the other's is all black)
+    ld a,1
+    ld [$d690],a
+    call load_turn
+    xor a
+    ld [$d690],a
+    jp black_all            ; its tiles are about to go

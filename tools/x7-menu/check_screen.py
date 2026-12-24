@@ -1181,6 +1181,51 @@ def ring(colour):
     assert c.turns > 20, f'only {c.turns} turns'
 
 
+def box_ring(colour):
+    """The ring turns while the box's files are read and on the way back to the shelf, and is gone at both ends."""
+    sizes = dict(F=(280, 280), R=(48, 280), B=(280, 280), L=(48, 280), T=(280, 48), U=(280, 48))
+    faces = {k: drawing(*size, n) for n, (k, size) in enumerate(sizes.items())}
+    kind, make = ('SCREEN', make_x7_box.encode) if colour else ('SHADES', make_x7_box.encode_grey)
+    made = {f'{kind}FZ.BIN': make(drawing(160, 144, 0))[0]}
+    made.update({'TURNDATA.BIN': make_x7_box.turn_data(faces)} if colour else {'TURNGREY.BIN': make_x7_box.turn_grey(faces)})
+    turns, lit, stage, looks, step, done = {'in': 0, 'out': 0}, {'in': 0, 'out': 0}, [None], [], Shown.step, Shown.frame_done
+    dim = bytes.fromhex('0000ff7f94520821')
+
+    def watch(self, pc):
+        bank = self.mem[0xbd08]
+        if bank == 8 and pc == SYM['load_turn']:
+            stage[0] = 'in'
+        if bank == 8 and pc == SYM['wait_press']:
+            _same(self.mem[0xd690], 0)
+            stage[0], self.pad = None, [0]
+        if bank == 8 and pc == SYM['pressed']:
+            self.pad = [PAD['B']]
+        if bank == 8 and pc == SYM['view_exit']:
+            stage[0], self.pad = 'out', [0]
+        if bank == 9 and pc == SYM['ring'] and stage[0]:
+            turns[stage[0]] += 1
+        return step(self, pc)
+
+    def frame(self):
+        done(self)
+        if stage[0] and self.last[60]:          # the menu's map, in the ring's colours
+            lit[stage[0]] += not self.last[60][0] & 8 and self.last[60][5][16:24] == dim
+
+    def look(c):
+        stage[0] = None
+        looks.append(c.picture().tobytes())
+    Shown.step, Shown.frame_done = watch, frame
+    data = tree(SHELF)
+    data['SYSTEM']['SLOT']['BOXES'] = boxes(made)
+    try:
+        go(data, [look, SELECT] + [DOWN] * 4 + [A, look], colour, [0], 0)
+    finally:
+        Shown.step, Shown.frame_done = step, done
+    assert turns['in'] > 20 and turns['out'] > 5, turns
+    assert not colour or lit['in'] > 20 and lit['out'] > 5, lit
+    assert looks[0] == looks[1], 'the shelf looks different afterwards'
+
+
 def holding(colour):
     go(tree(SHELF), [SELECT, see(['Favourites', 'None yet'])], colour, [4] * 80 + [0] * 4)
 
@@ -1304,7 +1349,7 @@ def messages(colour):
 
 
 SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
-             sorting, cached, ring, holding, starting, letter_list, letter_columns, letter_single, letters_missing, messages]
+             sorting, cached, ring, box_ring, holding, starting, letter_list, letter_columns, letter_single, letters_missing, messages]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 
