@@ -116,6 +116,7 @@ height = $f0                    ; `raised`, for `build`
 letters_most = $f2              ; that `words` draws
 names_at = $f4                  ; frames, for names that go by
 names_long = $f6                ; some do
+viewing = $f8                   ; view.asm is to have it all
 look = $a2                      ; the theme's colours are to be sent
 GAP = 14                        ; columns from a cartridge to the next
 STORE = $2000                   ; the slots' blocks in bank 7f: here and each $2000 after
@@ -302,6 +303,11 @@ no_slots:
 take:                           ; for ever: the rows of the Game Boy's picture as they come
     .a8
     .i16
+    lda.b viewing
+    beq not_viewing
+    ldx.b dest
+    jmp view
+not_viewing:
     ldx.b got
     bne no_row
     lda $6000
@@ -476,6 +482,8 @@ whole:
     cmp.b asked
     beq is_it
     cmp #WANT_LEAVE             ; can come in place of a shelf
+    beq for_shelf
+    cmp #WANT_VIEW
     beq for_shelf
     cmp #WANT_GOING
     bne not_it
@@ -1388,6 +1396,12 @@ answers:                        ; what came, and what to ask for next
     stx.b mode
     rts
 not_leave:
+    cmp #WANT_VIEW
+    bne not_view
+    inc.b viewing               ; `take` goes there
+    stz.b mode
+    rts
+not_view:
     cmp #WANT_GOING
     beq going
     cmp.b asked

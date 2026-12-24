@@ -1,0 +1,453 @@
+; Pictures over all of the screen: a manual's pages, a box's sides and About this game's screenshots, as x7_snes_view.py makes
+; them. Behind versions.asm in the last part of the program. The Game Boy (view.asm of its own in ../) sends WANT_VIEW in place of a shelf.
+; Then it has the files: WANT_SCREEN and 8 times the page and the screen opens one and gives its first block, WANT_MORE and n the
+; next, the n'th. Nothing of the shelf runs meanwhile, and all of video memory is used, so at the end this lets go and
+; starts the program again, as the Game Boy does its part.
+WANT_VIEW = $701b               ; 6 what it is: 0 a box, 1 a manual, 3 screenshots. 8 the first page, 10 which to start at
+WANT_SCREEN = $5000             ; or $3000 when the two bytes would be the same
+WANT_MORE = $5800
+w_kind = $a8
+w_first = $aa
+w_page = $ac
+w_screen = $ae                  ; 0 all of it, then the zoomed ones from 1
+w_pages = $b0
+w_across = $b2
+w_down = $b4
+w_blocks = $b6
+w_block = $b8
+w_to = $ba                      ; where the next tiles go in video memory
+w_half = $bc                    ; bytes to come of the top, or bottom, and of the bottom after it
+w_after = $be
+w_from = $c0                    ; the block's data that is left: where, and how much
+w_left = $c2
+w_pad = $c4
+w_new = $c6
+w_column = $c8
+w_row = $ca
+w_lit = $ce                     ; all of it has come
+w_last = $cc                    ; the screen that was up, when the next is not there
+
+view:                           ; 7f:0000 has WANT_VIEW
+    sei
+    rep #$38
+    .a16
+    .i16
+    lda.l $7f0006,x
+    sta.b w_kind
+    lda.l $7f0008,x
+    sta.b w_first
+    lda.l $7f000a,x
+    and #$00ff
+    sta.b w_page
+    sep #$20
+    .a8
+    lda #1                      ; the pads are still read, but nothing else happens between frames
+    sta $4200
+    stz $420c
+    lda #$80
+    sta $2100
+    ldx #0
+view_wipe:                      ; the picture's registers, as at the start
+    stz $2101,x
+    stz $2101,x
+    inx
+    cpx #$33
+    bne view_wipe
+    lda #5
+    sta $2105
+    lda #$38
+    sta $2107
+    lda #$ff                    ; the picture starts a line down
+    sta $210e
+    sta $210e
+    lda #1
+    sta $212c
+    sta $212d
+    lda #$80
+    sta $2115
+    stz $4320                   ; the bottom half's tiles are the other half of video memory
+    lda #$0b
+    sta $4321
+    ldx #halves-$7e0000
+    stx $4322
+    lda #^halves
+    sta $4324
+    rep #$20
+    .a16
+    stz.b asking
+    stz.b w_screen
+    lda #-1                     ; what is held now is not pressed
+    sta.b w_pad
+
+view_load:                      ; w_page and w_screen
+    .a16
+    sep #$20
+    lda #$80
+    sta $2100
+    stz $420c
+    rep #$20
+    stz.b w_lit
+    lda.b w_page
+    clc
+    adc.b w_first
+    asl
+    asl
+    asl
+    ora.b w_screen
+    ora #WANT_SCREEN
+    jsr view_fetch
+    .a16
+    lda.l $7f0080
+    and #$00ff
+    bne view_there
+    lda.b w_screen              ; not on the card: the whole of it then, or else there is nothing to see
+    bne view_to_whole
+    jmp view_over
+view_to_whole:
+    stz.b w_screen
+    bra view_load
+view_there:
+    sta.b w_pages
+    lda.l $7f0081
+    and #$00ff
+    sta.b w_across
+    lda.l $7f0082
+    and #$00ff
+    sta.b w_down
+    lda.l $7f0083
+    and #$00ff
+    sta.b w_blocks
+    lda.l $7f0084
+    sta.b w_half
+    lda.l $7f0086
+    sta.b w_after
+    sep #$20
+    stz $2121
+    rep #$20
+    lda #$2200                  ; the palettes
+    sta $4300
+    lda #$00c0
+    sta $4302
+    lda #256
+    sta $4305
+    jsr view_send
+    .a16
+    lda #$3800                  ; the map
+    sta $2116
+    lda #$1801
+    sta $4300
+    lda #$01c0
+    sta $4302
+    lda #1792
+    sta $4305
+    jsr view_send
+    .a16
+    stz.b w_to
+    stz.b w_block
+    lda #$08c0                  ; the tiles
+    sta.b w_from
+    lda #2880
+    sta.b w_left
+view_tiles:
+    lda.b w_half
+    bne has_half
+    lda.b w_after
+    beq view_loaded
+    sta.b w_half
+    stz.b w_after
+    lda #$4000
+    sta.b w_to
+has_half:
+    lda.b w_left
+    bne has_left
+    inc.b w_block
+    lda.b w_block
+    cmp.b w_blocks
+    bcs view_loaded
+    jsr view_buttons            ; something else already?
+    .a16
+    lda.b w_new
+    and #$8fb0
+    beq view_next
+    jmp view_pressed
+view_next:
+    lda.b w_block
+    ora #WANT_MORE
+    jsr view_fetch
+    .a16
+    lda #$0080
+    sta.b w_from
+    lda #4992
+    sta.b w_left
+has_left:
+    cmp.b w_half
+    bcc view_part
+    lda.b w_half
+view_part:                      ; a = as much as goes to one place
+    pha
+    sta $4305
+    lda.b w_from
+    sta $4302
+    clc
+    adc 1,s
+    sta.b w_from
+    lda #$1801
+    sta $4300
+    lda.b w_to
+    sta $2116
+    jsr view_send
+    .a16
+    lda.b w_left
+    sec
+    sbc 1,s
+    sta.b w_left
+    lda.b w_half
+    sec
+    sbc 1,s
+    sta.b w_half
+    pla
+    lsr
+    clc
+    adc.b w_to
+    sta.b w_to
+    bra view_tiles
+
+view_loaded:                    ; and up it comes
+    .a16
+    inc.b w_lit
+    sep #$20
+    jsr next_frame
+    .a8
+    lda #4
+    sta $420c
+    lda #1
+view_light:
+    pha
+    jsr next_frame
+    .a8
+    pla
+    sta $2100
+    inc
+    inc
+    cmp #17
+    bne view_light
+view_wait:
+    .a8
+    sep #$20
+    jsr next_frame
+    .a8
+    rep #$20
+    jsr view_buttons
+    .a16
+    lda.b w_new
+    beq view_wait
+view_pressed:                   ; a = what was: B Y Select Start, up down left right, A X L R
+    .a16
+    ldx.b w_screen
+    stx.b w_last
+    beq view_whole
+    bit #$8080                  ; zoomed: A and B show all of it
+    beq view_moves
+    stz.b w_screen
+    jmp view_load
+view_moves:
+    bit #$0030
+    bne view_turns
+    pha
+    lda.b w_pad
+    and #$2000                  ; with Select, the pages turn
+    beq view_pans
+    pla
+    bra view_sideways
+view_pans:
+    lda.b w_screen              ; where that is
+    dec
+    ldx #0
+view_row:
+    cmp.b w_across
+    bcc has_row
+    sbc.b w_across
+    inx
+    bra view_row
+has_row:
+    sta.b w_column
+    stx.b w_row
+    pla
+    bit #$0100
+    beq not_right
+    inc.b w_column
+not_right:
+    bit #$0200
+    beq not_left
+    dec.b w_column
+not_left:
+    bit #$0400
+    beq not_down
+    inc.b w_row
+not_down:
+    bit #$0800
+    beq not_up
+    dec.b w_row
+not_up:
+    lda.b w_column
+    cmp.b w_across
+    bcs view_none               ; past the edge, either one
+    lda.b w_row
+    cmp.b w_down
+    bcs view_none
+    tax
+    lda.b w_column
+    inc
+view_rows:
+    dex
+    bmi has_screen
+    clc
+    adc.b w_across
+    bra view_rows
+has_screen:
+    cmp.b w_last
+    beq view_none
+    sta.b w_screen
+    jmp view_load
+view_whole:
+    bit #$8000
+    bne view_over
+    bit #$0080
+    beq view_turns
+    lda.b w_across
+    beq view_none               ; this has none
+    lda #1
+    sta.b w_screen
+    jmp view_load
+view_turns:                     ; the page before, or the next: with L and R too
+    bit #$0030
+    bne view_which
+view_sideways:
+    bit #$0300
+    beq view_ends               ; up and down are a box's
+view_which:
+    bit #$0110
+    beq view_before
+    ldx.b w_page
+    lda.b w_kind
+    bne next_page
+    cpx #3                      ; a box goes round and round: front, right, back, left
+    bcc next_page
+    ldx #-1
+next_page:
+    inx
+    cpx.b w_pages
+    bcc view_page
+    lda.b w_kind
+    cmp #3                      ; screenshots too
+    bne view_nothing
+    ldx #0
+    bra view_page
+view_before:
+    ldx.b w_page
+    lda.b w_kind
+    bne page_before
+    cpx #4
+    bcs to_front
+    cpx #0
+    bne page_before
+    ldx #4
+page_before:
+    dex
+    bpl view_page
+    cmp #3
+    bne view_nothing
+    ldx.b w_pages
+    dex
+    bra view_page
+to_front:
+    ldx #0
+view_page:
+    cpx.b w_page
+    beq view_nothing
+    stx.b w_page
+    lda.b w_screen
+    beq view_same_way
+    lda #1
+    sta.b w_screen
+view_same_way:
+    jmp view_load
+view_none:
+view_nothing:
+    lda.b w_lit                 ; or it was not all there yet
+    bne view_stays
+    jmp view_load
+view_stays:
+    jmp view_wait
+view_ends:
+    ldx.b w_kind
+    bne view_nothing
+    bit #$0c00
+    beq view_nothing
+    ldx #4                      ; up shows the top and down the underside, and back
+    bit #$0800
+    bne view_end
+    inx
+view_end:
+    lda.b w_page
+    cmp #4
+    bcc view_page
+    bra to_front
+
+view_over:                      ; the Game Boy's turn, for as long as it may need to see it, and then all from the start
+    sep #$20
+    .a8
+    lda #$80
+    sta $2100
+    stz $420c
+    rep #$20
+    jsr our_part
+    .a16
+    sep #$20
+    ldx #20
+view_lets_go:
+    jsr next_frame
+    .a8
+    dex
+    bne view_lets_go
+    jmp start
+
+view_send:                      ; channel 0, from bank 7f
+    .a16
+    sep #$20
+    lda #$7f
+    sta $4304
+    lda #1
+    sta $420b
+    rep #$20
+    rts
+view_fetch:                     ; a
+    .a16
+    sta.b w_new
+    xba
+    eor.b w_new
+    and #$00ff
+    beq view_twice
+    lda.b w_new
+    jmp fetch
+view_twice:                     ; raw buttons, on both pads
+    lda.b w_new
+    eor #$6000
+    jmp fetch
+view_buttons:
+    .a16
+    sep #$20
+view_busy:                      ; they are read as the time between frames starts: after that
+    lda $4212
+    bmi view_busy
+    rep #$20
+    lda.b w_pad
+    eor #$ffff
+    and $4218
+    sta.b w_new
+    lda $4218
+    sta.b w_pad
+    lda.b w_new
+    rts
+halves:
+    db 112,0,1,4,0

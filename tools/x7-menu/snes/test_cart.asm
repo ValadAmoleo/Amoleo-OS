@@ -23,7 +23,9 @@ failed:
 turn:                           ; ours: what was asked for last was a shelf, a game to start or a menu
     ld a,[shelf_start]
     cp 2
-    jr z,texts
+    jp z,texts
+    cp 3
+    jr z,views
     or a
     ld a,$12
     jr z,send
@@ -40,6 +42,19 @@ gone:
 send:
     call send_now
     jr turn
+views:                          ; the box and the manual, in turn, as snes/view_part.asm has them on the card
+    xor a
+    ld [shelf_start],a
+    ld a,[shelf_view]
+    xor 1
+    ld [shelf_view],a
+    ld a,$1b
+    call send_now
+    ld a,$a5                    ; the SNES starts again
+    ld [link_now],a
+    ld a,$5a
+    ld [link_now+1],a
+    jp failed
 texts:                          ; screens of text one after another, B back to the shelf
     xor a
     ld [shelf_start],a
@@ -124,10 +139,56 @@ copy_two:
     jr nz,from_sector
     ret
 
+view_more:                      ; the next 10 sectors
+    ld a,[view_at]
+    ld l,a
+    ld a,[view_at+1]
+    ld h,a
+view_ten:
+    ld de,$8000
+    ld b,10
+    call from_sector
+    ld a,l
+    ld [view_at],a
+    ld a,h
+    ld [view_at+1],a
+    ret
+view_open:                      ; the bc'th picture: where it is, is in a sector at VIEWS
+    ld a,b
+    and 7
+    ld b,a
+    push bc
+    ld hl,VIEWS
+    ld de,$8000
+    ld b,1
+    call from_sector
+    pop bc
+    ld a,[shelf_view]           ; the manual's after the box's 64
+    or a
+    ld hl,$8000
+    jr nz,view_box
+    ld l,128
+view_box:
+    add hl,bc
+    add hl,bc
+    ld a,[hl+]
+    ld h,[hl]
+    ld l,a
+    or h
+    jr nz,view_ten
+    jp the_shelf
 supply:
     ld a,b
+    cp $58
+    jr z,view_more
+    and $f8
+    cp $50
+    jr z,view_open
+    cp $30
+    jr z,view_open
+    ld a,b
     cp $70
-    jr z,not_game
+    jp z,not_game
     and $f0
     cp $60
     jr nz,no_pick
@@ -156,8 +217,25 @@ starts:
     ld a,c
     ld [shelf_picked],a
     jr the_shelf
+is_view:
+    call the_shelf              ; the tiles are to be zeros
+    xor a
+    ld [head+4],a
+    ld [head+6],a
+    ld a,[shelf_view]
+    xor 1
+    ld [head+2],a
+    ret
 not_game:
     ld a,c
+    cp $1b
+    jr z,is_view
+    cp $18                      ; Select, held
+    jr nz,no_views
+    ld a,3
+    ld [shelf_start],a
+    jp the_shelf
+no_views:
     cp $12
     jr c,two_shelves
     cp $14                      ; B: from the versions

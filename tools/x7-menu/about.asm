@@ -59,10 +59,6 @@ read_page:
     ld [pages],a
     ld a,[hl+]
     ld b,a
-    ld a,[store_first]
-    cp $d5
-    jr z,no_pictures        ; the SNES version shows none yet: snes_part.py
-    ld a,b
     sub $31
     cp 9
     jr nc,no_pictures
@@ -181,6 +177,11 @@ left:
     jp $217a
 
 picture:                    ; a = which, from 0
+    ld b,a
+    ld a,[store_first]
+    cp $d5
+    ld a,b
+    jr z,snes_picture
     add 200
     ld [$d5bc],a
     ld a,[viewing]
@@ -204,6 +205,10 @@ picture_wait:
     call far
     ld e,c
     jr pressed_one
+snes_picture:               ; snes/view_part.asm has them, and goes back to the shelf
+    ld [$d5bc],a
+    ld b,VIEW_SECTORS
+    jp run_part
 put_back:                   ; the screen as the menus have it, after a picture
     ld a,[viewing]
     or a

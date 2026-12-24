@@ -138,4 +138,7 @@ def made(job: tuple) -> dict[str, bytes]:
     pictures = [fitted(p, system) for p in map(opened, mine[:most]) if p] if mine else choose(titles, plays, system, most, grey)
     if not pictures:
         return {}
-    return x7_files(pictures) if x7 else {".pic": slot_file(pictures)}
+    if not x7:
+        return {".pic": slot_file(pictures)}
+    import x7_snes_view
+    return x7_files(pictures) | x7_snes_view.shot_files(pictures)       # those are in folders, for SNES mode

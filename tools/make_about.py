@@ -362,8 +362,13 @@ def main() -> int:
             for old in out.glob("PAGE20[1-9]?.BIN") if out.is_dir() else ():
                 if old.name not in pictures:
                     old.unlink()
-            pictures = {out / name: data for name, data in pictures.items()}
-            pictures[out / "GAMEINFO.TXT"] = x7_file(about, len(pictures) // 3)
+            snes = root / "MANUALS" / "SNES" / out.name           # SNES mode's: each in a folder of its own
+            for old in snes.glob("PAGE20[1-9]/SCREEN00.BIN") if snes.is_dir() else ():
+                if f"{old.parent.name}/{old.name}" not in pictures:
+                    old.unlink()
+            shown = sum("/" in name for name in pictures)
+            pictures = {(snes if "/" in name else out) / name: data for name, data in pictures.items()}
+            pictures[out / "GAMEINFO.TXT"] = x7_file(about, shown)
         else:
             out = root / "ABOUT" / system
             if not pictures:
@@ -372,6 +377,7 @@ def main() -> int:
             pictures[out / (stem + ".txt")] = slot_file(about)
         out.mkdir(parents=True, exist_ok=True)
         for path, data in pictures.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
     print(f"{len(ready)} of {len(games)} games, {pictured} with screenshots")
     for note in notes.values():

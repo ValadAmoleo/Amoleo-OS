@@ -12,6 +12,12 @@ ours:                           ; e = the button
     ld a,b
     cp $a5                      ; as the SNES starts, for the letters and consoles
     jr z,starting
+    ld b,12                     ; or for About this game, from its Select menu,
+    cp b
+    jp z,run_part
+    ld b,VIEW_SECTORS           ; or its box or manual
+    cp $58
+    jp z,run_part
     cp $5a                      ; or as it is to stop
     jr nz,running
     ld a,$1a

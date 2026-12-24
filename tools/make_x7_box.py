@@ -43,6 +43,7 @@ import numpy as np
 from PIL import Image
 
 import gbc_art
+import x7_snes_view
 
 FACES = {"F": "front", "R": "right", "B": "back", "L": "left", "T": "top", "U": "bottom"}
 SCREEN_W, SCREEN_H, TILES, GRID, ZOOM_WIDTH = 160, 144, 360, 5, 480
@@ -331,12 +332,19 @@ def main() -> None:
     made["TURNDATA"] = turn_data(faces)
     made["TURNGREY"] = turn_grey(faces)
     made["TURNFLAT"] = turn_data(faces, 16)          # for when the line colours are off
+    snes = {}                                        # for SNES mode
+    for page, face in enumerate((faces[letter] for letter in FACES), 1):
+        views, grid = x7_snes_view.screens(face)
+        if face.info.get("missing"):
+            views, grid = views[:1], (0, 0)
+        snes.update(x7_snes_view.page_files(page, len(FACES), views, grid))
     for game in games:
         folder = args.output / "SYSTEM/SLOT/BOXES/X7" / gbc_art.file_name(game)[:8]
         folder.mkdir(parents=True, exist_ok=True)
         for name, data in made.items():
             (folder / f"{name}.BIN").write_bytes(data)
-        print(f"{game}: {len(made)} files")
+        x7_snes_view.write([args.output / "SYSTEM/SLOT/BOXES/SNES" / folder.name], snes)
+        print(f"{game}: {len(made) + len(snes)} files")
 
 
 if __name__ == "__main__":

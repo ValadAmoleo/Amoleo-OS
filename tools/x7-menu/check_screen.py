@@ -959,6 +959,90 @@ def super_game_boy_snes(colour):
     assert 0xdfff - c.low < 1400, f'{0xdfff - c.low} bytes of stack'
 
 
+def super_game_boy_snes_pictures(colour):
+    """SNES mode's box, manual and About this game: the files the SNES asks for, and the shelf again after each."""
+    import x7_snes
+    card, slot = tree({'GB': {'Backups': ['Tetris', 'Wario Land']}}, sgb=True), None
+    slot, name = card['SYSTEM']['SLOT'], gbc_art.file_name('Tetris')[:8]
+
+    def picture(n, blocks=1):
+        return b''.join(x7_snes.balanced(b'AO' + bytes(14) + bytes([n, block]) * 2552) for block in range(blocks))
+    long = {'SCREEN00.BIN': picture(1, 3), 'SCREEN06.BIN': picture(2)}
+    slot['BOXES'] = {'X7': {name: {'SHADESFZ.BIN': bytes(8192)}}, 'SNES': {name: {'PAGE001': long, 'PAGE006': {'SCREEN00.BIN': picture(3)}}}}
+    slot['MANUALS'] = {'X7': {name: {'MANPAGES.BIN': bytes([1, 1]) + bytes(510), 'GAMEINFO.TXT': b'12\nTetris\nBlocks fall.\0'.ljust(512, b'\0')}},
+                       'SNES': {name: {'PAGE011': {'SCREEN00.BIN': picture(4)}, 'PAGE200': {'SCREEN03.BIN': picture(5)}, 'PAGE202': {'SCREEN00.BIN': picture(6)}}}}
+    whole, done = snes_file.file()[0], []
+
+    def starts(c):
+        for n in range(4):
+            block = yield from c.ask(0x7000 + n)
+            assert block[128:5120] == whole[(8 + 10 * n) * 512 + 128:(18 + 10 * n) * 512], f'part {n} of the file'
+        _same(link_sim.words((yield from c.expect(link_sim.SHELF, link_sim.LET_GO))), 'GB - Backups')
+
+    def choose(c, line):                            # which one is lit, its help tells
+        helps = {'View box art': "Shows the game's box", 'Read manual': "Shows the game's manual", 'About': 'Shows what the game is'}
+        yield from c.ask(0x7017)
+        help_line = (yield from c.screen(('Game Menu', line)))[2]
+        for _ in range(9):
+            if help_line.startswith(helps[line]):
+                break
+            help_line = (yield from c.press(DOWN, 'Game Menu'))[2]
+        else:
+            raise AssertionError(f'{line} was never lit')
+        yield from c.press(A)
+
+    def pictures(c, kind, first, start, files):
+        """files: (what is asked for, the picture that is there or None)"""
+        block = yield from c.expect(0x701b)
+        for _ in range(4):                          # it stays until the SNES has seen it
+            yield
+        _same([int.from_bytes(block[at:at + 2], 'little') for at in (6, 8, 10)], [kind, first, start])
+        for wanted, there in files:
+            block = yield from c.ask(wanted)
+            _same((f'{wanted:04x}', bytes(block[128:5120])), (f'{wanted:04x}', bytes([*there] * 2496) if there else bytes(4992)))
+        c.pads = link_sim.LET_GO
+        for _ in range(20):
+            yield
+        c.pads = link_sim.HELLO
+        for _ in range(8):
+            yield
+        yield from starts(c)
+
+    def script(c):
+        for _ in range(8):
+            yield
+        yield from starts(c)
+        yield from choose(c, 'View box art')
+        yield from pictures(c, 0, 0, 0, [(0x5000, (1, 0)), (0x5801, (1, 1)), (0x5802, (1, 2)), (0x5006, (2, 0)), (0x5008, None), (0x5028, (3, 0)), (0x5000, (1, 0))])
+        yield from choose(c, 'Read manual')
+        yield from pictures(c, 1, 0, 0, [(0x3050, (4, 0)), (0x5000 + 199 * 8 + 3, (5, 0))])
+        yield from choose(c, 'About')
+        yield from c.screen(('Tetris', 'Blocks fall.', '1/3'))
+        yield from c.press(RIGHT)
+        yield from pictures(c, 3, 200, 0, [(0x5000 + 201 * 8, (6, 0))])
+        yield from choose(c, 'About')
+        yield from c.screen(('Tetris', 'Blocks fall.'))
+        yield from c.press(B)
+        yield from c.expect(link_sim.SHELF, link_sim.LET_GO)
+        done.append(True)
+
+    class Shown_(link_sim.Snes, ShownSgb):
+        pass
+    c = Shown_(ROM, Card(card), [], False)
+    c.mem[0xc2b3] = 2
+    c.run(MOUNT)
+    c.sp = 0xdfff
+    c.keys = [START, *[DOWN] * 11, see('SNES mode'), A]
+    c.script = script(c)
+    try:
+        c.run(0xa000)
+    except link_sim.Finished:
+        pass
+    assert done
+    _same((c.wrong, dict(c.dropped)), ([], {}))
+    assert 0xdfff - c.low < 1400, f'{0xdfff - c.low} bytes of stack'
+
+
 def super_game_boy_messages(colour):
     """The OS's warnings and errors are in their usual order, at power on with anything in memory and after a shelf.
     And where the menu's memory can't be written, the shelf is as an original Game Boy has it."""
@@ -2363,7 +2447,7 @@ def together(colour):
 
 box_stepped, box_crossing_stepped, box_nearest_stepped = map(stepped, (box, box_crossing, box_nearest))
 COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file, together]
-GREY_ONLY = [super_game_boy_snes, super_game_boy, super_game_boy_paper, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_starts, super_game_boy_messages]
+GREY_ONLY = [super_game_boy_snes, super_game_boy_snes_pictures, super_game_boy, super_game_boy_paper, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_starts, super_game_boy_messages]
 SCENARIOS += GREY_ONLY
 SCENARIOS += COLOR_ONLY         # an original Game Boy never uses the file
 

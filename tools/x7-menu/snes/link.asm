@@ -42,6 +42,8 @@ wanted:
     cp $70
     jr nz,our_turn
     ld a,[hl]
+    cp $1b
+    jr z,serve
     and $fe
     cp $12
     jr z,serve

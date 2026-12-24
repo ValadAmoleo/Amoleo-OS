@@ -512,16 +512,25 @@ always starts as above.
 - **They take turns.** The SNES's turn is the shelf standing still. A button goes to the Game Boy, whose browser
   does what it always does, and says when it waits again, or that a game starts. So folders, versions and the starting
   of games are the same code. `snes/part.asm` is the menu's end, and `snes_part.py` what it changes in the running browser.
-- In the file it is sector 27 on: the menu's part, then the SNES's program, letters and two consoles (`snes/snes_file.py`).
+- In the file it is sector 30 on: the menu's part, the SNES's program, `snes/part.asm`, the letters, two consoles and the last
+  of the program (`snes/snes_file.py`), and `snes/view_part.asm`. A part starts a multiple of 3 sectors in.
+- **The program is in three pieces**, as `DATA_TRN` only takes 4096 bytes: `panel.asm` (menus, the list of letters, stars, the
+  cartridge's shadow) comes behind the letters, and `versions.asm` and `view.asm` in a block of their own.
+- **A game's versions** are the shelf's five slots nearer to each other, with the file's second, smaller pictures. The chosen one
+  is a row higher. When one starts, its big picture comes into a free slot.
+- **Box art, manuals and screenshots** (`view.asm`) have all of the SNES: 512 by 224 in high resolution, 8 palettes of 15
+  colours, made by `x7_snes_view.py`. The top 14 rows and the bottom 14 have 1024 tiles each, changed over by HDMA. A
+  picture is up to 12 blocks, about a second in Mesen. Nothing of the shelf runs meanwhile, and leaving starts both programs again.
 - The art is in `CARTS/SNES`: `x7_snes.py` makes it, and says what is in a file. A game without one has the plain cartridge.
 - **Starting a game** restarts the SGB, as above, but from `shelf.asm`: it plays the insertion, and waits for the first packet
   of the Game Boy's own start.
-- Controls: Left and Right, Up and Down for the shelves, A, B back from versions, Y the other console, and Start, which
-  restarts the SGB to go back to the usual menu.
+- The badges are drawn into the picture by the converter, not by `x7_icons.py` alone: convert a game again when its tags change.
+- Controls: as the GBA menus, and Y for the other console. SNES mode in the Start menu again goes back to the usual menu. A
+  picture: A zooms, Left and Right or L and R turn the page or the box, Up and Down show a box's top and underside, and B goes back.
 - An SGB only takes commands when it saw a game made for it as it started. The restart shows it the game that starts, so
   after one that isn't, there is no SNES mode, and no border, until the console's Reset. The menu then stays as it was.
-- Not there yet: the icons, favourites, the list of letters, the Start and Select menus, box art, manuals and
-  About this game.
+- Not there yet: the box in 3D (its sides are flat pictures, one after another), moving smoothly over a zoomed picture, the
+  versions opening out from the cartridge, and About this game's text is as narrow as the Game Boy's.
 - `shelf.asm` has run in Mesen with both SGBs' system ROMs, with `snes/test_cart.asm` in place of the menu, as Mesen has no
   EverDrive. The menu's end has run in `check_screen.py` with `snes/link_sim.py` in place of the SNES. The two have never
   run together, and neither on hardware. With those ROMs the restart works with `$FE` or `$FF`.

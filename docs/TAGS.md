@@ -60,7 +60,7 @@ The file is named for a country: `Japan`, `USA`, `Europe`, `Germany`, `France`, 
 
 The Game Boy Player symbol only shows when **Settings > Appearance > Game Boy Player** is on.
 
-The GB X7 has no Game Boy Advance or Game Boy Player symbols, and leaves out the Game Boy Color one on an original Game Boy, as they are no use there. Icons made before this change need `x7_icons.py` run again.
+The GB X7 has no Game Boy Advance or Game Boy Player symbols, and leaves out the Game Boy Color one on an original Game Boy, as they are no use there. Icons made before this change need `x7_icons.py` run again. In SNES mode, on a Super Game Boy, the badges are the GBA ones and part of the cartridge's picture, so convert the artwork again instead.
 
 A symbol is crossed out when the cartridge cannot provide the feature: red if the game needs it, amber if the game plays without it.
 

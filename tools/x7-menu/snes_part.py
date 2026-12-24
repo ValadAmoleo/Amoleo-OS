@@ -8,7 +8,8 @@ CHANGES = (
     ('waited', 'push de\n ld c,6\n call far9\n pop de', 'ld c,19\n call far6\n ret'),        # and an A of its own
     ('about_game', 'ld b,12', 'ld b,PART_SECTORS'),
     ('help_placed', 'ld de,$c299\n ld a,20', 'jp tilt_show'),
-    ('to_view', 'call hash_game', 'ret'),                          # the box and manual are not for this yet
+    ('to_view', 'call hash_game', 'jp snes_view'),                 # snes/view_part.asm has the box and manual
+    ('view_run', 'ld c,19\n jp far6', 'jp snes_about\n nop\n nop'),
     ('wait_frame', 'ld a,[$c135]', 'jp $09c1'),                   # no colours, title or dot to keep up
     ('way', 'db "X7  "', 'db "SNES"'),
     ('way_here', 'call dir_look', 'call dir_look'),                # sgb_screen.py has it look elsewhere too
@@ -111,26 +112,37 @@ snes_put:                       ; a at hl, and to the sum bc
     ret nc
     inc b
     ret
+snes_view:                      ; `about_game` runs snes/part.asm now, which goes on to the one that is in f3
+    call hash_game
+    ret nz
+    ld a,$58
+    jr snes_on
+snes_about:
+    ld a,$0c
+snes_on:
+    ldh [$f3],a
+    ld c,19
+    jp far6
 """
 
 
 def changes(patched, symbols, at_of, sectors):
     """(what to write, what puts it back), each [(part, address, bytes)]."""
     there, back = [], []
-    for label, old, new in CHANGES:
-        part, at = at_of(label)
-        was, code = (assemble(text, symbols[label], {**symbols, 'PART_SECTORS': sectors})[0] for text in (old, new))
-        found = patched.find(was, at, at + 100)
-        assert found >= 0, f'{label}: {old} is not there'
-        assert len(code) <= len(was), label
-        address = symbols[label] + found - at
-        there.append((part, address, code))
-        back.append((part, address, patched[found:found + len(code)]))
     part, at = at_of('tilt_show')               # a box that is turned, which this has no use for
     code, found = assemble(HELP, symbols['tilt_show'], symbols)
     assert len(code) <= symbols['set_up'] - symbols['tilt_show'], f'{len(code)} bytes'
     there.append((part, symbols['tilt_show'], code))
     back.append((part, symbols['tilt_show'], patched[at:at + len(code)]))
+    for label, old, new in CHANGES:
+        part, at = at_of(label)
+        was, code = (assemble(text, symbols[label], {**symbols, **found, 'PART_SECTORS': sectors})[0] for text in (old, new))
+        place = patched.find(was, at, at + 100)
+        assert place >= 0, f'{label}: {old} is not there'
+        assert len(code) <= len(was), label
+        address = symbols[label] + place - at
+        there.append((part, address, code))
+        back.append((part, address, patched[place:place + len(code)]))
     code = assemble(FLUSH, symbols['store_first'], {**symbols, **found})[0]
     assert len(code) <= 97 and code[0] == 0xd5, f'{len(code)} bytes'
     there.append((4, symbols['store_first'], code))

@@ -344,6 +344,48 @@ class ConverterTests(unittest.TestCase):
         self.assertEqual(x7_icons.plain_name('Tetris [3DS eShop] [Rev A]'),'Tetris [Rev A]')
         self.assertEqual(x7_icons.plain_name('[Japan]',True),'Original')
 
+    def test_x7_snes_carts(self):
+        import x7_snes as s
+        plain=Image.new('RGBA',(96,104),(120,120,120,255));panel=(13,30,70,60)
+        data,look=s.encode(plain,(71,35));self.assertEqual((len(data),data[:2],tuple(data[12:14])),(5120,b'AO',(71,35)))
+        self.assertEqual(sum(int.from_bytes(data[i:i+2],'little') for i in range(0,5120,2))&0xffff,0)
+        def changed(*tags):
+            a,b=plain.convert('RGB'),s.badged(plain.copy(),panel,*tags).convert('RGB')
+            return {(x,y) for y in range(104) for x in range(96) if a.getpixel((x,y))!=b.getpixel((x,y))}
+        none,flag,store,link=changed((),None,()),changed((2,),None,()),changed((),'3DS',()),changed((),None,('link',))
+        self.assertEqual(none,set());self.assertTrue(flag and store and link);self.assertFalse(flag&store|store&link|flag&link)
+        self.assertEqual(changed((2,),'3DS',('link',)),flag|store|link)
+        self.assertEqual(changed((),None,('colour',)),set())
+
+    def test_x7_snes_screens(self):
+        import random,x7_snes_view as v,make_x7_manual as m
+        def words(data,at,n):return [int.from_bytes(data[at+i*2:at+i*2+2],'little') for i in range(n)]
+        def shown(file):                        # the picture as the SNES has it
+            for at in range(0,len(file),5120):self.assertEqual((file[at:at+2],sum(words(file,at,2560))&0xffff),(b'AO',0))
+            data=b''.join(file[at+128:at+5120] for at in range(0,len(file),5120));self.assertEqual(data[3],len(file)//5120)
+            top,bottom=words(data,4,2);self.assertLessEqual(max(top,bottom),448*64)
+            colours,out=words(data,64,128),Image.new('RGB',(512,224))
+            for n,cell in enumerate(words(data,320,896)):
+                self.assertFalse(cell&0xe001)
+                for half in range(2):
+                    tile=data[2112+(top if n>=448 else 0)+((cell&1023)+half)*32:][:32]
+                    for y in range(8):
+                        for x in range(8):
+                            c=sum((tile[[y*2,y*2+1,16+y*2,17+y*2][p]]>>7-x&1)<<p for p in range(4))
+                            c=colours[(cell>>10)*16+c] if c else 0
+                            out.putpixel((n%32*16+half*8+x,n//32*8+y),tuple(round((c>>s&31)*255/31) for s in (0,5,10)))
+            return out
+        r=random.Random(4);noise=Image.new('RGB',(512,224));noise.putdata([(r.randrange(256),)*3 for _ in range(512*224)])
+        half=Image.new('RGB',(512,224));half.paste((255,0,0),(0,0,200,50));half.paste((0,0,255),(300,100,512,224))
+        for picture in (noise,half):
+            file,look=v.encode(picture,3,(2,1));self.assertEqual(file[128:131],bytes((3,2,1)));self.assertEqual(shown(file).tobytes(),look.tobytes())
+        self.assertEqual(look.tobytes(),half.tobytes());self.assertLess(len(file),len(v.encode(noise)[0]))
+        for size,page,grid in (((300,300),False,(2,3)),((30,300),False,(1,3)),((300,30),False,(2,1)),((200,300),True,(2,3)),((200,900),True,(1,3))):
+            views,found=v.screens(Image.new('RGB',size,'red'),page);self.assertEqual((found,len(views)),(grid,1+grid[0]*grid[1]));self.assertEqual({i.size for i in views},{(512,224)})
+        folder=self.base/'X7/12345678';self.assertEqual(m.write((Image.new('RGB',(40,60),c) for c in ('red','blue')),[folder]),2)
+        made=self.base/'SNES/12345678';self.assertEqual(sorted(f.relative_to(made).as_posix() for f in made.rglob('*.BIN')),[f'PAGE00{p}/SCREEN0{n}.BIN' for p in (1,2) for n in range(7)])
+        self.assertEqual((made/'PAGE002/SCREEN00.BIN').read_bytes()[128],2)
+
     def test_x7_box_turning_files(self):
         import make_x7_box as b
         sizes=dict(F=(280,280),R=(48,280),B=(280,280),L=(48,280),T=(280,48),U=(280,48))
@@ -463,7 +505,9 @@ class ConverterTests(unittest.TestCase):
         run('--screenshots','0');self.assertFalse((about/'Blocks.pic').exists())
         run('--target','x7');x7=made/'SYSTEM/SLOT/MANUALS/X7'/gbc_art.file_name('Blocks')[:8]
         self.assertEqual(sorted(f.name for f in x7.iterdir()),['GAMEINFO.TXT']+[f'PAGE20{n}{m}.BIN' for n in (1,2) for m in 'CGS']);self.assertEqual((x7/'GAMEINFO.TXT').read_bytes()[:3],b'12\n')
-        (x7/'PAGE001C.BIN').write_bytes(b'manual');run('--target','x7','--screenshots','1');self.assertEqual(sorted(f.name for f in x7.iterdir()),['GAMEINFO.TXT','PAGE001C.BIN']+[f'PAGE201{m}.BIN' for m in 'CGS'])
+        def snes():return sorted(f.parent.name for f in (made/'SYSTEM/SLOT/MANUALS/SNES'/x7.name).glob('*/SCREEN00.BIN'))
+        self.assertEqual(snes(),['PAGE201','PAGE202'])
+        (x7/'PAGE001C.BIN').write_bytes(b'manual');run('--target','x7','--screenshots','1');self.assertEqual(sorted(f.name for f in x7.iterdir()),['GAMEINFO.TXT','PAGE001C.BIN']+[f'PAGE201{m}.BIN' for m in 'CGS']);self.assertEqual(snes(),['PAGE201'])
 
 if __name__=='__main__':
     runner=unittest.main(verbosity=2,exit=False)
