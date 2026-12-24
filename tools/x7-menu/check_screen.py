@@ -1008,6 +1008,9 @@ def super_game_boy_snes_pictures(colour):
         for _ in range(4):                          # it stays until the SNES has seen it
             yield
         _same([int.from_bytes(block[at:at + 2], 'little') for at in (6, 8, 10)], [kind, first, start])
+        if not kind:
+            block = yield from c.ask(0x7004)
+            assert block[128:5120] == whole[48 * 512 + 128:58 * 512], 'box.asm'
         for wanted, there in files:
             block = yield from c.ask(wanted)
             _same((f'{wanted:04x}', bytes(block[128:5120])), (f'{wanted:04x}', bytes([*there] * 2496) if there else bytes(4992)))

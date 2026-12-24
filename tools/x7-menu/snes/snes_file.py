@@ -15,7 +15,7 @@ from asm816 import assemble as assemble_snes    # noqa: E402
 RAM = {'link_now': 0xd800, 'head': 0xd810, 'head_words': 0xd818, 'shelf_games': 0xd8a0, 'shelf_picked': 0xd8a1, 'shelf_first': 0xd8a2, 'shelf_start': 0xd8a3, 'shelf_star': 0xd8a4, 'shelf_versions': 0xd8a5, 'shelf_big': 0xd8a6, 'shelf_view': 0xd8a7, 'view_at': 0xd8a8, 'view_first': 0xd8aa}
 
 
-PROGRAM, MORE_AT = 4096, 1280
+PROGRAM, MORE_AT, BLOCK = 4096, 1280, x7_snes.SIZE
 SOURCES = 'shelf.asm', 'panel.asm', 'versions.asm', 'view.asm', 'pan.asm', 'box_start.asm', 'box.asm'      # sent with DATA_TRN, what comes with the letters, a block of its own, and another
 
 

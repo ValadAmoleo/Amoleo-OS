@@ -48,8 +48,9 @@ hex_digit:
 digit:
     ld [de],a
     inc de
-from_file:                      ; those are not asked for here
     ret
+from_file:                      ; only box.asm, which is behind this, before any picture
+    jp next_sector
 
 supply:
     ld a,b

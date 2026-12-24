@@ -135,6 +135,7 @@ MODE7 = $1890                   ; how much smaller the picture is than the scree
 B_CLOSE = $1892
 STARTED = $1894
 ZERO_W = $1896
+PRESSED = $1898                 ; what has been held at any time since the pads were last asked for
 SINES = $1a00                   ; a quarter turn, and 1
 
 org $7e2000
@@ -436,10 +437,12 @@ box_pads:
     bcs box_pads
     lda $4218
     sta.b b_held
+    tsb PRESSED
     lda.b b_was
     eor #$ffff
-    and.b b_held
+    and PRESSED
     sta.b b_new
+    stz PRESSED
     lda.b b_held
     sta.b b_was
     rts
@@ -1694,6 +1697,12 @@ group:
     beq group_same
     inc.b b_frames
 group_same:
+    lda $4212
+    lsr
+    bcs group_pads
+    lda $4218
+    tsb PRESSED
+group_pads:
     lda.b g_x
     ora.b b_step
     inc
@@ -2559,10 +2568,7 @@ no_places:
     sta.b b_tile                ; the first is empty
     stz.b b_strip
 sharp_strip:
-    lda $4212                   ; a button, and it is off again
-    lsr
-    bcs sharp_goes_on
-    lda $4218
+    lda PRESSED                 ; a button, and it is off again
     and #$8fb0
     beq sharp_goes_on
     rts
