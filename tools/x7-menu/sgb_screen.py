@@ -180,9 +180,11 @@ sgb_pulse:
 """
 
 COLOUR = """
-sgb_call:                   ; e = 1 to go grey, 0 when the theme has set BGP
+sgb_call:                   ; e = 1 to go grey, 2 when a game is about to start, 0 when the theme has set BGP
     dec e
     jp z,sgb_grey
+    dec e
+    jp z,sgb_start
     ldh a,[$47]
     cp $23
     ld hl,sgb_dark
@@ -355,6 +357,48 @@ sgb_packets:
     db 1,$ff,$7f,0,0,0,0,0,0
 """
 
+# What the SNES in it is given to run when a game starts, at 00:1800, which its own system leaves alone. An SGB looks
+# at a game's name for its colours, and puts its border up, only when it starts itself: so it is started again, once
+# the cartridge has the game in place. A jump there is not the console's reset, which starts the sound chip again too,
+# and its system would wait for that for ever. It is asked to; if it does not answer, the SGB carries on as it was.
+RESTART_AT = 0x1800
+RESTART = bytes.fromhex(''.join(line.split(';')[0] for line in """
+08 e2 30            ; php, sep #$30         8 bit registers
+8b 4b ab            ; phb, phk, plb         in bank 0
+a9 fe 8d 40 21      ; lda #$fe, sta $2140   the sound chip: back to waiting for its program
+a2 10               ; ldx #16               frames. The cartridge resets the Game Boy in the first, which takes 23 more
+2c 12 42 30 fb      ; bit $4212, bmi        until the picture starts
+2c 12 42 10 fb      ; bit $4212, bpl        until it ends
+ca d0 f3            ; dex, bne
+ad 41 21 c9 bb      ; lda $2141, cmp #$bb   what it says while it waits
+d0 13               ; bne                   to the last line
+9c 00 42 9c 0c 42   ; stz $4200, stz $420c  no interrupts and no HDMA
+9c 00 17            ; stz $1700             one of the marks that tell it this is not the first start
+a9 8f 8d 00 21      ; lda #$8f, sta $2100   the picture off
+38 fb 6c fc ff      ; sec, xce, jmp ($fffc)
+ab 28 60            ; plb, plp, rts
+""".splitlines()))
+RESTART_PACKETS = (len(RESTART) + 10) // 11
+START = """
+sgb_start:                  ; in place of the OS's last empty screen before it hands over to the game
+    call $217a
+    call $09cc
+    call sgb_rest
+    ld hl,sgb_restart
+    ld b,""" + str(RESTART_PACKETS) + """
+sgb_start_one:
+    push bc
+    call sgb_put
+    call sgb_rest
+    pop bc
+    dec b
+    jr nz,sgb_start_one
+    jp sgb_send             ; and it runs: the OS has 16 frames
+sgb_restart:                ; DATA_SND, eleven bytes each, and JUMP
+""" + ''.join(f"""    db $79,{RESTART_AT + n & 255},{RESTART_AT + n >> 8},0,11,{','.join(map(str, RESTART[n:n + 11].ljust(11, bytes(1))))}
+""" for n in range(0, len(RESTART), 11)) + f"""    db $91,{RESTART_AT & 255},{RESTART_AT >> 8},0,0,0,0,0,0,0,0,0,0,0,0,0
+"""
+
 LOOK = """
 sgb_paper:
     ldh [$47],a
@@ -398,7 +442,7 @@ STOPS = f"""
 CHANGES = (
     ('store_first', 0, None, FLUSH), ('paint_blank', 0, None, BAND + RISEN + SEND), ('pocket_map', 0, None, SHELF),
     ('band', 0, None, DATA), ('to_vram', 0, None, FETCH), ('console_cell', 0, None, LOOK),
-    ('map_row', 0, None, COLOUR), ('turn_colour', 0, None, SENDING),
+    ('map_row', 0, None, COLOUR), ('turn_colour', 0, None, SENDING), ('put_attrs', 0, None, START),
     ('stops', 0, None, STOPS),
     ('footer', 5, 'call console', 'call sgb_shelf'),
     # stops_on, for a picture: the title's stop puts both the map and the tiles back
@@ -421,9 +465,10 @@ CHANGES = (
 )
 ROOM = {'store_first': 100, 'pocket_map': 19, 'paint_blank': 'blank_now', 'stops': 'stops_off', 'band': 'blank_below',
         'to_vram': 'plain_centre', 'console_cell': 'console_colours',
-        'map_row': 170, 'turn_colour': 'draw_step'}
+        'map_row': 170, 'turn_colour': 'draw_step', 'put_attrs': 'face_bases'}
 # and in the OS's own code: (where, what is there, what goes there)
-STOCK = (0x09cc, 'ld bc,$9800', 'jp sgb_flush'), (0x217a, 'ld hl,$c2af', 'jp sgb_clear')
+STOCK = ((0x09cc, 'ld bc,$9800', 'jp sgb_flush'), (0x217a, 'ld hl,$c2af', 'jp sgb_clear'),
+         (0x1a89, 'call $217a\n call $09cc\n call $09c1', 'ld e,2\n ld c,2\n call far\n nop\n nop'))     # the game is loaded
 
 
 def changes(patched, symbols, at_of):
@@ -461,6 +506,7 @@ def changes(patched, symbols, at_of):
         ring[n:n + 2] = (int.from_bytes(ring[n:n + 2], 'little') + 96).to_bytes(2, 'little')
     out.append((part, symbols['places'], bytes(ring)))
     for at, old, new in STOCK:
-        assert patched[at:at + 3] == assemble(old, at)[0], f'{at:04x} is not as it was'
-        out.append((4, at, assemble(new, at, known)[0]))
+        was, code = assemble(old, at)[0], assemble(new, at, known)[0]
+        assert patched[at:at + len(was)] == was and len(code) == len(was), f'{at:04x} is not as it was'
+        out.append((4, at, code))
     return out

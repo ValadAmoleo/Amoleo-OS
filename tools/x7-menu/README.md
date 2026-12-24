@@ -461,8 +461,19 @@ The OS finds an SGB by itself (C2B3: 1 a Game Boy, 2 an SGB, 3 a Color).
 - The border is sent as pictures of tiles, over the letters and the map, while the SGB holds the old picture
   (`MASK_EN`). The letters are made again afterwards.
 - `sgb_sim.py` is the simulated SGB for `check_screen.py`; its `tv` is the whole television picture.
-- Not done: a game without a border of its own still starts inside ours, and in our greys, not in the colours the
-  SGB would pick for it. The icons are in greys.
+- **A game starts with the SGB started again**, or it would keep our border and greys: an SGB looks at a game's name for
+  its colours, and puts its own border up, only when it starts itself. It is why the stock OS needs the console's
+  Reset for them. The OS ends at 0453: it gives the cartridge to the game and waits for that to reset the
+  Game Boy. Just before (1a89), `sgb_start` sends 55 bytes of SNES code (`RESTART`, by `DATA_SND`) and has it run
+  (`JUMP`). It waits 16 frames, in which the Game Boy is still in its boot ROM, and then goes to the SNES's reset
+  vector, whose code holds the Game Boy and starts it once more. So the SGB's logo is seen before every game.
+  - The sound chip isn't reset by that jump, so it is sent back to its boot ROM first (`$FE` to 2140, from Pan Docs).
+    If it does not say it is there, the SGB is left alone, and the game starts in our border as it would have.
+  - The byte cleared at 1700 is one of the marks by which an SGB knows a reset from a power on. After a reset it
+    doesn't look for colours again when the cartridge has not changed. It and the free memory at 1800 are from the
+    notes of nitro2k01's sgb-reset-research, which are from emulators.
+  - A game started after Exit to stock OS does it too.
+- Not done: the icons are in greys.
 - It has only run in the simulator.
 
 ## Original Game Boy

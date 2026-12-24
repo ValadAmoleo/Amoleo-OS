@@ -16,6 +16,7 @@ from emulate import A, B, DISK_WRITE, DOWN, LEFT, MOUNT, RIGHT, SELECT, START, U
 from patch_screen import OS_ENTRIES, SHELF_GAMES, build, companion, filled, restoring, spin                              # noqa: E402
 import about_pictures                                                                           # noqa: E402
 import sgb_art                                                                                  # noqa: E402
+import sgb_screen                                                                               # noqa: E402
 import sgb_sim                                                                                  # noqa: E402
 import make_about                                                                               # noqa: E402
 import help_text                                                                                # noqa: E402
@@ -744,6 +745,56 @@ def super_game_boy_colours(colour):
         _same(c.wrong, [])
     finally:
         globals()['ShownSgb'] = whole
+
+
+class Loaded(Exception):
+    """Far enough: a game is starting."""
+
+
+def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A)):
+    """The console as the OS leaves it to the game. From where it has loaded it: the game here is too small for that."""
+    kind = 'ShownSgb' if sgb else 'Shown'
+    whole = globals()[kind]
+    left = []
+
+    class Started(whole):
+        def step(self, pc):
+            if pc == 0x09cc and any('Loading' in line for line in self.text()):
+                return 0x1a89
+            if pc == 0x047e:                        # it waits there for the cartridge to reset the console
+                left.append(self)
+                raise Loaded
+            return super().step(pc)
+    globals()[kind] = Started
+    try:
+        go(tree(SHELF, sgb=sgb), list(first), colour, sgb=sgb)
+    except Loaded:
+        pass
+    finally:
+        globals()[kind] = whole
+    assert left, 'no game was started'
+    return left[0]
+
+
+def super_game_boy_starts(colour):
+    """A game starts with the SGB started again, so that it has its own colours and border; or as it did, if that can't be."""
+    c = game_started(False, sgb=True)
+    _same(c.wrong, [])
+    _same(c.commands[-6:], [0x0f] * 5 + [0x12])
+    code = bytes(c.snes[at] for at in sorted(c.snes))
+    _same((min(c.snes), code), (sgb_screen.RESTART_AT, sgb_screen.RESTART))
+    _same(c.jumped[0], sgb_screen.RESTART_AT)
+    assert c.frames - c.jumped[1] <= 2, f'the game has the cartridge {c.frames - c.jumped[1]} frames after'
+    _same([line for line in c.text() if line], [])
+    snes = sgb_sim.Snes(c.snes)
+    _same(snes.run(c.jumped[0]), 'reset')
+    _same(snes.wrote, [(0x2140, 0xfe), (0x4200, 0), (0x420c, 0), (0x1700, 0), (0x2100, 0x8f)])
+    assert 15 <= snes.cycles / 357368 <= 17, f'{snes.cycles / 357368} frames'
+    snes = sgb_sim.Snes(c.snes, sound=False)
+    _same((snes.run(c.jumped[0]), snes.wrote), ('back', [(0x2140, 0xfe)]))
+    for colour in (True, False):                    # nothing of it anywhere else
+        c = game_started(colour)
+        _same(bytes(c.mem[0x1a89:0x1a92]).hex(), 'cd7a21cdcc09cdc109')
 
 
 def super_game_boy_messages(colour):
@@ -2026,7 +2077,7 @@ def together(colour):
 
 box_stepped, box_crossing_stepped, box_nearest_stepped = map(stepped, (box, box_crossing, box_nearest))
 COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file, together]
-GREY_ONLY = [super_game_boy, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_messages]
+GREY_ONLY = [super_game_boy, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_starts, super_game_boy_messages]
 SCENARIOS += GREY_ONLY
 SCENARIOS += COLOR_ONLY         # an original Game Boy never uses the file
 
