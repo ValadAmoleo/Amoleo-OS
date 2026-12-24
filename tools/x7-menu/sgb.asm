@@ -14,14 +14,18 @@ swap:                       ; the menu draws itself again afterwards
     call $09cc
     jr show
 start:
+    ld a,$23                ; light on dark, as on a Color: `theme` takes this for Standard
+    ldh [$47],a
     call border
-    call rearrange
     ld hl,greys
     call send
     ld hl,all_one
     call send
     call start_screen       ; the name again
     call $09cc
+    call show
+    ld b,27                 ; and then the shelf's code: sgb_shelf.asm
+    jp run_part
 show:                       ; the picture is live again
     ld hl,unmask
     jp send
@@ -129,41 +133,6 @@ clear:
     ldh [$40],a
     ret
 
-rearrange:                  ; the shelf's code, as an SGB has it: see sgb_screen.py
-    ld hl,$060d             ; as in leave.asm, a blank byte says if this memory can be written
-    inc [hl]
-    ld a,[hl]
-    dec [hl]
-    or a
-    ret nz
-    ld a,[$bd08]
-    push af
-    ld hl,changes
-change:                     ; the part for a000, where, how many and the bytes
-    ld a,[hl+]
-    or a                    ; 0 after the last
-    jr z,changed
-    ld [$bd08],a
-    ld a,[hl+]
-    ld e,a
-    ld a,[hl+]
-    ld d,a
-    ld a,[hl+]
-    ld c,a
-change_byte:
-    ld a,[hl+]
-    ld [de],a
-    inc de
-    dec c
-    jr nz,change_byte
-    jr change
-changed:
-    pop af
-    ld [$bd08],a
-    ld a,1
-    ldh [$fe],a             ; the text's rows in the shelf's order: `sgb_flush`
-    ret
-
 transfer:                   ; what is at 8000 to 8fff, by the command at hl
     push hl
     ld hl,$9800             ; tiles 0 to 255, twenty a row
@@ -249,6 +218,6 @@ tiles_packet:
 map_packet:
     db $a1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 greys:                      ; palettes 0 and 1: the four greys
-    db $01,$ff,$7f,$b5,$56,$4a,$29,0,0,$b5,$56,$4a,$29,0,0,0
+    db $01,$ff,$7f,$4a,$29,$a5,$14,0,0,$4a,$29,$a5,$14,0,0,0
 all_one:                    ; and the whole screen in palette 0
     db $21,1,3,0,0,0,19,17,0,0,0,0,0,0,0,0

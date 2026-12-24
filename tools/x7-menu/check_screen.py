@@ -23,6 +23,7 @@ import gbc_art                                                                  
 import make_x7_box                                                                              # noqa: E402
 import make_x7_manual                                                                           # noqa: E402
 import x7_icons                                                                                 # noqa: E402
+import x7_sgb                                                                                   # noqa: E402
 
 SETTINGS = 0xc135
 FLASH = 0xc136
@@ -89,8 +90,8 @@ def rom():
     SPIN = spin(ROM, SYM)
 
 
-def tree(shelves, versions=None, tags=None, extra=None, registry=True):
-    """shelves: {system: {shelf: [game]}}. A game called "No ..." has no art."""
+def tree(shelves, versions=None, tags=None, extra=None, registry=True, sgb=False):
+    """shelves: {system: {shelf: [game]}}. A game called "No ..." has no art. sgb: with an SGB's colours too."""
     x7, n = {}, 0
     out = {'GBCSYS': {'GBCOS.BIN': b'x' * 1024, 'AMOLEOOS.BIN': MENU}, 'Games': {}, 'SYSTEM': {'SLOT': {'CARTS': {'X7': x7}}}}
     if registry:
@@ -108,6 +109,8 @@ def tree(shelves, versions=None, tags=None, extra=None, registry=True):
                     file = gbc_art.file_name(game)
                     x7.setdefault(file[0], {})[file] = art(n, (tags or {}).get(game, ((), None, ())))
                     n += 1
+    if sgb:
+        out['SYSTEM']['SLOT']['CARTS']['SGB'] = {d: {name: x7_sgb.encode(data)[0] for name, data in files.items()} for d, files in x7.items()}
     out.update(extra or {})
     return out
 
@@ -589,9 +592,9 @@ def bands(c):
 def arranged(c):
     """An SGB's shelf: the name and time, the shelf's name, the cartridge and the title, and nothing else but its icons."""
     rows = [band for band in bands(c) if not 28 <= band[0] <= band[1] < 36]
-    where = [(0, 7), (16, 23), (41, 128), (133, 140)]
+    where = [(0, 7), (16, 23), (40, 127), (133, 140)]
     assert len(rows) == 4 and all(low <= a <= b <= high for (a, b), (low, high) in zip(rows, where)), rows
-    _same(rows[2], (41, 128))
+    _same(rows[2], (40, 127))
 
 
 def super_game_boy_shelf(colour):
@@ -624,7 +627,7 @@ def lettered_menu(c):
 def super_game_boy_moves(colour):
     """The cartridge goes down behind the console in the border, and comes up from there, whole at every step and never gone."""
     from PIL import ImageChops
-    data = tree(SHELF, None, {'Wario Land': ((2,), '3DS', ('link',))})
+    data = tree(SHELF, None, {'Wario Land': ((2,), '3DS', ('link',))}, sgb=True)
     data['GBCSYS'].update({'favourites.bin': bytes(512), 'recentlist.bin': bytes(1024)})
     found, stills, frames = [], [], []
 
@@ -647,10 +650,11 @@ def super_game_boy_moves(colour):
 
     def downs(films):
         """How far down the cartridge is in each frame, or None without one."""
-        still, out = stills[0].crop((40, 41, 120, 129)), []
+        still, out = stills[0].crop((40, 40, 120, 128)), []
         for now in films:
-            out.append(next((d for d in range(103) if not ImageChops.difference(now.crop((40, 41 + d, 120, min(144, 129 + d))), still.crop((0, 0, 80, min(88, 103 - d)))).getbbox()
-                             and (not d or len(now.crop((40, 24, 120, 41 + d)).getcolors()) == 1)), None))
+            seen = len(now.crop((40, 40, 120, 144)).getcolors()) > 1        # and not only the paper
+            out.append(next((d for d in range(104) if seen and not ImageChops.difference(now.crop((40, 40 + d, 120, min(144, 128 + d))), still.crop((0, 0, 80, min(88, 104 - d)))).getbbox()
+                             and (not d or len(now.crop((40, 24, 120, 40 + d)).getcolors()) == 1)), None))
             assert not ImageChops.difference(now.crop((0, 0, 160, 24)), stills[0].crop((0, 0, 160, 24))).getbbox() or out[-1] is None, 'the top changed'
         return out
     whole, globals()['ShownSgb'] = ShownSgb, Watched
@@ -677,6 +681,69 @@ def super_game_boy_moves(colour):
     way = way[first:]
     assert None not in way, f'no cartridge for a frame: {way}'
     assert way == sorted(way, reverse=True) and way[-1] == 0 and len(set(way)) > 14, f'it came up by way of {way}'
+
+
+def idle(frames):
+    """The wait for a button, for that many frames."""
+    def wait(c):
+        for _ in range(frames):
+            c.frame()
+    return wait
+
+
+def super_game_boy_colours(colour):
+    """The game picked has its colours, in the squares it is in, once the shelf is still, whenever a button came before."""
+    white, dark = (0x7fff,), [0x7fff, 10 * 0x421, 5 * 0x421, 0]
+    want = {}
+    for shelf in SHELF.values():
+        for games in shelf.values():
+            for game in games:
+                want[game] = None
+    data = tree(SHELF, None, {'Wario Land': ((2,), '3DS', ('link',))}, sgb=True)
+    files = {name: file for folder in data['SYSTEM']['SLOT']['CARTS']['SGB'].values() for name, file in folder.items()}
+
+    class Strict(ShownSgb):
+        """No colours but on a cartridge that is where they are, or all of a shell's columns."""
+        def frame_done(self):
+            super().frame_done()
+            if set(self.places) - {0}:
+                shell = all(self.places[y * 20 + x] == (1 if 5 <= x < 15 and y >= 5 else 0) for y in range(18) for x in range(20))
+                if not shell:
+                    here = self.picture().crop((0, 40, 160, 128)).tobytes()
+                    assert here == getattr(self, 'still', here), 'it moved with its colours on'
+                    self.still = here
+            else:
+                self.__dict__.pop('still', None)
+
+    def coloured(c):
+        game = next(line for line in c.text()[13:15] if line)
+        file = files[gbc_art.file_name(game)]
+        words = lambda at, n: tuple(int.from_bytes(file[at + i * 2:at + i * 2 + 2], 'little') for i in range(n))
+        _same([tuple(p) for p in c.greys], [tuple(dark), white + words(33 + 9, 3), white + words(49 + 3, 3), white + words(49 + 9, 3)])
+        squares = [file[65 + 6 + n // 4] >> (6 - n % 4 * 2) & 3 for n in range(220)]
+        _same(c.places, [0] * 100 + squares + [0] * 40)
+        assert set(squares) - {0}, 'no colours in the file'
+
+    def plain(c):
+        _same(set(c.places), {0})
+    whole, globals()['ShownSgb'] = ShownSgb, Strict
+    try:
+        c = go(data, [see('Tetris'), idle(40), coloured, RIGHT, idle(40), coloured, START, plain, B, idle(40), coloured, SELECT, plain, B, idle(40), coloured,
+                      DOWN, idle(40), see('Homebrew One'), coloured, *[k for n in range(0, 37, 3) for k in (idle(n), RIGHT)], idle(40), coloured], False, sgb=True)
+        _same(c.wrong, [])
+        card = Card(data)                           # the greys for a light theme, and a game with nothing in the folder
+        c = go(card, [*menu('Appearance', False), RIGHT, see('Light'), idle(6), lambda c: _same(c.greys[0], [0x7fff, 21 * 0x421, 10 * 0x421, 0]), B, B, idle(40),
+                      lambda c: _same((c.greys[0], len(set(c.places)) > 1), ([0x7fff, 21 * 0x421, 10 * 0x421, 0], True))], False, sgb=True)
+        _same(c.wrong, [])
+        name = gbc_art.file_name('Wario Land')
+        del data['SYSTEM']['SLOT']['CARTS']['SGB'][name[0]][name]
+        c = go(data, [idle(40), coloured, RIGHT, see('Wario Land'), idle(40), plain, RIGHT, idle(40), coloured], False, sgb=True)
+        _same(c.wrong, [])
+        del data['SYSTEM']['SLOT']['CARTS']['SGB']      # art from before: greys, as on an original Game Boy
+        c = go(data, [idle(40), plain, arranged, RIGHT, idle(40), plain, arranged], False, sgb=True)
+        _same(c.wrong, [])
+    finally:
+        globals()['ShownSgb'] = whole
 
 
 def super_game_boy_messages(colour):
@@ -721,7 +788,7 @@ def super_game_boy_messages(colour):
     whole, globals()['ShownSgb'] = ShownSgb, Fixed
     old, new = [], []
     try:
-        c = go(tree(SHELF), [see('Tetris'), RIGHT, see('Wario Land'), lambda c: old.append(c.picture().crop((0, 8, 160, 112)).tobytes())], False, sgb=True)
+        c = go(tree(SHELF), [see('Tetris'), *menu('Appearance', False), RIGHT, see('Light'), B, B, RIGHT, see('Wario Land'), lambda c: old.append(c.picture().crop((0, 8, 160, 112)).tobytes())], False, sgb=True)
     finally:
         globals()['ShownSgb'] = whole
     go(tree(SHELF), [RIGHT, lambda c: new.append(c.picture().crop((0, 8, 160, 112)).tobytes())], False)
@@ -1772,7 +1839,7 @@ def rising(colour):
 def lettered(c):
     """Every letter of the OS's text is there, white on black below the heading on a Color, and nothing else is."""
     im = c.picture()
-    paper, ink = ((0, 0, 0), (255, 255, 255)) if c.colour else ((255, 255, 255), (0, 0, 0))
+    paper, ink = ((0, 0, 0), (255, 255, 255)) if c.colour or c.mem[0xff47] == 0x23 else ((255, 255, 255), (0, 0, 0))
     for y in range(3, 18):
         for x in range(20):
             letter = chr(c.mem[0xc145 + y * 20 + x])
@@ -1959,7 +2026,7 @@ def together(colour):
 
 box_stepped, box_crossing_stepped, box_nearest_stepped = map(stepped, (box, box_crossing, box_nearest))
 COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file, together]
-GREY_ONLY = [super_game_boy, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_messages]
+GREY_ONLY = [super_game_boy, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_messages]
 SCENARIOS += GREY_ONLY
 SCENARIOS += COLOR_ONLY         # an original Game Boy never uses the file
 

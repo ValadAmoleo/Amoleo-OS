@@ -20,6 +20,7 @@ import re
 from pathlib import Path
 
 import gbc_art
+import x7_sgb
 
 PALETTE, COUNT, GREY_COUNT, MOST = 142, 150, 151, 16
 STORE, STORE_MARK = 9 * 512 + 0x301, 0x49       # after the line colours: a mark, and at 0x308 the store's palette
@@ -315,6 +316,7 @@ def main():
         new = add(old, *tags)
         if new != old:
             path.write_bytes(new)
+            x7_sgb.renew(path)
             changed += 1
         else:
             same += 1

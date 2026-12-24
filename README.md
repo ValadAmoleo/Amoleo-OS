@@ -196,6 +196,12 @@ This also makes the region flags, source icons and feature symbols from your [ta
 python tools/x7_icons.py --art E:/ --roms E:/Games
 ```
 
+For a Super Game Boy, artwork converted before it was supported needs its colours made once:
+
+```powershell
+python tools/x7_sgb.py --art E:/
+```
+
 Artwork is matched by file name, so convert a renamed game again.
 
 ## Box Art

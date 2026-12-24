@@ -332,6 +332,13 @@ class ConverterTests(unittest.TestCase):
             self.assertEqual({len(first),len(second)},{gbc_art.SIZE})
             self.assertEqual((first[150],art('Zelda')[150]),(5,0))      # flag, 3DS, crossed-out rumble
             self.assertEqual(second[150],5);self.assertNotEqual(first[4320:4576],second[4320:4576])
+            import x7_sgb
+            made={p.relative_to(root/'out/SYSTEM/SLOT/CARTS/X7') for p in (root/'out/SYSTEM/SLOT/CARTS/X7').rglob('*.ART')}
+            self.assertEqual(made,{p.relative_to(root/'out/SYSTEM/SLOT/CARTS/SGB') for p in (root/'out/SYSTEM/SLOT/CARTS/SGB').rglob('*.ART')})
+            sgb,palettes,which=x7_sgb.encode(first)
+            self.assertEqual((len(sgb),sgb[32:34],sgb[49],sgb[65],sgb[142:152]),(2560,b'\x53\x01',9,0x3c,first[142:152]))
+            self.assertEqual((len(which),palettes[0][0]),(110,(0,0,0)));self.assertEqual(sgb,x7_sgb.encode(first)[0])
+            self.assertEqual(sgb[512+0x370:1024],first[512+0x370:1024])
             bare=x7_icons.add(first)
             self.assertFalse(any(bare[142:151]));self.assertEqual(x7_icons.add(bare,(2,),'3DS',('rumble',)),first)
         self.assertEqual(x7_icons.plain_name('Tetris [3DS eShop] [Rev A]'),'Tetris [Rev A]')

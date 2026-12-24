@@ -69,6 +69,17 @@ class Sgb:                                  # goes before a Console
                             self.places[y * 20 + x] = pals >> shift & 3
                         elif edge and what in (1, 4):
                             self.places[y * 20 + x] = pals >> (0 if what == 1 else 4) & 3
+        elif command == 7:
+            x, y, count, down = d[1], d[2], d[3] | d[4] << 8, d[5]
+            if len(d) < 6 + (count + 3) // 4 or down > 1:
+                self.wrong.append(f'{count} squares in {len(d)} bytes')
+            for n in range(count):
+                self.places[y * 20 + x] = d[6 + n // 4] >> (6 - n % 4 * 2) & 3
+                x, y = (x, y + 1) if down else (x + 1, y)
+                if down and y == 18:
+                    x, y = x + 1, 0
+                elif not down and x == 20:
+                    x, y = 0, y + 1
         elif command in (0x13, 0x14):
             if self.pending:
                 self.wrong.append('a transfer during another')
