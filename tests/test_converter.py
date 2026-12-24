@@ -281,6 +281,9 @@ class ConverterTests(unittest.TestCase):
                         face,label=c.compose(platform,'A',None,c.Shell(shape,'8855cc',finish),skeuomorphic=real)
                         usual=c.SPECS[platform][2]
                         self.assertEqual(face.size,(usual[0],heights[shape]) if platform in platforms else usual)
+            for real in (True,False):       # clear plastic has the same outline as solid
+                outline=[c.compose(platforms[-1],'A',None,c.Shell(shape,'8855cc',finish),skeuomorphic=real)[0].getchannel('A').point(lambda v:255*(v>=128)) for finish in ('solid','clear')]
+                self.assertEqual(*(im.tobytes() for im in outline))
             native,panel,small=c.SPECS[shape.upper()]
             # The part that goes in is as wide as an ordinary cartridge's.
             usual,_=c.compose(platforms[-1],'A',None,c.Shell('notched' if shape=='rumble' else 'auto','8855cc','solid'))

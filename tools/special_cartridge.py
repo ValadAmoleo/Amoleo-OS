@@ -3,9 +3,10 @@
 Copyright 2026. GPL-3.0-or-later.
 """
 from functools import lru_cache
-from PIL import Image
+from PIL import Image, ImageChops
 
 SPARKLE = 100
+CLEAR = 150
 
 
 def _ink(tone, colour):
@@ -39,13 +40,18 @@ def _coloured(path, colour, finish, opacity=255):
 def special_face(folder, shape, colour, finish, cover, real):
     """The empty shell on the converter's canvas. `cover` is the battery cover's own colour, if any."""
     name, style = shape.lower(), 'real' if real else 'flat'
-    face = _coloured(folder / f'{name}_{style}.png', colour, finish, 120 if real else 150)
+    face = _coloured(folder / f'{name}_{style}.png', colour, finish, CLEAR)
     door = folder / f'{name}_door_{style}.png'
     if door.is_file():
-        face.alpha_composite(_coloured(door, cover or colour, 'solid' if cover else finish, 120 if real else 150))
+        face.alpha_composite(_coloured(door, cover or colour, 'solid' if cover else finish, CLEAR))
     if finish != 'solid':
         inside = Image.open(folder / f'{name}_inside.png').convert('RGBA')
         inside.alpha_composite(face)
+        # The menus have no see-through pixels: keep the outline of the solid shell.
+        outline = Image.open(folder / f'{name}_{style}.png').getchannel('A')
+        if door.is_file():
+            outline = ImageChops.lighter(outline, Image.open(door).getchannel('A'))
+        inside.putalpha(outline)
         face = inside
     screws = folder / f'{name}_screws.png'
     if screws.is_file():
