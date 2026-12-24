@@ -246,8 +246,8 @@ piece2:
 art:                        ; de = the game's file name
     call open_frame
 
-    call hash_name          ; /GBCSYS/A/<digit>/<djb2 of the name>ART
-    ld hl,741
+    call hash_name          ; SYSTEM/SLOT/CARTS/X7/<digit>/<djb2 of the name>.ART
+    ld hl,512
     add hl,sp
     call open_art
     jp nz,fail
@@ -256,8 +256,7 @@ art:                        ; de = the game's file name
     jp nz,fail
     ld a,$a0                ; palettes 4-7, auto-increment
     ldh [$68],a
-    ld hl,0
-    add hl,sp
+    ld hl,$ce00
     ld b,32
 palette:
     call grey_system        ; an original Game Boy has none to wait for
@@ -292,14 +291,10 @@ icons_known:
 greys_in:
     push de
     push bc
-    ld hl,4
-    add hl,sp
-    call sector_at
+    call sector
     pop bc
     pop de
     jp nz,fail
-    ld hl,0
-    add hl,sp
     push bc
     call grey_system
     jr nz,greys_colour
@@ -324,14 +319,10 @@ greys_next:
 tiles:
     push de
     push bc
-    ld hl,4
-    add hl,sp               ; the sector buffer
-    call sector_at
+    call sector
     pop bc
     pop de
     jp nz,fail
-    ld hl,0
-    add hl,sp
     push bc
     ld bc,512
     call to_vram
@@ -377,9 +368,16 @@ number:
     jr nz,number_row
     ret
 
-sector:                     ; read the next sector into the buffer at frame 0
-    ld hl,2                 ; + our return address
-    add hl,sp
+may_keep:                   ; z on a shelf, on Color; keeps de
+    ld a,[$bc86]
+    cp 3
+    ret nz
+    ldh a,[$4f]
+    and 1
+    ret
+
+sector:                     ; read the next sector into the buffer
+    ld hl,$ce00             ; not in d000-dfff, which cache_sector switches
 sector_at:                  ; hl = buffer, which it keeps; z when read, from the card or the cache
     push hl
     ldh a,[$ab]
@@ -739,7 +737,7 @@ short_name:                 ; the name under the return address: no tags, 14 cha
     jp far7
 art_bad:                    ; the file is missing or can't be read: what the cache has of it doesn't count
     ldh a,[$fc]
-    add $ac
+    add $af                 ; the last byte of its hash: names one letter apart differ by one in the first
     ld l,a
     ld h,$ff
     inc [hl]
@@ -872,8 +870,7 @@ last_game:
     jr nz,no_list
     call sector
     jr nz,no_list
-    ld hl,$c8
-    add hl,sp
+    ld hl,$cec8
     ld a,[hl+]
     cp $5a
     jr nz,no_list
@@ -1489,7 +1486,7 @@ load_sides:
     ld a,1
 one_only:                   ; a = 0 the game before, 1 the game after
     ld e,a
-    call open_frame         ; sector 0-511, FIL 512-740, path 741-771
+    call open_frame         ; an entry's name, then the FIL at 512
     ld a,e
     call one_side
     jp leave
@@ -1544,20 +1541,17 @@ which:
     ld d,h
     ld e,l
     call hash_name
-    ld hl,745
+    ld hl,516
     add hl,sp
     call open_art
     jr nz,side_done
     pop af
     push af
     add a
-    inc a                   ; past the palettes, and the other side's piece
+    add 2                   ; past the palettes and the other side's piece, to the first of this one
     ld b,a
-    ld hl,sp+4
+    ld hl,$ce00
     call sectors
-    jr nz,side_done
-    ld hl,sp+4
-    call sector_at
     jr nz,side_done
     call grey_system
     jr z,grey_side
@@ -1568,30 +1562,19 @@ which:
     jr z,first_half
     ld de,$82c0
 first_half:
-    ld hl,sp+4
     ld bc,512
     call to_vram
     push de
-    ld hl,sp+6
-    call sector_at
+    call sector
     pop de
     jr nz,side_done
-    ld hl,sp+4
     ld bc,192
     call to_vram
-    ldh a,[$ab]             ; the rest goes in the cache, for when it's in the middle
-    dec a
-    cp $80
-    jr nc,side_up           ; it came from there, or there is none
     pop af
     push af
-    cpl
-    inc a
-    add a
-    add 8
-    ld b,a                  ; 8 more, or 6
-    ld hl,sp+4
-    call sectors
+    ld e,a
+    ld c,18                 ; the rest goes in the cache, for when it's in the middle
+    call far7
 side_up:
     pop af
     push af
@@ -1605,8 +1588,7 @@ side_done:
 grey_side:
     xor a
     call grey_half
-    ld hl,sp+4
-    call sector_at
+    call sector
     jr nz,side_done
     ld a,1
     call grey_half
@@ -1616,7 +1598,7 @@ grey_half:                  ; a = which half of the side piece is in the buffer
     add [hl]
     add [hl]
     ld e,a
-    ld hl,sp+6
+    ld hl,$ce00
     ld c,7
     jp far9
 
@@ -1628,7 +1610,6 @@ in_cell:
     ld [de],a
     xor a
     ldh [$4f],a
-    call vwait
     ld a,[$d693]
     ld [de],a
     inc a
@@ -1648,9 +1629,8 @@ show_sides:                 ; a = 0 after it
 clear_sides:
     ld c,11
     jr far6
-make_path:                  ; hl = where: the path of that hash's file
-    ld c,7
-    jr far6; ---------------------------------------------------------------- Left and Right
+
+; ---------------------------------------------------------------- Left and Right
 ; The stock handlers move within a page of twelve; these go along the whole list.
 step_right:
     call count
@@ -1726,6 +1706,8 @@ sort_list:                  ; de = how many
     cp 2
     ret c
 enough:
+    call sorted_before
+    ret z
     ld hl,$bc9c             ; n; the OS's card reads leave this page alone
     ld a,e
     ld [hl+],a
@@ -1752,10 +1734,10 @@ sized:
     call records
     call order
     call note_letters
-    call ids_back
+    call ids_back           ; de = the end of the list
     add sp,$7f
     add sp,$67
-    ret
+    jp keep_shelf
 
 records:                    ; a record is R-4 letters of the name, then the id
     ld hl,$bc9c
@@ -2227,6 +2209,25 @@ sector_in:                  ; sector_at, from any part
     ld [$bd08],a
     ret
 
+lines_in:                   ; the next sector to bc, by way of ce00; z when read
+    push bc
+    ld hl,$ce00
+    call sector_in
+    pop bc
+    ret nz
+    ld de,512
+    call copy_bytes
+    xor a
+    ret
+sectors:                    ; b sectors through the buffer at hl; z when read
+    push bc
+    call sector_at
+    pop bc
+    ret nz
+    dec b
+    jr nz,sectors
+    ret
+
 letter_of:                  ; a = a capital -> 1 to 26, 0 if it sorts before them, 27 if after
     sub $40
     jr c,before_a
@@ -2285,7 +2286,7 @@ start_screen:                     ; a black screen, the name, and the ring turni
     ret
 power_on:                   ; in place of starting the card: show the start screen first
     ld hl,$ff80             ; our flags; nothing else uses this memory
-    ld b,125
+    ld b,126
     xor a
 clear_flags:
     ld [hl+],a
@@ -2637,10 +2638,13 @@ box:                        ; a over the picture's 10 x 11 cells from hl
     ld e,a
     ld b,11
 box_row:
-    ld c,10
+    ld c,5
 box_cell:
-    call vwait
+    ldh a,[$41]
+    and 2
+    jr nz,box_cell
     ld a,e
+    ld [hl+],a
     ld [hl+],a
     dec c
     jr nz,box_cell
@@ -2822,11 +2826,11 @@ load_lines:                 ; the next two sectors of the open art file -> D200
     jp z,far9               ; an original Game Boy has its picture by now: up it goes
     xor a
     ld [$d500],a
-    ld hl,$d200
-    call sector_in
+    ld bc,$d200
+    call lines_in
     ret nz
-    ld hl,$d400
-    call sector_in
+    ld bc,$d400
+    call lines_in
     ret nz
     ldh a,[$86]
     or a
@@ -5627,10 +5631,57 @@ stops_off:                  ; 21
 title_text:                 ; 57 bytes from here
 piece16:
 part6:
-    dw part6,our_menu,settings_in,decorate,fav_toggle,fav_line,hash_name6,make_path6
+    dw part6,our_menu,settings_in,decorate,fav_toggle,fav_line,hash_name6,part6
     dw from_start,hash_more,show_sides6,clear_sides6
     dw side_greys,console_off,console_now,cache_find,letters
-    dw message_place,message_gone,about_game,color_only
+    dw message_place,message_gone,about_game,color_only,shelf_known
+; The same folder has the same first entry, and as many: only the menu itself could have changed it.
+shelf_known:                ; 21: de = how many; e = 0 when the list is back as it was sorted, hl = its end
+    push de
+    ld b,0
+    ld hl,kept_key
+    ld a,e
+    call key_byte
+    ld a,d
+    call key_byte
+    ld de,$c6f3
+key_id:
+    ld a,[de]
+    inc de
+    call key_byte
+    ld a,e
+    cp $f7
+    jr nz,key_id
+    ldh a,[$fd]             ; 1 when there is one
+    dec a
+    or b
+    pop hl
+    add hl,hl
+    add hl,hl
+    ld de,$c6f3
+    add hl,de
+    ld e,a
+    ret nz
+    push hl
+    ld e,$9b
+    ld c,5
+    ld a,5
+    call far_to
+    pop hl
+    xor a
+    ldh [$ab],a
+    ld e,a
+    ret
+key_byte:                   ; b = 0 while they are the same as last time
+    ld c,a
+    xor [hl]
+    or b
+    ld b,a
+    ld a,c
+    ld [hl+],a
+    ret
+kept_key:
+    db 0,0,0,0,0,0
 about_game:                 ; 19: about.asm, the file's last part
     ld b,12
     jr run_part
@@ -5674,16 +5725,8 @@ message_place:              ; 17: before one of the OS's messages. The ring and 
     ld [$d690],a
     call grey_system
     ret z
-    xor a                   ; the paper's colour: on black the text is white, and on any other it is
-    ldh [$68],a             ; the theme's own
-    call vwait
-    ldh a,[$69]
-    ld b,a
-    ld a,1
-    ldh [$68],a
-    call vwait
-    ldh a,[$69]
-    or b
+    call paper_colour       ; on black the text is white, and on any other it is the theme's own
+    or e
     ld e,0
     jr nz,message_cells
     ld hl,message_white
@@ -5744,7 +5787,6 @@ find_next:
     ldh [$fc],a
     add $ac
     ld l,a
-    jp cache_name
 cache_name:
     ld e,$bc
 name_byte:
@@ -5785,6 +5827,8 @@ menu_again:                 ; the menu itself is in menu.asm
     call $ce04
     cp 1
     jr z,menu_favourites
+    cp 4
+    jr nc,menu_page
     push af
     ld c,13
     call far                ; our settings, to the card
@@ -5800,6 +5844,11 @@ menu_again:                 ; the menu itself is in menu.asm
     ld e,1
     ret nz
     jp $ce04
+menu_page:                  ; 4 the help, 5 about: in about.asm, which finds the number at d5b2
+    ld b,12
+    call load_menu
+    call z,$ce06
+    jr menu_again
 menu_favourites:
     call favourites
     cp 2
@@ -6219,10 +6268,8 @@ block28:                    ; on the screen, whose rows are 32 long
 block:                      ; 4 x 11 from hl: d = value, e = step, c = rest of the row
     ld b,11
 block_row:
-    call cell
-    call cell
-    call cell
-    call cell
+    call cells
+    call cells
     ld a,l
     add c
     ld l,a
@@ -6233,9 +6280,13 @@ block_row:
     jr nz,block_row
     ret
 
-cell:
-    call vwait
+cells:                      ; two of them
+    ldh a,[$41]
+    and 2
+    jr nz,cells
     ld a,d
+    ld [hl+],a
+    add e
     ld [hl+],a
     add e
     ld d,a
@@ -6353,7 +6404,7 @@ save_colour:
     jr nz,save_colour
     ret
 
-black:                      ; palette 3 all in the paper's colour, so nothing of it shows
+paper_colour:               ; de = the paper's colour, and a = d
     xor a
     ldh [$68],a
     call vwait
@@ -6364,6 +6415,9 @@ black:                      ; palette 3 all in the paper's colour, so nothing of
     call vwait
     ldh a,[$69]
     ld d,a
+    ret
+black:                      ; palette 3 all in the paper's colour, so nothing of it shows
+    call paper_colour
     ld a,$98
     ldh [$68],a
     ld b,4
@@ -6487,50 +6541,6 @@ double:
     pop de
     jr hash_more
 
-make_path6:                  ; hl = where: /GBCSYS/A/<digit>/<hash>ART
-    ld d,h
-    ld e,l
-    ld hl,prefix
-    call path_end
-    dec de
-    ld a,[$ffbf]
-    swap a
-    call hexdigit
-    ld a,$2f
-    ld [de],a
-    inc de
-    ld hl,$ffbf
-    ld b,4
-path_byte:
-    ld a,[hl-]
-    ld c,a
-    swap a
-    call hexdigit
-    ld a,c
-    call hexdigit
-    dec b
-    jr nz,path_byte
-    ld hl,art_end
-path_end:
-    ld a,[hl+]
-    ld [de],a
-    inc de
-    or a
-    jr nz,path_end
-    ret
-art_end:
-    db "ART",0
-
-hexdigit:                   ; low nibble of a -> [de+]
-    and $0f
-    add $90
-    daa
-    adc $40
-    daa
-    ld [de],a
-    inc de
-    ret
-
 ; Among a game's versions, an original Game Boy leaves out those that only a Color plays, unless
 ; "Color games" is on. The game's own header says so (0143: both top bits), as many color hacks
 ; still play on both. That is two sectors a version: its folder, for where the ROM is, and the ROM's
@@ -6562,16 +6572,283 @@ in_folder:
 not_it:
     jp not_the_rom
 
-prefix:
-    db "/SYSTEM/SLOT/CARTS/X7/",0
 favs:                       ; last: the favourites are kept in the memory after it
 
 ; ---------------------------------------------------------------- part 7 of the file
-; The letters, themes, sounds, the footer, the loading screen's title, and the help.
+; The letters, themes, sounds, the footer, the loading screen's title, and finding art on the card.
 piece17:
 part7:
-    dw letters,part7,theme,load_words,load_name,sound,footer,page,start_look,plain,plain_here,plain_short,plain_line
-    dw split,about,keep_code,give_code
+    dw letters,part7,theme,load_words,load_name,sound,footer,part7,start_look,plain,plain_here,plain_short,plain_line
+    dw split,part7,keep_code,give_code,find_art_file,rest
+; Opening a game's art. The OS would list each of the five folders on the way, and look at each file
+; in them. This reads the folders itself, one sector at a time, and remembers where X7 is. The OS then
+; opens the file by its id, as it does those of its own list.
+find_art_file:              ; 17: hl = where its FIL goes, its hash at ffbc; e = 0 when open
+    push hl
+in_way:
+    ld hl,x7_folder
+    ld de,dir_at
+    ld b,4
+    call move
+    ld a,[on_way]           ; which folder is next: four, then the digit, then the file
+    cp 4
+    jr nc,in_x7
+    add a
+    add a
+    add a
+    ld de,way
+    add e
+    ld e,a
+    jr nc,way_here
+    inc d
+way_here:
+    call dir_look
+    jr nz,not_found
+    ld hl,on_way
+    inc [hl]
+    ld hl,dir_at
+    ld de,x7_folder
+    ld b,4
+    call move
+    jr in_way
+in_x7:
+    ld de,dir_name
+    ld hl,$ffbf
+    ld b,4
+name_digits:
+    ld a,[hl-]
+    ld c,a
+    swap a
+    call digit7
+    ld a,c
+    call digit7
+    dec b
+    jr nz,name_digits
+    ld a,[dir_name]         ; its folder is its first digit: de = `digit_name`
+    ld [de],a
+    call dir_look
+    jr nz,not_found
+    ld de,dir_name
+    call dir_look
+    jr nz,not_found
+    ld bc,$3d0d             ; its id: the sector and, in the low 4 bits, which entry it is
+    add hl,bc               ; less c2f3
+    add hl,hl
+    add hl,hl
+    add hl,hl
+    ld c,h
+    ld hl,$c2cb
+    ld de,dir_at
+    ld b,4
+id_part:
+    ld a,[hl+]
+    swap a
+    push af
+    and $f0
+    or c
+    ld [de],a
+    inc de
+    pop af
+    and $0f
+    ld c,a
+    dec b
+    jr nz,id_part
+    pop hl
+    push hl
+    push hl
+    ld hl,dir_at
+    ld a,[hl+]
+    ld c,a
+    ld a,[hl+]
+    ld b,a
+    ld a,[hl+]
+    ld d,[hl]
+    ld e,a
+    push de
+    push bc
+    call $36a4              ; the entry with that id
+    add sp,6
+    pop hl
+    ld a,e
+    or a
+    ret nz
+    ld d,a
+    push de                 ; to read
+    push hl
+    call $3a77              ; from its start
+    add sp,4
+    ret
+not_found:
+    pop hl
+    ld e,1
+    ret
+digit7:                     ; low nibble of a -> [de+]
+    and $0f
+    add $90
+    daa
+    adc $40
+    daa
+    ld [de],a
+    inc de
+    ret
+dir_look:                   ; for the 8 letters at de in the folder at `dir_at`; z when they are there,
+    ld hl,dir_at            ; hl = the entry in c2f3, and its first cluster at `dir_at`
+    push de
+    call folder_in
+    pop de
+    ret nz
+    ld a,[$c2e5]            ; sectors in a cluster
+    ld c,a
+look_sector:
+    ld hl,$c2f3
+look_entry:
+    ld a,[hl]
+    or a
+    jr z,not_there          ; no more after this one
+    push de
+    push hl
+    ld b,8
+same_letter:
+    ld a,[de]
+    cp [hl]
+    jr nz,other_name
+    inc hl
+    inc de
+    dec b
+    jr nz,same_letter
+    pop hl
+    pop de
+    push hl
+    ld bc,20
+    add hl,bc
+    ld de,dir_at+2
+    ld b,2
+    call move
+    inc hl
+    inc hl
+    inc hl
+    inc hl
+    ld de,dir_at
+    ld b,2
+    call move
+    pop hl
+    ret                     ; z, from `move`
+other_name:
+    pop hl
+    ld de,32
+    add hl,de
+    pop de
+    ld a,h
+    cp $c4
+    jr nz,look_entry
+    ld a,l
+    cp $f3
+    jr nz,look_entry
+    dec c
+    jr z,next_cluster
+    push de
+    push bc
+    ld hl,$c2cb             ; the sector after the one that is in
+    ld a,[hl+]
+    ld c,a
+    ld a,[hl+]
+    ld b,a
+    ld a,[hl+]
+    ld d,[hl]
+    ld e,a
+    inc bc
+    ld a,b
+    or c
+    jr nz,same_half
+    inc de
+same_half:
+    push de
+    push bc
+    call $30f1
+    add sp,4
+    pop bc
+    ld a,e
+    pop de
+    or a
+    jr z,look_sector
+    ret
+next_cluster:
+    push de
+    ld hl,dir_at
+    push hl
+    call $3679              ; the one after it
+    add sp,2
+    ld a,e
+    pop de
+    or a
+    ret nz
+    ld a,[dir_at+3]
+    and $0f
+    cp $0f                  ; it was the last
+    jr nz,dir_look
+not_there:
+    or 1
+    ret
+way:
+    db "SYSTEM  SLOT    CARTS   X7      "
+on_way:                     ; how many of those four are behind `x7_folder`
+    db 0
+x7_folder:                  ; the first cluster of the folder to start from: the root is 2 to the OS
+    db 2,0,0,0
+dir_at:
+    db 0,0,0,0
+dir_name:
+    db 0,0,0,0,0,0,0,0
+digit_name:                 ; after it
+    db "0       "
+
+; A game at the side is the next one in the middle, so the rest of its art goes in the cache. That
+; can wait if a button is down, unless it is the one that brings this game in.
+rest:                       ; 18: e = 0 the game before, 1 the game after
+    ldh a,[$ab]
+    dec a
+    cp $80
+    ret nc                  ; it came from there, or there is none
+    ld a,4
+    sub e
+    add a
+    ld b,a                  ; 8 more, or 6
+rest_one:
+    ld hl,$ff00
+    ld [hl],$10             ; A, B, Select and Start
+    ld a,[hl]
+    ld a,[hl]
+    and $0f
+    ld c,a
+    ld [hl],$20
+    ld a,[hl]
+    ld a,[hl]
+    ld [hl],$30
+    and $0f
+    ld d,a
+    ld a,2                  ; Left is bit 1, and Right bit 0
+    sub e
+    or d
+    and c
+    cp $0f
+    jr nz,rest_left
+    push bc
+    push de
+    ld hl,$ce00
+    call sector_in
+    pop de
+    pop bc
+    ret nz
+    dec b
+    jr nz,rest_one
+    ret
+rest_left:                  ; what the cache has of it doesn't count: as art_bad
+    ldh a,[$fc]
+    add $af
+    ld l,a
+    inc [hl]
+    ret
+
 ; To open a file the OS lists each folder on the way from c6f3 up, 4 bytes an entry: over spin.asm's
 ; code once there are more than some 67 boxes, or files for one. So that waits in video memory bank 1,
 ; past the game's own list: c8c0-ca0f and ca80-cfff at 9130-97ff. d5b4 is 40 with it in place, 41 without.
@@ -6653,11 +6930,12 @@ letter_row:
     or c
     ld c,a
     pop hl
-letter_put:
-    call vwait
+letter_put:                 ; two bytes fit at an original Game Boy's speed, if this isn't a `call vwait`
+    ldh a,[$41]
+    and 2
+    jr nz,letter_put
     ld a,c
     ld [hl+],a
-    call vwait
     ld a,b
     ld [hl+],a
     inc de
@@ -7276,72 +7554,6 @@ region_words:
     db "german",0,"france",0,"french",0,"italy",0,"italian",0,"spain",0,"spanish",0
     db "korea",0,"china",0,"australia",0,"world",0,0
 
-about:                      ; 14
-    ld hl,about_words
-    jr page_from
-page:                       ; 7: the help; until a button
-    ld hl,help_words
-page_from:
-    push hl
-    call $217a              ; an empty screen
-    pop hl
-    ld de,$c145
-page_line:
-    ld b,20
-page_char:
-    ld a,[hl+]
-    cp 2
-    jr c,page_end
-    ld [de],a
-    inc de
-    dec b
-    jr page_char
-page_end:                   ; 1 a new line, 0 the end of a page
-    or a
-    jr z,page_show
-    ld a,b
-    add e
-    ld e,a
-    jr nc,page_line
-    inc d
-    jr page_line
-page_show:
-    push hl
-    call $09cc
-    call $1fb5
-    pop hl
-    ld a,[hl]
-    or a
-    jr z,page_over
-    bit 1,e
-    jr z,page_from
-page_over:
-    jp $217a
-help_words:
-    db "On the shelf",1,1
-    db "Left/Right  game",1
-    db "Up/Down     shelf",1
-    db "A  play, or versions",1
-    db "Hold B  letters",1
-    db "Select  launch menu,",1
-    db " box and manual",1
-    db "Hold Select",1
-    db " favourites",1
-    db "Start  settings",1,1
-    db "In a game: turn on",1
-    db "Sys Button (Options)",1
-    db "for save states",0
-    db 0
-about_words:
-    db 1,1,"     Amoleo OS",1,1
-    db "for EverDrive GB X7",1,1
-    db "Inspired by",1
-    db " slot. advance",1
-    db "by frankiet19, and",1
-    db " slot.",1,1
-    db "Runs on EverDrive OS",1
-    db "by Krikzz",1,1
-    db "GPL-3.0-or-later",0,0
 front:                      ; rows 15 and 16
     db $11,$12,$16,$16,$17,$18,$18,$18,$18,$18,$18,$18,$18,$18,$18,$19,$16,$16,$12,$14
     db $13,$15,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$13,$15,$13
@@ -7923,18 +8135,30 @@ sort_late:
     ld l,a
     ld h,$d3
 sort_copy:
-    ld d,h
-    ld e,l
-    pop hl
-sort_copy16:
-    ld c,16
-sort_byte:
-    call vwait
-    ld a,[hl+]
-    ld [de],a
+    pop de
+sort_copy16:                ; de = from, hl = to, on 16
+    push bc
+sort_byte:                  ; both are fetched first: the line interrupt can leave time for no more
+    ld a,[de]
     inc de
-    dec c
+    ld c,a
+    ld a,[de]
+    inc de
+    ld b,a
+sort_wait:
+    ldh a,[$41]
+    and 2
+    jr nz,sort_wait
+    ld a,c
+    ld [hl+],a
+    ld a,b
+    ld [hl+],a
+    ld a,l
+    and 15
     jr nz,sort_byte
+    pop bc
+    ld h,d
+    ld l,e
     jr sort_next
 sort_not:
     pop hl
@@ -7961,8 +8185,10 @@ sort_icon:                  ; eight tiles of icons after each half: tiles 0 to 1
     add 8
 sort_icon_at:
     swap a
-    ld e,a
-    ld d,$80
+    ld d,h
+    ld e,l
+    ld l,a
+    ld h,$80
     jr sort_copy16
 columns:                    ; the map, from d300
     ld hl,$d300
@@ -8025,9 +8251,12 @@ paper:
     ld hl,$9d80             ; all of the map below the picture's rows
     ld b,$fd
 map_paper:
-    call vwait
-    ld [hl],b
-    inc hl
+    ldh a,[$41]
+    and 2
+    jr nz,map_paper
+    ld a,b
+    ld [hl+],a
+    ld [hl+],a
     ld a,h
     cp $a0
     jr nz,map_paper
@@ -8042,10 +8271,13 @@ grey_placed:
     ld [$d692],a            ; art_show is for the coloured tiles: not wanted
     ret
 paper_tile:
-    ld b,16
+    ld b,8
 paper_row:
-    call vwait
+    ldh a,[$41]
+    and 2
+    jr nz,paper_row
     ld a,c
+    ld [hl+],a
     ld [hl+],a
     dec b
     jr nz,paper_row
@@ -8077,14 +8309,26 @@ late_in:
 late_tile:                  ; one at a time: a column can run past the end at 97ff, to 8800
     push af
     call tiles_of
-    ld b,16
+    push bc
 late_byte:
-    call vwait
     ld a,[de]
-    ld [hl+],a
     inc de
-    dec b
+    ld c,a
+    ld a,[de]
+    inc de
+    ld b,a
+late_wait:
+    ldh a,[$41]
+    and 2
+    jr nz,late_wait
+    ld a,c
+    ld [hl+],a
+    ld a,b
+    ld [hl+],a
+    ld a,l
+    and 15
     jr nz,late_byte
+    pop bc
     pop af
     inc c
     ld b,a
@@ -8597,7 +8841,7 @@ tilt_same:
 piece23:
 ; ---------------------------------------------------------------- part 5 of the file
 part5:
-    dw step_figures,other_face,facing,cache_sector,cache_clear
+    dw step_figures,other_face,facing,cache_sector,cache_clear,shelf_copy
 other_face:                 ; 1: from picture to picture, by the button in d5bf
     ld a,[$d5bf]
     ld c,a
@@ -8701,6 +8945,7 @@ cache_none:
     ld [hl+],a
     dec b
     jr nz,cache_none
+    ldh [$fd],a             ; nor the shelf's list
     ret
 
 piece25:
@@ -9202,7 +9447,37 @@ nth:                        ; hl = the a'th id in the folder's list
     adc h
     ld h,a
     ret
-open_art:                   ; hl = where its path goes, the FIL before it; z when there
+; A Color keeps the shelf's list as it was sorted, for coming back from a game's versions, the Select
+; menu and the like: in the twelfth sectors of the art cache, which art files don't reach.
+sorted_before:              ; de = how many; z when it is the same folder's, and has been put back
+    call may_keep
+    ret nz
+    push de
+    ld c,21
+    call far6
+    ld a,e
+    pop de
+    or a
+    ret nz
+    ld de,initials          ; behind the list, where hl is
+    ld b,4
+    jp move
+keep_shelf:                 ; de = where the sorted list ends
+    call may_keep
+    ret nz
+    ld hl,initials
+    ld b,4
+    call move
+    ld e,27
+    ld c,5
+    ld a,5
+    call far_to
+    xor a
+    ldh [$ab],a
+    inc a
+    ldh [$fd],a
+    ret
+open_art:                   ; hl = where the FIL goes; z when it is there
     xor a
     ldh [$ab],a
     call grey_system
@@ -9216,33 +9491,12 @@ open_art:                   ; hl = where its path goes, the FIL before it; z whe
     and $80
     ret z                   ; the cache has it
 from_card:
-    push hl
-    call make_path
-    call guard
-    pop bc
-    ld hl,$ff1b             ; -229
-    add hl,bc
-    ld de,0
-    push de
-    push hl
-    push bc
-    ld hl,$0248
-    call os_go
-    add sp,6
-    call unguard
+    ld c,17
+    call far7
     ld a,e
     or a
     ret z
     jp art_bad
-sectors:                    ; b sectors through the buffer at hl; z when read
-    push bc
-    call sector_at
-    pop bc
-    ret nz
-    dec b
-    jr nz,sectors
-    ret
-
 versions_left:              ; the same, for a game's versions
     ld a,[$bc9d]
 in_list:                    ; a = how many there are now: the one we came out of may have just gone
@@ -9261,7 +9515,7 @@ piece31:
 ; ffac-ffbb their hashes, fffc the one filled last (0, 4, 8 or 12), ffab the sector to come,
 ; 16 to 63 (an eighth of it is the bank), with bit 7 when it is there already; without, a
 ; sector read from the card is kept there. 0 is no cache. A file is always read to its end.
-cache_sector:               ; 3: that sector to hl, or from hl
+cache_sector:               ; 3: that sector to hl, or from hl, which is below d000
     ldh a,[$ab]
     ld b,a
     inc a
@@ -9272,49 +9526,53 @@ cache_sector:               ; 3: that sector to hl, or from hl
     or $d0
     ld d,a
     ld e,0
+    bit 7,b
+    jr z,cache_to
+    push hl
+    ld h,d
+    ld l,e
+    pop de
+cache_to:
     ld a,b
     rrca
     rrca
     rrca
     and 7
-    ld c,1
-    bit 7,b
-    jr z,cache_way
-    ld c,a
-    ld a,1
-    push hl
-    ld h,d
-    ld l,e
-    pop de
-cache_way:
-    ldh [$fa],a             ; to this bank
-    ld a,c
-    ldh [$f9],a             ; from this one
-    xor a
-    ldh [$fb],a
-cache_pair:                 ; both are at d000, and so is the stack, in bank 1: two bytes at a
-    di                      ; time, and no interrupt while another bank is there
-    ldh a,[$f9]
-    ldh [$70],a
-    ld a,[hl+]
-    ld b,a
-    ld a,[hl+]
-    ld c,a
-    ldh a,[$fa]
-    ldh [$70],a
+    ld b,a                  ; its bank
+    ld c,64
+cache_eight:                ; the stack is at d000 too, in bank 1: eight bytes at a time, and no
+    di                      ; interrupt while another bank is there
     ld a,b
+    ldh [$70],a
+    ld a,[hl+]
     ld [de],a
     inc de
-    ld a,c
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    ld a,[hl+]
     ld [de],a
     inc de
     ld a,1
     ldh [$70],a
     ei
-    ldh a,[$fb]
-    dec a
-    ldh [$fb],a
-    jr nz,cache_pair
+    dec c
+    jr nz,cache_eight
     ret
 piece32:
 ; ---------------------------------------------------------------- an unused routine of the OS's ROM
@@ -9544,6 +9802,24 @@ help_placed:                ; a short one goes in the middle
     ld e,a
     call help_letters
     jp $09cc
+shelf_copy:                 ; 5: the shelf's list, 1536 bytes of it: e = 27 to the cache, $9b from it
+    ld hl,$c6f3
+kept_sector:
+    ld a,e
+    ldh [$ab],a
+    push de
+    push hl
+    call cache_sector
+    pop hl
+    pop de
+    inc h
+    inc h
+    ld a,e
+    add 12
+    ld e,a
+    bit 3,a                 ; 27, 39, 51, then 63
+    jr z,kept_sector
+    ret
 piece36:
 help_select:
     ld a,e
