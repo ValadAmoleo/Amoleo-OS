@@ -8,7 +8,7 @@ Run from a folder outside the repo that holds the stock file as `out/GBCOS.BIN`
 `<x7>` is this folder:
 
     python <x7>/patch_screen.py                          # writes out/GBCOS-screen.BIN, AMOLEOOS.BIN and TURNCODE.BIN
-    python <x7>/check_screen.py [scenario ...]           # every feature, both consoles, in about a minute
+    python <x7>/check_screen.py [scenario ...]           # every feature, both consoles and an SGB, in a few minutes
     python <x7>/emulate.py [stock|patched]               # real OS code on a fake card
     python <x7>/sm83.py out/GBCOS.BIN > out/gbcos.asm    # disassemble
     python <x7>/annotate.py 08000 b81d                   # browser overlay, OS calls named
@@ -218,12 +218,12 @@ in blank space in the OS's own ROM (73E1-7CFF), which is now nearly full.
 ## Our menu, settings and favourites
 
 **Start** opens our menu, laid out as the GBA one: six rows at a time, always the same size, with
-help for the chosen row under them. It is `menu.asm`, the first of five parts of `GBCSYS/AMOLEOOS.BIN`, read
+help for the chosen row under them. It is `menu.asm`, the first of six parts of `GBCSYS/AMOLEOOS.BIN`, read
 into CE00-D3FF each time, as the OS file has no room for it. Its **Help** and **About** pages are in `about.asm`. Both files carry the same 4-byte
 mark, made from the menu's code; if the file is missing or another build's, Start opens the stock main menu.
 
 **Hold Select** for a second for the favourites' menu, as on the GBA: add or remove the game, or go to
-Favourites. It is `held.asm`, the fifth and last part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like
+Favourites. It is `held.asm`, the fifth part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like
 `menu.asm`, and has some 800 bytes left. Without the file, it opens the list of favourites.
 
 **EverDrive settings** changes the OS's own switches, C02D-C031 (1 = on: cheats, swap A/B, hide
@@ -238,7 +238,7 @@ user's own file when it is patched, so **never commit or publish `AMOLEOOS.BIN`*
 cart (never in the simulator).
 
 - **Settings** are 16 bytes behind the OS's own, C135 on, and go to the card with them (OS routine
-  105F writes C02B's 512 bytes to `GBCSYS/REGISTRY.BIN`, which must exist): C135 `$A7`, or `$A6` with **Color games** on; C136 flags,
+  105F writes C02B's 512 bytes to `GBCSYS/REGISTRY.BIN`, which must exist): C135 `$A7`, less 1 with **Color games** on, less 2 for an **SGB2**; C136 flags,
   1 = off (bit 0 wrap, 1 animation, 2 sounds, 3 titles, 4 footer), bit 5 thin font, bits 6-7 start
   (0 last game, 1 first shelf, 2 pinned); C137 theme (low half) and console colour (high half); C138 line colours; C139-C144 the pinned path.
 - **Favourites**: `GBCSYS/favourites.bin`, 32 entries of 16 bytes, each the ids of the four folders
@@ -429,6 +429,24 @@ start), and reads the file from the beginning for each page. Screenshots follow 
 the same folder, one screen each, put up by the manual viewer's own routines (23 to 26 of part 8). It has the manual's folder so that the
 same code finds both. `offer` adds the line when the file is there, so the launch menu can have eight.
 Our lines' words are in the ROM, where every part can see them. It has only run in the simulator.
+
+## Super Game Boy
+
+The menu is the original Game Boy's, with the console it goes into in the SGB's border, below the screen,
+and none at the foot of the shelf. The OS finds an SGB by itself (C2B3: 1 a Game Boy, 2 an SGB, 3 a Color).
+**Console** in the Appearance page picks the picture, SGB or SGB2: bit 1 of C135, 0 for an SGB2.
+
+- `sgb.asm` is the sixth part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 at power on (from `settings_in`) and
+  when Console is changed. The consoles' tiles are the file's last 4 sectors. Without the file there is no border.
+- The pictures are `consoles/*.png`. After changing one, run `sgb_art.py`, which makes `sgb_art.bin`. The two
+  share their tiles and have 15 colours, each a pair of one from either.
+- The cartridge slot is 82 pixels wide, for the 80 of the cartridge.
+- The border is sent as pictures of tiles, over the letters and the map, while the SGB holds the old picture
+  (`MASK_EN`). The letters are made again afterwards.
+- `sgb_sim.py` is the simulated SGB for `check_screen.py`; its `tv` is the whole television picture.
+- Not done: a game without a border of its own still starts inside ours, and in our greys, not in the colours the
+  SGB would pick for it. The screen's layout and colours don't use what an SGB has yet.
+- It has only run in the simulator.
 
 ## Original Game Boy
 

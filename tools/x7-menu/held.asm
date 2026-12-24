@@ -1,4 +1,4 @@
-; Held Select's menu, as on the GBA: the game on or off the favourites, and the list of them. It is the last
+; Held Select's menu, as on the GBA: the game on or off the favourites, and the list of them. It is the fifth
 ; part of GBCSYS/AMOLEOOS.BIN, in work RAM like menu.asm. Part 6 has put the browser's variables at d5e0.
 ; It returns with a = 0 to go back to the shelf, 1 to go on to the favourites.
     db 0,0,0,0

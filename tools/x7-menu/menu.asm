@@ -7,9 +7,9 @@
 ; d5b0 the row, d5b1 the page, d5b2 the row to go back to: they outlast this code.
 ;
 ; A row is its words, what it is, which line of help_text.START it has and 0. In front of the
-; words, 1 is for Color only and 2 for an original Game Boy only. What it is: 3-4 a page, 5-7
+; words, a number below 8 is what it is for: 1 a Game Boy, 2 an SGB, 4 a Color, or their sum. What it is: 3-4 a page, 5-7
 ; leave with that less 4, and so do 8 help and 9 about, 10 theme, 11 the console, 12 line colours or Color games,
-; 13 start, 14 letters, 16 on a switch of ours in c136 (1 = off), 24 on one of the OS's from c02d
+; 13 start, 14 letters, 15 SGB or SGB2, 16 on a switch of ours in c136 (1 = off), 24 on one of the OS's from c02d
 ; (1 = on).
     db 0,0,0,0
 menu:
@@ -69,7 +69,8 @@ go_on:
     cp 5
     jr c,open
     sub 4
-    ld [$d5b2],a            ; which page about.asm is to show, if it is one
+    ld b,12                 ; the end of about.asm in the file
+    ld [$d5b2],a            ; which page it is to show, if it is one
     ret
 open:
     sub 2
@@ -132,6 +133,16 @@ put_again:
     ld [hl],a
     jp again
 not_switch:
+    cp 15
+    jr nz,not_model
+    dec l                   ; c135
+    ld a,[hl]
+    xor 2
+    ld [hl],a
+    ld a,6
+    ld b,18                 ; and of sgb.asm: it changes the border, and the menu comes back
+    ret
+not_model:
     cp 14
     jr nz,not_letters
     ld a,[hl]
@@ -239,18 +250,17 @@ next_row:
     ld a,[hl]
     or a
     ret z
-    cp 3
+    cp 8
     jr nc,row_here
     inc hl
-    dec a                   ; 0 for Color, 1 for an original
     ld c,a
-    call grey_system
-    ld a,0
+    ld a,[$c2b3]            ; 1 a Game Boy, 2 an SGB, 3 a Color
+    cp 3
     jr nz,which
     inc a
 which:
-    cp c
-    jr nz,row_past
+    and c
+    jr z,row_past
 row_here:
     ld a,b
     or a
@@ -431,6 +441,16 @@ word_on:
     jr nz,word_on
     ret
 named:
+    cp 15
+    jr nz,no_model
+    dec l
+    ld a,[hl]               ; bit 1 is 0 for an SGB2
+    rrca
+    cpl
+    and 1
+    ld hl,model_names
+    jr word
+no_model:
     cp 14
     jr nz,no_letters
     ld a,[hl]
@@ -497,7 +517,7 @@ settings:
     db "Show footer",20,6,0
     db "Font",14,7,0
     db "Show titles",19,8,0
-    db 2,"Color games",12,9,0
+    db 3,"Color games",12,9,0
     db "Favourites",5,10,0
     db "EverDrive settings",4,11,0
     db "Help",8,12,0
@@ -505,9 +525,12 @@ settings:
 looks:
     db "Appearance",0
     db "Theme",10,14,0
-    db 1,"Case",11,15,0
-    db 2,"Pocket",11,24,0
-    db 1,"Line colours",12,16,0,0
+    db 4,"Case",11,15,0
+    db 1,"Pocket",11,24,0
+    db 2,"Console",15,15,0
+    db 4,"Line colours",12,16,0,0
+model_names:
+    db "SGB",0,"SGB2",0
 title:
     db 0,0
 help:

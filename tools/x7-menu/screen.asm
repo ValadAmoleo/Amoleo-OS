@@ -5336,7 +5336,7 @@ man_count:
 ; ---------------------------------------------------------------- part 6 of the file
 ; Our menu, the settings and the favourites. The settings are 16 bytes behind the OS's own
 ; at c02b, which it writes to its file with them but does not read back:
-; c135 $a7, or $a6 for an original Game Boy to show Color games too, c136 switches (1 = off: 0 wrapping, 1 animation, 2 sounds, 3 titles, 4 footer;
+; c135 $a7, less 1 for an original Game Boy to show Color games too, less 2 for an SGB2 in the border, c136 switches (1 = off: 0 wrapping, 1 animation, 2 sounds, 3 titles, 4 footer;
 ; 5 thin letters; 6-7 start: 0 last game, 1 first shelf, 2 the shelf at c139), c137 theme,
 ; c138 line colours off, c139 three folder ids.
 ; In high memory: ff80 the folder's count / 256, ff81 the selected entry's id, ff85 depth,
@@ -5852,9 +5852,8 @@ menu_again:                 ; the menu itself is in menu.asm
     ld e,1
     ret nz
     jp $ce04
-menu_page:                  ; 4 the help, 5 about: in about.asm, which finds the number at d5b2
-    ld b,12
-    call load_menu
+menu_page:                  ; 4 the help, 5 about: in about.asm, which finds the number at d5b2. 6 SGB or SGB2: sgb.asm.
+    call load_menu          ; the menu gave b, where in the file that is
     call z,$ce06
     jr menu_again
 menu_favourites:
@@ -6174,7 +6173,7 @@ settings_in:                ; e: 0 start with the last game, 1 the first shelf, 
     jr nz,no_settings
     ld hl,$d30a
     ld a,[hl]
-    or 1                    ; bit 0 is a switch
+    or 3                    ; bits 0 and 1 are switches
     cp $a7
     jr nz,no_settings
     ld de,$c135
@@ -6192,6 +6191,10 @@ settings_zero:
     dec b
     jr nz,settings_zero
 have_settings:
+    ld a,[$c2b3]
+    cp 2
+    ld b,18                 ; an SGB: its border, by sgb.asm
+    call z,run_part
     ld hl,name_file
     call read_file
     ld e,a
@@ -8606,6 +8609,9 @@ night:                      ; carry from 7 in the evening to 7 in the morning
     cp $07
     ret
 console:                    ; the top of the console the cartridge goes into, rows 15 to 17: its
+    ld a,[$c2b3]
+    cp 2
+    ret z                   ; an SGB's is in the border
     ld hl,front             ; tiles have the shell as colour 0, so the letters of the text fit in
     ld de,$c145+300
     ld b,40

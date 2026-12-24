@@ -1,4 +1,4 @@
-"""Run the patched menu through every feature on a made-up card, on both consoles.
+"""Run the patched menu through every feature on a made-up card, on both consoles, and on a simulated SGB.
 
 usage: check_screen.py [scenario ...]      (run beside out/GBCOS.BIN; Pillow is needed)
 The menu's own code and the OS's run in emulate.py's Console, which also notices writes to
@@ -15,6 +15,8 @@ sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 from emulate import A, B, DISK_WRITE, DOWN, LEFT, MOUNT, RIGHT, SELECT, START, UP, Card, Console    # noqa: E402,F401
 from patch_screen import OS_ENTRIES, SHELF_GAMES, build, companion, filled, restoring, spin                              # noqa: E402
 import about_pictures                                                                           # noqa: E402
+import sgb_art                                                                                  # noqa: E402
+import sgb_sim                                                                                  # noqa: E402
 import make_about                                                                               # noqa: E402
 import help_text                                                                                # noqa: E402
 import gbc_art                                                                                  # noqa: E402
@@ -75,6 +77,10 @@ class Shown(Console):
             self.keys.pop(0)(self)
 
 
+class ShownSgb(sgb_sim.Sgb, Shown):
+    pass
+
+
 def rom():
     global STOCK, ROM, SYM, MENU, SPIN
     STOCK = Path('out/GBCOS.BIN').read_bytes()
@@ -106,8 +112,9 @@ def tree(shelves, versions=None, tags=None, extra=None, registry=True):
     return out
 
 
-def go(card, keys, colour, pad=(), late=0):
-    c = Shown(ROM, card if isinstance(card, Card) else Card(card), keys, colour)
+def go(card, keys, colour, pad=(), late=0, sgb=False):
+    c = (ShownSgb if sgb else Shown)(ROM, card if isinstance(card, Card) else Card(card), keys, colour)
+    c.mem[0xc2b3] = 2 if sgb else 3 if colour else 1        # as the OS finds out at power on
     assert c.run(MOUNT) and not c.r['e'], 'the card did not mount'
     c.sp = 0xdfff
     c.pad = list(pad)
@@ -539,6 +546,66 @@ def consoles(colour):
         assert foot(c).tobytes() == seen[5 if colour else 1].tobytes(), 'the console changed'
     go(card, [key for _ in range(5 if colour else 1) for key in (*line, B, B)], colour)
     go(card, [same, RIGHT, see('Wario Land'), same, A, see('Original'), same, B, same, DOWN, same], colour)
+
+
+def border(model):
+    """The console is in a Super Game Boy's border, and nothing else is."""
+    def check(c):
+        from PIL import Image, ImageChops
+        want = Image.open(sgb_art.HERE / 'consoles' / f'{sgb_art.MODELS[model]}.png').convert('RGB').point(lambda v: (v * 31 // 255) * 255 // 31)
+        tv = c.tv()
+        assert c.held is None, 'the picture is still held'
+        off = ImageChops.difference(tv.crop((0, 184, 256, 224)), want).getbbox()
+        assert not off, f'the console differs in {off}'
+        tv.paste((0, 0, 0), (48, 40, 208, 184))
+        assert not tv.crop((0, 0, 256, 184)).getbbox(), 'something else is in the border'
+        _same(set(c.places), {0})
+    return check
+
+
+def super_game_boy(colour):
+    """The console in the border is SGB or SGB2 as set, and changing it leaves the shelf as it was."""
+    seen = {}
+
+    def look(c):
+        first = seen.setdefault(c.text()[14].strip(), c.picture())
+        assert first.tobytes() == c.picture().tobytes(), 'the shelf changed'
+        assert len(set(c.picture().crop((0, 120, 160, 134)).getdata())) == 1, 'a console is on the screen too'
+    line = [*menu('Appearance', False), see('Console', 'Pocket', 'Case', 'Line colours'), DOWN]
+    card = Card(tree(SHELF, {'Wario Land': ['Japan']}, extra={'USERNAME.TXT': b'Player\r\n'}))
+    c = go(card, [see(['Tetris', 'Player', '18:42']), border(0), look, RIGHT, look, LEFT, look, *line, see('Console        SGB'), fits, A, see('Console       SGB2'), fits, border(1),
+                  LEFT, see('Console        SGB'), border(0), RIGHT, border(1), B, see('Settings'), B, look, border(1), RIGHT, look, A, see('Original'), B, look, LEFT, look], False, sgb=True)
+    _same((c.wrong, c.mem[SETTINGS]), ([], 0xa5))
+
+
+def super_game_boy_kept(colour):
+    """SGB2 lasts, beside the settings that share its place, and is only there for an SGB. No file: no border."""
+    card = Card(tree(SHELF))
+    c = go(card, [*menu('Appearance', False), DOWN, A, B, *[DOWN] * 6, A, see('Thin'), B, *menu('Color games', False), see('Color games     On'), B], False, sgb=True)
+    _same((c.wrong, c.mem[SETTINGS]), ([], 0xa4))
+    c = go(card, [see('Tetris'), border(1), START, *[DOWN] * 6, see('Thin'), B, UP, see('GBC')], False, sgb=True)
+    _same((c.wrong, c.mem[SETTINGS]), ([], 0xa4))
+    for colour, other in ((False, 'Pocket'), (True, 'Case')):       # the same card in the other two
+        c = go(card, [*menu('Appearance', colour), see(other, 'Console'), B, B], colour)
+        _same(c.mem[SETTINGS], 0xa4)
+    bare = tree(SHELF)
+    del bare['GBCSYS']['AMOLEOOS.BIN']
+    c = go(bare, [see('Tetris'), RIGHT, see('Wario Land')], False, sgb=True)
+    _same((c.commands, c.map), ([], None))
+
+    class Fails(ShownSgb):                          # the card, once, as the console's tiles are read
+        def step(self, pc):
+            if pc == 0x28e1 and self.held and not self.mem[0xff40] & 0x80 and not getattr(self, 'failed', 0):
+                self.failed = 1
+                self.r['e'] = 1
+                return self.pop()
+            return super().step(pc)
+    whole, globals()['ShownSgb'] = ShownSgb, Fails
+    try:
+        c = go(tree(SHELF), [see('Tetris'), RIGHT, see('Wario Land')], False, sgb=True)
+    finally:
+        globals()['ShownSgb'] = whole
+    _same((c.failed, c.held, c.map, c.wrong), (1, None, None, []))
 
 
 def help_pages(colour):
@@ -1741,6 +1808,8 @@ def together(colour):
 
 box_stepped, box_crossing_stepped, box_nearest_stepped = map(stepped, (box, box_crossing, box_nearest))
 COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file, together]
+GREY_ONLY = [super_game_boy, super_game_boy_kept]
+SCENARIOS += GREY_ONLY
 SCENARIOS += COLOR_ONLY         # an original Game Boy never uses the file
 
 
@@ -1760,7 +1829,7 @@ def one(job):
 
 if __name__ == '__main__':
     jobs = [(s.__name__, colour) for s in SCENARIOS if not sys.argv[1:] or s.__name__ in sys.argv[1:] for colour in (True, False)
-            if colour or s not in COLOR_ONLY]
+            if s not in (GREY_ONLY if colour else COLOR_ONLY)]
     failed = 0
     with ProcessPoolExecutor(min(len(jobs), max(1, (os.cpu_count() or 2) * 3 // 4))) as pool:
         running = {job: pool.submit(one, job) for job in sorted(jobs, key=lambda job: SLOW.index(job[0]) if job[0] in SLOW else len(SLOW))}

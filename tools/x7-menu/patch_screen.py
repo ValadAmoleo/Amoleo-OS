@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 import help_text
+import sgb_art
 from asm import assemble
 
 STOCK = 'c61824768584b01f7fabe290eccc5dd9e10d78c49cc948a9addba1fb86204635'
@@ -353,19 +354,26 @@ def build(stock: bytes):
     d[head:head + 9] = b'AmoleoOS\0'       # runs into the "0" and " of " that follow it
     assert d[off(0xa567):off(0xa56a)] == bytes.fromhex('2103bc')
     d[off(0xa567):off(0xa56a)] = bytes([0xc3, 0x13, 0xa6])      # and print no page numbers
-    menu, leaving, letters, about, held, _ = programs(symbols)
-    mark = hashlib.sha256(menu + leaving + letters + about + held).digest()[:4]
+    menu, leaving, letters, about, held, sgb, _ = programs(symbols)
+    mark = hashlib.sha256(menu + leaving + letters + about + held + sgb + sgb_art.parts()[2]).digest()[:4]
     at = 6 * 0x2000 + symbols['menu_mark'] - 0xa000
     d[at:at + 4] = mark
     return bytes(d), symbols
 
 
 def programs(symbols):
-    """menu.asm, leave.asm, letters.asm, about.asm and held.asm, without the build's mark, and where leave.asm's records go."""
+    """menu.asm, leave.asm, letters.asm, about.asm, held.asm and sgb.asm, without the build's mark, and where leave.asm's records go."""
     blobs, records = [], 0
-    for name in ('menu.asm', 'leave.asm', 'letters.asm', 'about.asm', 'held.asm'):
+    border = {'CONSOLE_AT': 0x8000 + sgb_art.ROW * 64 + sgb_art.FIRST * 2, 'CONSOLE_BYTES': sgb_art.WIDTH}
+    for name in ('menu.asm', 'leave.asm', 'letters.asm', 'about.asm', 'held.asm', 'sgb.asm'):
         source = (Path(__file__).parent / name).read_text(encoding='utf-8')
-        blob, labels = assemble(source, MENU, {**symbols, **LETTERS} if name == 'letters.asm' else symbols)
+        known = {**symbols, **(LETTERS if name == 'letters.asm' else border if name == 'sgb.asm' else {})}
+        if name == 'sgb.asm':               # the consoles' colours and map follow the code
+            known['console_colours'] = MENU + len(assemble(source, MENU, {**known, 'console_colours': 0, 'console_map': 0})[0])
+            known['console_map'] = known['console_colours'] + 64
+        blob, labels = assemble(source, MENU, known)
+        if name == 'sgb.asm':
+            blob += sgb_art.parts()[0] + sgb_art.parts()[1]
         if name == 'leave.asm':
             records = labels['records']
         own = set(re.findall(r'^(\w+):', source, flags=re.M))
@@ -375,6 +383,7 @@ def programs(symbols):
     assert MENU + len(blobs[2]) <= LETTERS['shown'], 'letters.asm is too big'
     assert MENU + len(blobs[3]) <= 0xd200, 'about.asm is too big'            # where it reads a page to
     assert MENU + len(blobs[4]) <= 0xd200, 'held.asm is too big'             # where the favourites are written from
+    assert len(blobs[5]) <= MENU_SIZE, 'sgb.asm is too big'
     return *blobs, records - MENU
 
 
@@ -444,7 +453,7 @@ def restoring(stock, patched, symbols):
 def companion(stock, patched, symbols):
     """The card's own file, GBCSYS/AMOLEOOS.BIN, with the stock bytes in it left blank, and
     where they come from: (bytes, [(offset in it, offset in the stock file, length)])."""
-    menu, leaving, letters, about, held, records = programs(symbols)
+    menu, leaving, letters, about, held, sgb, records = programs(symbols)
     out, copies = bytearray(leaving), []
 
     def record(at, length):
@@ -459,12 +468,13 @@ def companion(stock, patched, symbols):
     record(symbols['shelf_limit'], 2)       # the stock browser lists up to 1000
     out.extend((0x10000 - OS_ENTRIES).to_bytes(2, 'little'))
     out.append(0)                           # no part is 0
-    print(f'menu: {len(menu)} of {MENU_SIZE} bytes, stock OS: {len(out)} of {MENU_SIZE}, letters: {len(letters)} of {LETTERS["shown"] - MENU}, about: {len(about)} of {0xd200 - MENU}, held: {len(held)} of {0xd200 - MENU}')
+    print(f'menu: {len(menu)} of {MENU_SIZE} bytes, stock OS: {len(out)} of {MENU_SIZE}, letters: {len(letters)} of {LETTERS["shown"] - MENU}, about: {len(about)} of {0xd200 - MENU}, held: {len(held)} of {0xd200 - MENU}, sgb: {len(sgb)} of {MENU_SIZE}')
     assert len(menu) <= MENU_SIZE and len(out) <= MENU_SIZE, 'the menu file is too big'
-    whole = bytearray(menu.ljust(MENU_SIZE, b'\0') + bytes(out).ljust(MENU_SIZE, b'\0') + letters.ljust(MENU_SIZE, b'\0') + about.ljust(MENU_SIZE, b'\0') + held.ljust(MENU_SIZE, b'\0'))
+    whole = bytearray(menu.ljust(MENU_SIZE, b'\0') + bytes(out).ljust(MENU_SIZE, b'\0') + letters.ljust(MENU_SIZE, b'\0') + about.ljust(MENU_SIZE, b'\0') + held.ljust(MENU_SIZE, b'\0') + sgb.ljust(MENU_SIZE, b'\0'))
     at = 6 * 0x2000 + symbols['menu_mark'] - 0xa000
     for start in range(0, len(whole), MENU_SIZE):
         whole[start:start + 4] = patched[at:at + 4]
+    whole += sgb_art.parts()[2]             # what sgb.asm goes on to read
     return bytes(whole), copies
 
 
