@@ -40,6 +40,8 @@ UNUSED.update({
     0x5729: '41c2214149a1d9b89948d4c3c0716e196dbfc22ee1b7594fa0f9a042147184f4', 0x6e0e: '62ee0fed13ea5a18f9c5f15113f5a70cb008ab1392edf74b0b3b55ca19094746',
     0xbb13: 'd51c88780845d7408990eda71acdc87aea1f2dded48308e2b450edf017adc24e', 0x6f48: 'c26edb6db6b626e7eb46c3bda8740daa3405fec248cb68c239014d7292c094ac',
 })
+# addresses in part 4 that other parts only hand on: it is mapped by the time they are used
+FOR_PART_4 = 'picked', 'title_text', 'help_text', 'help_pairs'
 HELP_ROOM = (4, 0xa8b6, 0xa9ba), (4, 0xb8db, 0xb91c)
 HELP_UNUSED = (
     '4ca07f9643e31b46c065854f3d4fa451eab6d7f47b702c3b4b20b7d9ca1a2cb0',
@@ -217,6 +219,9 @@ def build(stock: bytes):
         own = {name for other, number in zip(parts, number_of) if number == number_of[n] for name in re.findall(r'^(\w+):', other, flags=re.M)}
         for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', part, flags=re.M):
             assert target in own or target in ('hl', 'c', 'z', 'nc', 'nz') or symbols[target] < 0x8000 or 0xc000 <= symbols[target] < 0xe000, f'{target} is not mapped when it is called'
+        for target in re.findall(r'^\s+ld\s+(?:hl|de|bc),([a-z_]\w*)|^\s+ld\s+(?:a,)?\[([a-z_]\w*)', part, flags=re.M):
+            target = target[0] or target[1]
+            assert target in own or target in ('hl', 'de', 'bc', 'sp', *FOR_PART_4) or not 0xa000 <= symbols[target] < 0xc000, f'{target} is not mapped where it is used'
     # and ROM code, only itself or part 4 (which is mapped for it)
     names = [set(re.findall(r'^(\w+):', part, flags=re.M)) for part in parts]
     for n, part in enumerate(parts[:12]):
@@ -453,7 +458,7 @@ def companion(stock, patched, symbols):
         out.extend(bytes(length))
     record(symbols['shelf_limit'], 2)       # the stock browser lists up to 1000
     out.extend((0x10000 - OS_ENTRIES).to_bytes(2, 'little'))
-    out.append(0xff)
+    out.append(0)                           # no part is 0
     print(f'menu: {len(menu)} of {MENU_SIZE} bytes, stock OS: {len(out)} of {MENU_SIZE}, letters: {len(letters)} of {LETTERS["shown"] - MENU}, about: {len(about)} of {0xd200 - MENU}, held: {len(held)} of {0xd200 - MENU}')
     assert len(menu) <= MENU_SIZE and len(out) <= MENU_SIZE, 'the menu file is too big'
     whole = bytearray(menu.ljust(MENU_SIZE, b'\0') + bytes(out).ljust(MENU_SIZE, b'\0') + letters.ljust(MENU_SIZE, b'\0') + about.ljust(MENU_SIZE, b'\0') + held.ljust(MENU_SIZE, b'\0'))

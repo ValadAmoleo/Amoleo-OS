@@ -46,6 +46,18 @@ class Shown(Console):
         self.screens = Seen(self.screens)
         return super().run(pc, stop, limit)
 
+    def resting(self):                          # a look at the pad while art loads is not one a scenario has scripted
+        return self.mem[0xbd08] == 7 and SYM['rest_one'] <= self.at < SYM['rest_left']
+
+    def read(self, a):
+        return 0xff if a == 0xff00 and self.resting() else super().read(a)
+
+    def write(self, a, v):
+        if a == 0xff00 and self.resting():
+            self.sel = v
+        else:
+            super().write(a, v)
+
     def frame(self):                            # what the wait does in every frame
         kept = dict(self.r), self.z, self.n, self.hc, self.cy, self.sp
         self.push(0xfff2)
@@ -1158,6 +1170,169 @@ def cached(colour):
         assert not held, 'an original Game Boy has no memory for this'
 
 
+class Spread(Card):
+    """A card with several sectors to a cluster, as real ones have."""
+    def __init__(self, tree, each):
+        self.each = each
+        super().__init__(tree)
+        self.sectors[0] = self.sectors[0][:13] + bytes([each]) + self.sectors[0][14:]
+
+    def alloc(self, data):
+        size = 512 * self.each
+        first = self.next
+        parts = [data[i:i + size] for i in range(0, len(data), size)] or [b'']
+        for i, part in enumerate(parts):
+            self.fat[self.next] = self.next + 1 if i + 1 < len(parts) else 0x0fffffff
+            self.put(self.next, part.ljust(size, b'\0'))
+            self.next += 1
+        return first
+
+    def put(self, cluster, data):
+        at = self.RESERVED + 2 * self.FATSZ + (cluster - 2) * self.each
+        for i in range(0, len(data), 512):
+            self.sectors[at + i // 512] = data[i:i + 512].ljust(512, b'\0')
+
+    def directory(self, tree, parent):
+        size = 64 + sum(32 * (2 + len(n) // 13) for n in tree)
+        me = self.alloc(bytes(size))
+        data = b''
+        if me != 2:
+            data += self.entry(b'.          ', 0x10, me, 0)
+            data += self.entry(b'..         ', 0x10, parent if parent != 2 else 0, 0)
+        for n, (name, value) in enumerate(tree.items(), 1):
+            folder = isinstance(value, dict)
+            data += self.names(name, n, 0x10 if folder else 0x20, self.directory(value, me) if folder else self.alloc(value), 0 if folder else len(value))
+        self.put(me, data.ljust(size, b'\0'))
+        return me
+
+
+def art_files(colour):
+    """Art is found by reading its folders: with one sector to a cluster or eight, in folders longer than one,
+    past other files, and when it, its digit's folder or all of them are missing."""
+    opened, bad = [], []
+
+    class Opening(Shown):
+        def step(self, pc):
+            if self.mem[0xbd08] == 7 and pc == SYM['find_art_file']:
+                opened.append(bytes(self.mem[0xffbc:0xffc0])[::-1])
+            if self.mem[0xbd08] == 4 and pc == SYM['art_bad']:
+                bad.append(bytes(self.mem[0xffbc:0xffc0])[::-1])
+            return super().step(pc)
+
+    def play(card, there):
+        opened.clear(), bad.clear()
+        names = list(there)
+        c = Opening(ROM, card, [k for name in names for k in (see(name), RIGHT)][:-1], colour)
+        assert c.run(MOUNT) and not c.r['e'], 'the card did not mount'
+        c.sp = 0xdfff
+        c.run(0xa000)
+        assert not c.keys and not c.dropped, f'{len(c.keys)} buttons left, lost writes at {c.dropped}'
+        for name, is_there in there.items():
+            code = bytes.fromhex(gbc_art.file_name(name)[:8])
+            assert code in opened, f'{name}: never looked for'
+            _same((name, code not in bad), (name, is_there))
+    games = [f'Game {i:03d}' for i in range(5)]
+    first = [gbc_art.file_name(name) for name in games]
+    for each in (1, 8):
+        data = tree({'GB': {'Backups': games}})
+        x7 = data['SYSTEM']['SLOT']['CARTS']['X7']
+        for digit in x7:                                    # others before and after ours: 140 are over 8 sectors
+            others = {f'{digit}{n:07X}.ART': b'' for n in range(each * 17 + 4)}
+            x7[digit] = {**others, **x7[digit], f'{digit}FFFFFFF.ART': b''}
+        del x7[first[3][0]][first[3]]
+        play(Spread(data, each), {name: name != games[3] for name in games})
+    data = tree({'GB': {'Backups': games}})
+    del data['SYSTEM']['SLOT']['CARTS']['X7'][first[1][0]]
+    play(Card(data), {name: file[0] != first[1][0] for name, file in zip(games, first)})
+    data = tree({'GB': {'Backups': games[:2]}})
+    del data['SYSTEM']['SLOT']['CARTS']
+    play(Card(data), {name: False for name in games[:2]})
+
+
+def shelf_back(colour):
+    """A shelf come back to is not sorted again on Color, and it is still the right one: after versions, our menus,
+    a shelf with as many games, and the box viewer, which uses the same memory."""
+    one = [f'Game {i * 7 % 20:02d}' for i in range(20)]
+    two = [f'Other {i * 7 % 20:02d}' for i in range(20)]
+    card = Card(tree({'GB': {'Backups': one, 'Extras': two}}, versions={'Game 01': ['Alpha', 'Beta']}))
+    sorts = []
+
+    class Counted(Shown):
+        def step(self, pc):
+            if pc == SYM['order'] and self.mem[0xbd08] == 4 and self.mem[0xbc86] == 3:
+                sorts.append(pc)
+            return super().step(pc)
+
+    def named(at):
+        """The long name of the entry with this id."""
+        out = b''                               # it is that of the first of its parts, which is the end of the name
+        while True:
+            e = card.sectors[at >> 4][(at & 15) * 32:(at & 15) * 32 + 32]
+            assert e[11] == 0x0f, 'not a long name'
+            out = e[1:11] + e[14:26] + e[28:32] + out
+            at += 1
+            if e[0] & 0x3f == 1:
+                return out.decode('utf-16le').split('\0')[0]
+
+    def shown(names, times):
+        def check(c):
+            _same([named(int.from_bytes(c.mem[at:at + 4], 'little')) for at in range(0xc6f3, 0xc6f3 + len(names) * 4, 4)], sorted(names))
+            bits = c.mem[SYM['initials']:SYM['initials'] + 4]
+            _same([chr(64 + n) for n in range(28) if bits[n >> 3] >> (n & 7) & 1], [names[0][0]])
+            if colour:
+                _same(len(sorts), times)
+        return check
+    keys = [see('Game 00'), shown(one, 1), RIGHT, see('Game 01'), A, see('Original'), B, see('Game 01'), shown(one, 1),
+            SELECT, B, see('Game 01'), shown(one, 1), START, B, see('Game 01'), shown(one, 1),
+            DOWN, see('Other 00'), shown(two, 2), UP, see('Game 00'), shown(one, 3),
+            lambda c: c.write(0xfffd, 0), SELECT, B, see('Game 00'), shown(one, 4)]     # as the viewers leave it
+    c = Counted(ROM, card, keys, colour)
+    assert c.run(MOUNT) and not c.r['e'], 'the card did not mount'
+    c.sp = 0xdfff
+    c.run(0xa000)
+    assert not c.keys, f'{len(c.keys)} buttons were never asked for'
+    assert not c.dropped, f'lost writes at {c.dropped}'
+
+
+def hurried(colour):
+    """A button that is down stops the rest of a side game's art going to the cache, unless it is that way.
+    What is kept of it then never passes for the whole file."""
+    games = [f'Game {i:02d}' for i in range(12)]
+    card = tree({'GB': {'Backups': games}})
+    files = {bytes.fromhex(name[:8])[::-1]: data for folder in card['SYSTEM']['SLOT']['CARTS']['X7'].values() for name, data in folder.items()}
+    for held, kept in ((0, True), (RIGHT, True), (LEFT, False), (DOWN, False), (B, False)):
+        class Held(Shown):
+            down = 0
+
+            def read(self, a):
+                if a == 0xff00 and self.down:
+                    return 0xff ^ (self.down >> 4 if self.sel == 0x20 else self.down & 15)
+                return super().read(a)
+
+            def step(self, pc):                     # only while the art is read
+                if pc == SYM['rest'] and self.mem[0xbd08] == 7:
+                    self.down = held
+                if pc == SYM['side_up']:
+                    self.down = 0
+                return super().step(pc)
+        found = []
+
+        def look(c):
+            found.append({bytes(c.mem[at:at + 4]) for at in range(0xffac, 0xffbc, 4)} & set(files))
+            for place in range(4):
+                name = bytes(c.mem[0xffac + place * 4:0xffb0 + place * 4])
+                if name in files:
+                    whole = b''.join(c.wrams[2 + (n >> 3)][(n & 7) * 512:(n & 7) * 512 + 512] for n in range(place * 12, place * 12 + 11))
+                    assert whole[:len(files[name])] == files[name], 'part of a file passes for all of it'
+        c = Held(ROM, Card(card), [RIGHT, RIGHT, look, RIGHT, see('Game 03'), colours(CART, 3)], colour)
+        assert c.run(MOUNT) and not c.r['e'], 'the card did not mount'
+        c.sp = 0xdfff
+        c.run(0xa000)
+        assert not c.keys and not c.dropped, f'{len(c.keys)} buttons left, lost writes at {c.dropped}'
+        coming = bytes.fromhex(gbc_art.file_name('Game 03')[:8])[::-1]
+        _same((held, coming in found[0]), (held, kept and colour))
+
+
 def ring(colour):
     """The ring's dots stay whole while it turns, and a wait of over 255 reads does not stop it."""
     dots = b''.join(bytes([b & low, b & high]) for low, high in ((255, 0), (0, 255), (255, 255))
@@ -1400,7 +1575,7 @@ def in_game(colour):
 
 
 SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
-             sorting, cached, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game]
+             sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 

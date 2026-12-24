@@ -3,12 +3,12 @@
 ; pressed, as the OS file has no room for it. patch_screen.py puts the build's mark in the first 4
 ; bytes; part 6 only runs a file with the same one. The names of the settings and the EverDrive
 ; page are in part 6 (`everdrive`, `switch_names`), which stays in place while this runs. It returns with a = 0 closed, 1 the favourites,
-; 2 the EverDrive's own menu, 3 the stock OS.
+; 2 the EverDrive's own menu, 3 the stock OS, 4 the help, 5 about (both in about.asm).
 ; d5b0 the row, d5b1 the page, d5b2 the row to go back to: they outlast this code.
 ;
 ; A row is its words, what it is, which line of help_text.START it has and 0. In front of the
 ; words, 1 is for Color only and 2 for an original Game Boy only. What it is: 3-4 a page, 5-7
-; leave with that less 4, 8 help, 9 about, 10 theme, 11 the console, 12 line colours or Color games,
+; leave with that less 4, and so do 8 help and 9 about, 10 theme, 11 the console, 12 line colours or Color games,
 ; 13 start, 14 letters, 16 on a switch of ours in c136 (1 = off), 24 on one of the OS's from c02d
 ; (1 = on).
     db 0,0,0,0
@@ -68,16 +68,8 @@ go_on:
     ld a,b
     cp 5
     jr c,open
-    cp 8
-    jr c,go
-    ld c,7
-    jr z,read_page
-    ld c,14
-read_page:
-    call far7
-    jr again
-go:
     sub 4
+    ld [$d5b2],a            ; which page about.asm is to show, if it is one
     ret
 open:
     sub 2

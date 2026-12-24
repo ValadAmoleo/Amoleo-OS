@@ -44,9 +44,15 @@ beside it, and `TURNCODE.BIN` in `SYSTEM/SLOT/BOXES/X7/` for the smooth box (Col
 
 ## Finding a file by name reuses the browser's list
 The OS opens a path by loading each folder on it into the same entry list the browser
-shows. `guard`/`unguard` in screen.asm park the list in VRAM while the art is opened
-(without them, folders came up empty and A launched the wrong entry), and the art is
-split into 16 small folders so each lookup is quick. `emulate.py` runs the real
+shows. `guard`/`unguard` in screen.asm park the list in VRAM while the OS opens one
+(without them, folders came up empty and A launched the wrong entry).
+
+Art doesn't go that way: the OS lists five folders and looks at each file in them, which was most of the
+time art took. `find_art_file` (part 7) reads the folders itself with the OS's own sector and cluster routines
+(30F1, 34DF, 3679), a sector at a time, for the eight letters of the short name. It remembers where
+`CARTS/X7` is, so a file is one look there, one in its digit's folder, and then the OS opens it by
+its id (36A4, 3A77), as it does an entry of its list. So any card the OS can read will do, fragmented or not.
+The art is still split into 16 folders, which keeps each look short. `emulate.py` runs the real
 browser and OS code against a fake card, and `check_screen.py` drives every feature in it on
 both consoles; run that after any change to the patch. Its `Console` keeps screen time with the
 code, and fails a scenario that writes to video memory when a real console would not take it.
@@ -128,15 +134,41 @@ video memory, or with the screen off, and counts one that would run into the dra
 Work RAM banks 2 to 7 hold the last four art files (`cache_find`, `cache_sector`), 12 sectors of
 room each. The hashes are at FFAC-FFBB, FFAB is the sector to come and FFFC the place filled last.
 `open_art` looks there first, and `sector_at` then takes each sector from there, or keeps what it
-reads from the card. A file always has to be read to its end, so a game at the side is too: it is
-the next one in the middle. A failed read spoils the hash. The box and manual viewers use the same
+reads from the card. What is kept has to be a whole file, so a game at the side is read to its end too: it is
+the next one in the middle. That stops when a button is down, unless it is the one that brings that game in
+(`rest`), and then its hash is spoiled, as after a failed read. The byte that is changed for that is the last: names
+one letter apart, like Game 1 and Game 2, differ by one in the first. The box and manual viewers use the same
 banks and clear the hashes.
 
-The stack is in bank 1 at the same addresses, so `cache_sector` copies two bytes at a time with
-interrupts off, about 5 ms a sector. In the simulator, which has no card delay, a step back to a
-game just seen takes 527 ms as before with 5 reads for 36, a change of shelf 430 ms for 469 with
-17 reads for 59, and a step to a new game 606 ms for 531 with 24 reads for 39: that one only gains
-if a read takes the card more than 5 ms. Not tried on a real X7 yet.
+**The shelf's list** is kept as it was sorted in the twelfth sectors, which art doesn't reach: 27, 39 and 51,
+with `initials` behind it. Coming back to the same shelf then sorts nothing (`shelf_known`, `keep_shelf`). It is the same if
+its first entry and how many it has are, as only the menu itself could have changed it. FFFD is 1 while there
+is one; the viewers clear that with the hashes.
+
+The stack is in bank 1 at the same addresses, so `cache_sector` copies eight bytes at a time with
+interrupts off, about 2 ms a sector. The other end has to be below D000, where it stays in place: the buffer
+for art is at CE00, and the line colours go on to D200 from there (`lines_in`).
+
+In the simulator, which has no card delay, before and after this, the folders, the list and the paired writes below
+(24 Dec 2026; 40 games on the shelf, reads in brackets):
+
+| | Color | Original Game Boy |
+|---|---|---|
+| Power on to the shelf | 794 to 520 ms (98 to 80) | 1376 to 931 ms (78 to 60) |
+| A step to a game not kept | 584-638 to 435-438 ms (26-28 to 18-21) | 819-958 to 487-507 ms (36-39 to 21-25) |
+| Into a game's versions | 175 to 124 ms (19 to 11) | 358 to 268 ms (37 to 29) |
+| Back out of them | 475 to 157 ms (46 to 31) | 1101 to 689 ms (55 to 41) |
+| To the shelf below | 569 to 345 ms (62 to 50) | 983 to 579 ms (42 to 30) |
+| To the shelf above | 837 to 524 ms (89 to 67) | 1475 to 920 ms (69 to 47) |
+| Closing the Select menu | 426 to 202 ms (22 to 14) | 1194 to 745 ms (68 to 46) |
+
+With 200 games, on a Color: power on 1992 to 1301 ms, a step 836-889 to 445-449, closing the Select menu 1194 to 292.
+
+## Two bytes for each look at the screen
+
+Video memory can only be written while a line isn't being drawn, so loops look at FF41 first. On an original
+Game Boy there is time for two bytes, but only just when the line interrupt lands between them: the loops that write two
+fetch both first and have the look in place, not as `call vwait`. A Color has twice the time.
 
 ## Changes part way down the screen
 
@@ -187,7 +219,7 @@ in blank space in the OS's own ROM (73E1-7CFF), which is now nearly full.
 
 **Start** opens our menu, laid out as the GBA one: six rows at a time, always the same size, with
 help for the chosen row under them. It is `menu.asm`, the first of five parts of `GBCSYS/AMOLEOOS.BIN`, read
-into CE00-D3FF each time, as the OS file has no room for it. Both files carry the same 4-byte
+into CE00-D3FF each time, as the OS file has no room for it. Its **Help** and **About** pages are in `about.asm`. Both files carry the same 4-byte
 mark, made from the menu's code; if the file is missing or another build's, Start opens the stock main menu.
 
 **Hold Select** for a second for the favourites' menu, as on the GBA: add or remove the game, or go to
@@ -211,7 +243,7 @@ cart (never in the simulator).
   (0 last game, 1 first shelf, 2 pinned); C137 theme (low half) and console colour (high half); C138 line colours; C139-C144 the pinned path.
 - **Favourites**: `GBCSYS/favourites.bin`, 32 entries of 16 bytes, each the ids of the four folders
   down to a game, as in `recentlist.bin`. Moving a folder on the card loses its favourite.
-- **Our flags in high memory**: FF80-FFFB, cleared at power on. Nothing in the OS uses them, but over a game
+- **Our flags in high memory**: FF80-FFFD, cleared at power on. Nothing in the OS uses them, but over a game
   they are the game's: see **The in-game menu**.
 - **Animation**: the picture goes down on A and comes up when the last game is shown at power on.
   It is the background scroll changed part way down the frame; nothing is redrawn.
@@ -390,7 +422,8 @@ cartridge.
 
 ## About this game
 
-`about.asm`, the fourth part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like the letters. It shows
+`about.asm`, the fourth part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like the letters. It also has the Start
+menu's Help and About pages (`page`, entered at CE06). It shows
 `SYSTEM/SLOT/MANUALS/X7/<hash>/GAMEINFO.TXT` from `tools/make_about.py`, a sector a page (see its
 start), and reads the file from the beginning for each page. It has the manual's folder so that the
 same code finds both. `offer` adds the line when the file is there, so the launch menu can have eight.
@@ -434,6 +467,8 @@ $7F of bank 0).
 - Everything from 23 Dec 2026 has only run in the simulator: hiding Color games, favourites, our menu, themes, icons,
   footer, sounds, the cartridge animation, scrolling titles, the split, the console and its Pocket, the box's tilt, the slide and the 3D box on an
   original Game Boy and the line interrupt they rely on.
+- Finding art without the OS, the shelf's kept list, the quicker art cache, and stopping for a button (24 Dec 2026) have
+  only run in the simulator, whose cards have one or eight sectors to a cluster.
 - The clock in the footer is read when the shelf is drawn, not while it waits.
 - The smooth turn has only run in the simulator.
 - Not done: back of cartridge.

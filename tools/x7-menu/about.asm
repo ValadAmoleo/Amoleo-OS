@@ -4,6 +4,9 @@
 ; pages there are (one digit) and a new line, then its lines, the title first, and a 0. The OS can't skip through a
 ; file, so it is read from the start for every page. Left and Right turn the pages, A or B closes.
     db 0,0,0,0
+    jr game
+    jr page
+game:
     ld hl,$d60f             ; the game's hash, last byte first, into the name
     ld de,folder
     ld b,4
@@ -162,3 +165,71 @@ path:
 folder:
     db "00000000/GAMEINFOTXT",0
 path_end:
+; The Start menu's Help and About, until a button. d5b2 = 4 the help, 5 about.
+page:
+    ld hl,help_words
+    ld a,[$d5b2]
+    rra
+    jr nc,page_from
+    ld hl,about_words
+page_from:
+    push hl
+    call $217a              ; an empty screen
+    pop hl
+    ld de,$c145
+page_line:
+    ld b,20
+page_char:
+    ld a,[hl+]
+    cp 2
+    jr c,page_end
+    ld [de],a
+    inc de
+    dec b
+    jr page_char
+page_end:                   ; 1 a new line, 0 the end of a page
+    or a
+    jr z,page_show
+    ld a,b
+    add e
+    ld e,a
+    jr nc,page_line
+    inc d
+    jr page_line
+page_show:
+    push hl
+    call $09cc
+    call $1fb5
+    pop hl
+    ld a,[hl]
+    or a
+    jr z,page_over
+    bit 1,e
+    jr z,page_from
+page_over:
+    jp $217a
+help_words:
+    db "On the shelf",1,1
+    db "Left/Right  game",1
+    db "Up/Down     shelf",1
+    db "A  play, or versions",1
+    db "Hold B  letters",1
+    db "Select  launch menu,",1
+    db " box and manual",1
+    db "Hold Select",1
+    db " favourites",1
+    db "Start  settings",1,1
+    db "In a game: turn on",1
+    db "Sys Button (Options)",1
+    db "for save states",0
+    db 0
+about_words:
+    db 1,1,"     Amoleo OS",1,1
+    db "for EverDrive GB X7",1,1
+    db "Inspired by",1
+    db " slot. advance",1
+    db "by frankiet19, and",1
+    db " slot.",1,1
+    db "Runs on EverDrive OS",1
+    db "by Krikzz",1,1
+    db "GPL-3.0-or-later",0,0

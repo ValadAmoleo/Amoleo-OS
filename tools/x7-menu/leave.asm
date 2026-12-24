@@ -5,12 +5,12 @@
 ; be locked nothing is changed, and it returns with e = 1.
     db 0,0,0,0
     di
-    ld hl,$060d             ; a blank byte
-    ld [hl],$5a
+    ld hl,$060d             ; a blank byte, ff: one more is 0, unless it cannot be written
+    inc [hl]
     ld a,[hl]
-    ld [hl],$ff
+    dec [hl]
     ld e,1
-    cp $5a
+    or a
     ret nz
     ldh a,[$40]
     rla
@@ -25,7 +25,7 @@ screen_off:
     ld hl,records
 record:                     ; the part for a000, where, how many and the bytes
     ld a,[hl+]
-    cp $ff
+    or a                    ; 0 after the last
     jr z,restored
     ld [$bd08],a
     ld a,[hl+]
