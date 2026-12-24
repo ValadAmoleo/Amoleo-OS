@@ -10,7 +10,9 @@ the folder name as the cartridge art is:
     OUT/SYSTEM/SLOT/BOXES/X7/<hash>/SCREEN<face><position>.BIN
 
 face is F R B L T U (front, right, back, left, top, underside). position is Z (the whole
-face) or, for the front and back, A to Y: a 5 by 5 grid of zoomed screens, row by row.
+face) or a zoomed screen, A to Y: a 5 by 5 grid, row by row. A spine has only the grid's
+first column (A F K P U), and the top and underside only its first row (A to E). A face
+with no picture of its own has no zoomed screens, and the cart does not zoom in on it.
 
 Each file is 16 sectors: 8 palettes of 4 colours (64 bytes) and 360 attribute bytes, then
 360 tiles (0-255 go in VRAM bank 1 at 8000, the rest in bank 0 at 8800), then the colours
@@ -43,8 +45,8 @@ from PIL import Image
 import gbc_art
 
 FACES = {"F": "front", "R": "right", "B": "back", "L": "left", "T": "top", "U": "bottom"}
-ZOOMED = "FB"
 SCREEN_W, SCREEN_H, TILES, GRID, ZOOM_WIDTH = 160, 144, 360, 5, 480
+GRIDS = {"F": (GRID, GRID), "B": (GRID, GRID), "R": (1, GRID), "L": (1, GRID), "T": (GRID, 1), "U": (GRID, 1)}  # columns, rows
 WEIGHT = np.array([2.0, 4.0, 1.0])
 TURN_HEIGHT = 96
 TURN_WIDTHS = {"F": 93, "R": 16, "B": 93, "L": 16}     # in this order in TURNDATA.BIN
@@ -192,14 +194,22 @@ def screens(faces: dict[str, Image.Image]):
         view = Image.new("RGB", (SCREEN_W, SCREEN_H))
         view.paste(small, ((SCREEN_W - small.width) // 2, (SCREEN_H - small.height) // 2))
         yield letter + "Z", view
-        if letter not in ZOOMED:
+        if face.info.get("missing"):
             continue
-        large = face.resize((ZOOM_WIDTH, round(face.height * ZOOM_WIDTH / face.width)),
-                            Image.Resampling.LANCZOS)
-        for row in range(GRID):
-            for column in range(GRID):
-                x = column * (large.width - SCREEN_W) // (GRID - 1)
-                y = row * (large.height - SCREEN_H) // (GRID - 1)
+        zoom = ZOOM_WIDTH / faces["F"].width        # the same for every face, unless it would not fit across its grid
+        columns, rows = GRIDS[letter]
+        zoom = min([zoom] + [SCREEN_W / face.width] * (columns == 1) + [SCREEN_H / face.height] * (rows == 1))
+        large = face.resize((max(1, round(face.width * zoom)), max(1, round(face.height * zoom))), Image.Resampling.LANCZOS)
+        # what is smaller than the screen sits in the middle of it, on black
+        across, down = max(large.width, SCREEN_W), max(large.height, SCREEN_H)
+        if large.size != (across, down):
+            page = Image.new("RGB", (across, down))
+            page.paste(large, ((across - large.width) // 2, (down - large.height) // 2))
+            large = page
+        for row in range(rows):
+            for column in range(columns):
+                x = column * (across - SCREEN_W) // (GRID - 1)
+                y = row * (down - SCREEN_H) // (GRID - 1)
                 yield letter + chr(ord("A") + row * GRID + column), large.crop((x, y, x + SCREEN_W, y + SCREEN_H))
 
 
@@ -278,7 +288,7 @@ def turn_grey(faces: dict[str, Image.Image]) -> bytes:
 
 
 def load_faces(folder: Path) -> dict[str, Image.Image]:
-    """The six faces. Only a front is needed; any other that is missing is plain grey."""
+    """The six faces. Only a front is needed; any other that is missing is plain grey, and marked so."""
     faces = {}
     for letter, name in FACES.items():
         found = next((p for p in (folder / f"{name}.png", folder / f"{name}.jpg") if p.is_file()), None)
@@ -295,6 +305,7 @@ def load_faces(folder: Path) -> dict[str, Image.Image]:
         if letter not in faces:
             size = front.size if letter == "B" else (depth, front.height) if letter in "RL" else (front.width, depth)
             faces[letter] = Image.new("RGB", size, (128, 128, 128))
+            faces[letter].info["missing"] = True
     return {letter: faces[letter] for letter in FACES}
 
 

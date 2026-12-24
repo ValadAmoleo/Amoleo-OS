@@ -624,7 +624,7 @@ def boxes(made, code=None):
     """Tetris's box files, and the file that turns the box smoothly unless this is a `stepped` run."""
     code = (b'' if STEPPED else SPIN) if code is None else code
     # as many boxes, and files for one, as a real card has: the OS lists them all to open a file
-    made = {**made, **{f'OTHER{n:03}.BIN': b'' for n in range(max(0, 180 - len(made)))}}
+    made = {**made, **{f'OTHER{n:03}.BIN': b'' for n in range(max(0, 240 - len(made)))}}
     others = {f'{n:08X}': {} for n in range(300)}
     return {'X7': {**others, gbc_art.file_name('Tetris')[:8]: made, **({'TURNCODE.BIN': code} if code else {})}}
 
@@ -815,6 +815,73 @@ def box_nearest(colour):
     for n, (keys, want) in enumerate(plan):
         at += len(keys)
         assert seen[at] == want, f'{n}: after {keys} came {seen[at]}, not {want}'
+
+
+def zooming(colour, plan):
+    """The left side has no picture. `plan`: buttons, then the picture that is up, or None for the box. After it, B leaves,
+    and the menu must not come back scrolled."""
+    sizes = dict(F=(280, 280), R=(48, 280), B=(280, 280), L=(48, 280), T=(280, 48), U=(280, 48))
+    faces = {k: drawing(*size, n) for n, (k, size) in enumerate(sizes.items())}
+    faces['L'].info['missing'] = True
+    kind, make = ('SCREEN', make_x7_box.encode) if colour else ('SHADES', make_x7_box.encode_grey)
+    screens = dict(make_x7_box.screens(faces))
+    _same(sorted(n for n in screens if n[0] in 'RLTU'), sorted(['RZ', 'RA', 'RF', 'RK', 'RP', 'RU', 'LZ'] + [f + c for f in 'TU' for c in 'ZABCDE']))
+    made = {f'{kind}{n}.BIN': make(screens[n])[0] for n in {'FZ'} | {n for _, n in plan if n} | {n for n in screens if n[0] in {side[0] for _, side in plan if side} & set('RT')}}
+    made.update({'TURNDATA.BIN': make_x7_box.turn_data(faces)} if colour else {'TURNGREY.BIN': make_x7_box.turn_grey(faces)})
+    seen, step, done, presses, looks = [], Shown.step, Shown.frame_done, [k for keys, _ in plan for k in keys] + ['B'], []
+
+    def watch(self, pc):
+        if self.mem[0xbd08] == 8 and pc == SYM['wait_press']:
+            self.pad, self.due = [0], True
+        if self.mem[0xbd08] == 8 and pc == SYM['pressed'] and getattr(self, 'due', False):
+            self.due, self.pad = False, [PAD[presses.pop(0)]] if presses else [0]
+            name = None
+            if self.mem[0xd5b8]:
+                tilt, way, face, zoom, col, row = (self.mem[a] for a in (0xd5b6, 0xd5b7, 0xd430, 0xd431, 0xd432, 0xd433))
+                name = ('TU'[way] if tilt else 'FRBL'[face]) + (chr(65 + row * 5 + col) if zoom else 'Z')
+                part = made[f'{kind}{name}.BIN']
+                right = (part[512:512 + 6144] == bytes(self.vram[1][:0x1000]) + bytes(self.vram[0][0x800:0x1000]) if colour else
+                         part[:5760] == bytes(self.vram[0][:0xe80]) + bytes(self.vram[0][0x1000:0x1800]))
+                assert right, f'{name} is not what is up'
+            seen.append(name)
+        if self.mem[0xbd08] == 8 and pc == SYM['view_exit']:
+            self.left = True
+        return step(self, pc)
+
+    def frame(self):
+        done(self)
+        if getattr(self, 'left', False) and self.last[0]:       # the title's line, which the shelf never scrolls itself
+            lcdc, scy, _, bgp, _, pal = self.last[0]
+            assert lcdc & 8 or not scy or (not any(pal) if colour else bgp == 0xff), f'the menu is scrolled by {scy} on the way out'
+
+    def look(c):
+        c.left = False
+        looks.append(c.picture().tobytes())
+    Shown.step, Shown.frame_done = watch, frame
+    data = tree(SHELF)
+    data['SYSTEM']['SLOT']['BOXES'] = boxes(made)
+    try:
+        go(data, [look, SELECT] + [DOWN] * 4 + [A, see('Tetris'), look, RIGHT, see('Wario Land')], colour, [0], 0)
+    finally:
+        Shown.step, Shown.frame_done = step, done
+    at = 0
+    for n, (keys, want) in enumerate(plan):
+        at += len(keys)
+        assert seen[at] == want, f'{n}: after {keys} came {seen[at]}, not {want}'
+    assert looks[0] == looks[1], 'the shelf looks different afterwards'
+
+
+def box_zoom(colour):
+    """A spine zooms over its one column, the back over its grid, and a side with no picture not at all."""
+    zooming(colour, [('RRRRRRA', 'RZ'), ('A', 'RA'), ('R', 'RA'), ('D', 'RF'), ('DDD', 'RU'), ('D', 'RU'), ('A', 'RZ'), ('B', None),
+                     ('RRA', 'BZ'), ('A', 'BA'), ('R', 'BB'), ('D', 'BG'), ('B', 'BZ'), ('B', None),
+                     ('RRRRRRA', 'LZ'), ('A', 'LZ'), ('A', 'LZ'), ('B', None)])
+
+
+def box_zoom_ends(colour):
+    """The top and underside zoom over their one row; the viewer is left with the box tilted right over."""
+    zooming(colour, [('DDDDDDA', 'UZ'), ('A', 'UA'), ('D', 'UA'), ('R', 'UB'), ('A', 'UZ'), ('B', None), ('RA', 'FZ'), ('A', 'FA'), ('D', 'FF'), ('BB', None),
+                     ('UUUUUUA', 'TZ'), ('A', 'TA'), ('RRRR', 'TE'), ('R', 'TE'), ('U', 'TE'), ('B', 'TZ'), ('B', None)])
 
 
 def box_pictures(colour):
@@ -1151,10 +1218,10 @@ def messages(colour):
     assert not c.keys
 
 
-SCENARIOS = [shelf, rising, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_pictures, crowd, limit,
+SCENARIOS = [shelf, rising, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
              sorting, cached, ring, holding, starting, letter_list, letter_columns, letter_single, letters_missing, messages]
 # the longest, which go first so that nothing long is left running alone at the end
-SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
+SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 
 
 def turning_box(presses, code, before=(), after=None):

@@ -281,7 +281,7 @@ In the box and manual viewers, the D-pad moves, **R** or **A** zooms in, **L** z
 
 The **list of letters** works as on the GBA cartridges.
 
-In the box viewer, **Left** and **Right** turn the box (smoothly on a Game Boy Color, for as long as you hold them), and **Up** and **Down** tilt it. Switching between the two goes back to the front or back first, then moves one step. **A** at any angle shows the most visible side as a full picture, and **A** again zooms in on the front or back, where the D-pad moves around. **B** goes back a step.
+In the box viewer, **Left** and **Right** turn the box (smoothly on a Game Boy Color, for as long as you hold them), and **Up** and **Down** tilt it. Switching between the two goes back to the front or back first, then moves one step. **A** at any angle shows the most visible side as a full picture, and **A** again zooms in, on any side that has a picture, and the D-pad moves around. Box art made before 24 December 2026 zooms only on the front and back, until it is converted again. **B** goes back a step.
 
 In the manual viewer, Left and Right turn pages, **A** zooms in and **B** closes it. While zoomed in, the D-pad moves around the page, **Select** with Left or Right turns it, and **A** or **B** shows the whole page again.
 

@@ -286,9 +286,10 @@ with box files.
   stand it up and turn it, **Up/Down** face it to the front or back it was turned from (from a spine,
   the front) and tilt it.
 - **A** at any angle or tilt shows the side that shows the most as a whole picture (a spine from the
-  last angle before it to the first after, the top or underside only when right over). **A** again,
-  on the front or back, zooms in,
-  and the d-pad then moves over a 5 by 5 grid. **A** or **B** zooms out.
+  last angle before it to the first after, the top or underside only when right over). **A** again
+  zooms in, and the d-pad then moves over a grid: 5 by 5 screens for the front and back, one column of 5 for
+  a spine, and one row of 5 for the top and underside. **A** or **B** zooms out. A side with no zoomed
+  screens on the card (it had no picture, or was converted before 24 Dec 2026) stays as it is, after a blink.
 - **B** goes from the picture to the box, that side on, and from the box to the shelf. The arrows do
   nothing to a picture that is not zoomed.
 
@@ -300,8 +301,8 @@ The menu's lettering (tiles `$80`-`$FF`) is saved and put back.
 The colour switch is **Select+Start**, on a shelf or in the viewer, or a line in our menu. With them off the viewer loads the plain pictures (`STEADY*.BIN`, `TURNFLAT.BIN`).
 
 The flat views are not scaled or packed on the cart: `tools/make_x7_box.py` makes a ready-made
-screen for each, one for Color (`SCREEN…`) and one for the original (`SHADES…`), 171 files
-and about 1.2 MB a game, in `SYSTEM/SLOT/BOXES/X7/<hash>/`, named by the same hash as the
+screen for each, one for Color (`SCREEN…`) and one for the original (`SHADES…`), up to 231 files
+and about 1.6 MB a game, in `SYSTEM/SLOT/BOXES/X7/<hash>/`, named by the same hash as the
 cartridge art. A Color view is 16 sectors, drawn into the second tile map while the screen
 is black, so the menu's own map and font are left alone. Leaving redraws the shelf.
 
@@ -347,7 +348,7 @@ the box, with 5 lines or more to spare in the simulator. The width does not chan
 perspective. The top and underside are the last 2 sectors of `TURNDATA.BIN`; without them the box
 turns but does not tilt.
 
-The converter needs a front; any other face that is missing is plain grey. So far the faces are cut by hand from flat scans
+The converter needs a front; any other face that is missing is plain grey, and has no zoomed screens. So far the faces are cut by hand from flat scans
 of the unfolded box.
 
 ## Manual viewer

@@ -3181,8 +3181,9 @@ below_byte:
 
 ; ---------------------------------------------------------------- the box viewer
 ; "View box art" in a game's Select menu. Each view is a ready-made screen from the card
-; (see make_x7_box.py): whole faces, moved between with the d-pad, and for the front and
-; back a 5 by 5 grid of zoomed screens. It is drawn in the other map, so the menu's own
+; (see make_x7_box.py): whole faces, moved between with the d-pad, and a grid of zoomed
+; screens for each: 5 by 5, but one column for a spine and one row for the top and
+; underside. It is drawn in the other map, so the menu's own
 ; screen waits underneath. On the cart, part 8 cannot see bc00-bcff (the browser's
 ; variables are swapped out with part 4), so this works from a copy at d5e0, and the OS's
 ; file calls run with part 4 mapped, as they do for the cartridge art. Both are done by
@@ -3408,12 +3409,21 @@ box_whole:
     ld a,c                  ; a face's picture is up
     rra
     jp nc,box_again
-    ld a,[$d430]            ; the front and back zoom in
-    and 1
-    ld b,a
+    ld hl,$0404             ; its grid's last row and column: 5 by 5,
     ld a,[$d5b6]
-    or b
-    jp nz,view_loop
+    or a
+    jr z,zoom_side
+    ld h,0                  ; but one row for the top and underside,
+zoom_side:
+    ld a,[$d430]
+    and 1
+    jr z,zoom_grid
+    ld l,0                  ; and one column for a spine
+zoom_grid:
+    ld a,l
+    ld [$d5ba],a
+    ld a,h
+    ld [$d5bb],a
 zoom_in:
     ld a,1
     ld [$d431],a
@@ -3550,7 +3560,13 @@ pan_less:
     dec [hl]
 redraw:
     call show_view
-    jp view_loop
+    jp z,view_loop
+    ld hl,$d431             ; no zoomed screens for this side: the whole of it again
+    ld a,[hl]
+    or a
+    jp z,view_loop
+    ld [hl],0
+    jr redraw
 
 view_exit:                  ; the launch menu closes next, and the shelf is drawn again
     ldh a,[$4f]
@@ -3559,6 +3575,7 @@ view_exit:                  ; the launch menu closes next, and the shelf is draw
     call black_all
     xor a
     ld [$d5b4],a            ; spin.asm's code is not needed any more
+    ldh [$42],a             ; a tilted box leaves the screen scrolled
     ldh [$43],a
     call vblank_line
     ldh a,[$40]
@@ -3589,6 +3606,9 @@ grey_white:                 ; all black while tiles change under the screen
     ret
 grey_exit:                  ; put back what the screens were loaded over: blank tiles and
     call grey_white         ; the lettering, made from the ROM as the menu makes it
+    xor a                   ; a turned or tilted box leaves the screen scrolled
+    ldh [$42],a
+    ldh [$43],a
     ldh a,[$40]
     or $10
     and $f7

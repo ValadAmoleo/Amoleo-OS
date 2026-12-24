@@ -359,7 +359,13 @@ class ConverterTests(unittest.TestCase):
         faces=b.load_faces(d);self.assertEqual(''.join(faces),'FRBLTU')
         self.assertEqual(faces['B'].size,(144,150));self.assertEqual(faces['L'].size,(26,150));self.assertEqual(faces['T'].size,(144,26))
         for k in 'RBLTU':self.assertEqual(faces[k].getcolors()[0][1],(128,128,128))
-        self.assertEqual(len(list(b.screens(faces))),56)
+        # A side with no picture of its own is not zoomed.
+        self.assertEqual(len(list(b.screens(faces))),6+25)
+        Image.new('RGB',(26,150),'blue').save(d/'left.png');Image.new('RGB',(144,26),'blue').save(d/'top.png')
+        shown=dict(b.screens(b.load_faces(d)))
+        self.assertEqual(''.join(n[1] for n in shown if n[0]=='L'),'ZAFKPU');self.assertEqual(''.join(n[1] for n in shown if n[0]=='T'),'ZABCDE')
+        self.assertEqual(''.join(n[1] for n in shown if n[0] in 'RBU'),'ZZZ')
+        self.assertEqual({v.size for v in shown.values()},{(160,144)})
 
 if __name__=='__main__':
     runner=unittest.main(verbosity=2,exit=False)
