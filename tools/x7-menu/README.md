@@ -432,20 +432,28 @@ Our lines' words are in the ROM, where every part can see them. It has only run 
 
 ## Super Game Boy
 
-The menu is the original Game Boy's, with the console it goes into in the SGB's border, below the screen,
-and none at the foot of the shelf. The OS finds an SGB by itself (C2B3: 1 a Game Boy, 2 an SGB, 3 a Color).
+The menu is the original Game Boy's, with the console it goes into in the SGB's border, below the screen.
+That leaves the shelf more room: the name and time are at the top, then the shelf's name, the icons, the
+cartridge just above the console's slot, and the title. A cartridge goes down behind the border and comes up from it.
+The OS finds an SGB by itself (C2B3: 1 a Game Boy, 2 an SGB, 3 a Color).
 **Console** in the Appearance page picks the picture, SGB or SGB2: bit 1 of C135, 0 for an SGB2.
 
 - `sgb.asm` is the sixth part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 at power on (from `settings_in`) and
   when Console is changed. The consoles' tiles are the file's last 4 sectors. Without the file there is no border.
 - The pictures are `consoles/*.png`. After changing one, run `sgb_art.py`, which makes `sgb_art.bin`. The two
   share their tiles and have 15 colours, each a pair of one from either.
+- `sgb_screen.py` is the shelf's layout. There is no room left in the menu's file for a second one, so `patch_screen.py`
+  puts it in the sixth part as a list of changes, and `sgb.asm` makes them at power on to the running menu, in the
+  cartridge's memory, over code only a Color uses. Where that memory can't be written, the shelf is an original
+  Game Boy's. A change says what it expects to replace, so the build stops if the code there is not the same.
+- The text buffer (C145) keeps its usual order. `sgb_flush` puts its rows in the shelf's while FFFE is 1, and
+  every cleared screen sets it back to 0, so menus and messages are as they are everywhere.
 - The cartridge slot is 82 pixels wide, for the 80 of the cartridge.
 - The border is sent as pictures of tiles, over the letters and the map, while the SGB holds the old picture
   (`MASK_EN`). The letters are made again afterwards.
 - `sgb_sim.py` is the simulated SGB for `check_screen.py`; its `tv` is the whole television picture.
 - Not done: a game without a border of its own still starts inside ours, and in our greys, not in the colours the
-  SGB would pick for it. The screen's layout and colours don't use what an SGB has yet.
+  SGB would pick for it. The screen's colours don't use what an SGB has yet.
 - It has only run in the simulator.
 
 ## Original Game Boy

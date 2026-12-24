@@ -570,12 +570,163 @@ def super_game_boy(colour):
     def look(c):
         first = seen.setdefault(c.text()[14].strip(), c.picture())
         assert first.tobytes() == c.picture().tobytes(), 'the shelf changed'
-        assert len(set(c.picture().crop((0, 120, 160, 134)).getdata())) == 1, 'a console is on the screen too'
+        arranged(c)
     line = [*menu('Appearance', False), see('Console', 'Pocket', 'Case', 'Line colours'), DOWN]
     card = Card(tree(SHELF, {'Wario Land': ['Japan']}, extra={'USERNAME.TXT': b'Player\r\n'}))
     c = go(card, [see(['Tetris', 'Player', '18:42']), border(0), look, RIGHT, look, LEFT, look, *line, see('Console        SGB'), fits, A, see('Console       SGB2'), fits, border(1),
                   LEFT, see('Console        SGB'), border(0), RIGHT, border(1), B, see('Settings'), B, look, border(1), RIGHT, look, A, see('Original'), B, look, LEFT, look], False, sgb=True)
     _same((c.wrong, c.mem[SETTINGS]), ([], 0xa5))
+
+
+def bands(c):
+    """The lines of the screen with anything on them, as (first, last) of each run."""
+    im = c.picture()
+    drawn = [len(im.crop((0, y, 160, y + 1)).getcolors()) > 1 for y in range(144)] + [False]
+    starts = [y for y in range(144) if drawn[y] and not (y and drawn[y - 1])]
+    return [(y, drawn.index(False, y) - 1) for y in starts]
+
+
+def arranged(c):
+    """An SGB's shelf: the name and time, the shelf's name, the cartridge and the title, and nothing else but its icons."""
+    rows = [band for band in bands(c) if not 28 <= band[0] <= band[1] < 36]
+    where = [(0, 7), (16, 23), (41, 128), (133, 140)]
+    assert len(rows) == 4 and all(low <= a <= b <= high for (a, b), (low, high) in zip(rows, where)), rows
+    _same(rows[2], (41, 128))
+
+
+def super_game_boy_shelf(colour):
+    """The roomier shelf: icons above the cartridge, a long title to its end, and none of it on the other screens."""
+    name = 'The Legend Of A Very Long Name'
+    ends = []
+
+    def icons(c):
+        arranged(c)
+        assert any(28 <= a <= b < 36 for a, b in bands(c)), 'no icons'
+
+    def wait(c):
+        for _ in range(60 + 2 * 8 * (len(name) - 20) + 20):
+            c.frame()
+        ends.append(bytes(c.vram[0][0x1a20:0x1a34]).decode('latin1'))
+        arranged(c)
+    data = tree({'GB': {'Backups': [name, 'No Art', 'Zelda']}}, None, {'Zelda': ((2,), '3DS', ('link',))}, extra={'USERNAME.TXT': b'Player\r\n'})
+    c = go(data, [see('No Art'), RIGHT, see('The Legend Of A Very'), wait, RIGHT, see('Zelda'), icons, *menu('Help', False), lettered_menu, B, lettered_menu, B, see('Zelda'), icons, RIGHT, see('No Art'), LEFT, icons], False, sgb=True)
+    assert ends[0].endswith('Long Name'), ends
+    _same(c.wrong, [])
+
+
+def lettered_menu(c):
+    """A menu's rows are where the text buffer has them, not in the shelf's order."""
+    raw = [bytes(c.mem[0xc145 + y * 20:0xc145 + y * 20 + 20]) for y in range(18)]
+    shown = [bytes(c.vram[0][0x1800 + y * 32:0x1800 + y * 32 + 20]) for y in range(18)]
+    _same(shown[:17], raw[:17])                     # the last row is the help line, which moves
+
+
+def super_game_boy_moves(colour):
+    """The cartridge goes down behind the console in the border, and comes up from there, whole at every step and never gone."""
+    from PIL import ImageChops
+    data = tree(SHELF, None, {'Wario Land': ((2,), '3DS', ('link',))})
+    data['GBCSYS'].update({'favourites.bin': bytes(512), 'recentlist.bin': bytes(1024)})
+    found, stills, frames = [], [], []
+
+    class Loaded(Exception):
+        pass
+
+    class Watched(ShownSgb):
+        def step(self, pc):
+            if self.film is None and self.mem[0xff86]:
+                self.film = frames
+            if pc == 0x09cc and frames and any('Loading' in line for line in self.text()):
+                raise Loaded
+            return super().step(pc)
+
+    def here(c):
+        at = 0xc6f3 + c.mem[0xbc84] * 4
+        found.append(bytes(c.mem[0xbca0:0xbcac]) + bytes(c.mem[at:at + 4]))
+        stills.append(c.picture())
+        c.film = frames
+
+    def downs(films):
+        """How far down the cartridge is in each frame, or None without one."""
+        still, out = stills[0].crop((40, 41, 120, 129)), []
+        for now in films:
+            out.append(next((d for d in range(103) if not ImageChops.difference(now.crop((40, 41 + d, 120, min(144, 129 + d))), still.crop((0, 0, 80, min(88, 103 - d)))).getbbox()
+                             and (not d or len(now.crop((40, 24, 120, 41 + d)).getcolors()) == 1)), None))
+            assert not ImageChops.difference(now.crop((0, 0, 160, 24)), stills[0].crop((0, 0, 160, 24))).getbbox() or out[-1] is None, 'the top changed'
+        return out
+    whole, globals()['ShownSgb'] = ShownSgb, Watched
+    try:
+        go(Card(data), [RIGHT, see('Wario Land'), here, A], False, sgb=True)
+    except Loaded:
+        pass
+    else:
+        raise AssertionError('no game was started')
+    finally:
+        globals()['ShownSgb'] = whole
+    way = downs(frames)
+    way = way[:way.index(None)] if None in way else way
+    assert way == sorted(way) and way[-1] >= 90 and len(set(way)) > 14, f'it went down by way of {way}'
+    frames.clear()
+    data['GBCSYS']['recentlist.bin'] = (bytes(0xc8) + b'\x5a\xa5' + found[0]).ljust(1024, b'\0')
+    globals()['ShownSgb'] = Watched
+    try:
+        go(Card(data), [see('Wario Land')], False, sgb=True)
+    finally:
+        globals()['ShownSgb'] = whole
+    way = downs(frames)
+    first = next(n for n, d in enumerate(way) if d is not None and d < 100)
+    way = way[first:]
+    assert None not in way, f'no cartridge for a frame: {way}'
+    assert way == sorted(way, reverse=True) and way[-1] == 0 and len(set(way)) > 14, f'it came up by way of {way}'
+
+
+def super_game_boy_messages(colour):
+    """The OS's warnings and errors are in their usual order, at power on with anything in memory and after a shelf.
+    And where the menu's memory can't be written, the shelf is as an original Game Boy has it."""
+    import random
+    usual = []
+    go(tree(SHELF), [lambda c: usual.append(c.picture().tobytes())], False, sgb=True)
+
+    class Asked(ShownSgb):
+        def step(self, pc):
+            if pc == 0x1f98:                        # what the cartridge says when the OS asks it for an SGB
+                self.r['e'] = 1
+            return super().step(pc)
+    again = go(tree(SHELF), [], False, sgb=True)    # its code is changed already, as after the console's reset button
+    for rom_now in (ROM, bytes(again.mem[:0x8000]) + ROM[0x8000:]):
+        c = Asked(rom_now, Card(tree(SHELF)), [], False)
+        noise = random.Random(1)
+        for at in (*range(0xc000, 0xde00), *range(0xff80, 0xffff)):
+            c.mem[at] = noise.randrange(256)
+        for at in range(0xbfe0, 0xbff0):
+            c.mem[at] = 0xff
+        c.mem[0xd7d6], after = 0xff, []
+        c.keys = [see(['WARNING', 'Settings reset', 'Press any key']), lettered, A,
+                  see(['WARNING', 'Battery has run dry', 'Press any key']), lettered, A, see('Tetris'), lambda c: after.append(c.picture().tobytes())]
+        c.sp = 0xdfff
+        c.run(0x0a43)
+        assert not c.keys, f'{len(c.keys)} buttons were never asked for'
+        _same((c.mem[0xc2b3], after == usual), (2, True))
+    c = again
+    c.sp = 0xdfff
+    c.run(SYM['take_down'])
+    c.sp, c.keys = 0xdffe, [see(['ERROR:D4', 'disk write error']), lettered]
+    c.mem[c.sp] = 0xd4
+    c.run(0x1dfc)
+    assert not c.keys
+
+    class Fixed(ShownSgb):
+        def write(self, a, v):
+            if a >= 0x4000 or a < 0x100 or a in (0x1f0, 0x1f1, 0x1f2):
+                super().write(a, v)
+    whole, globals()['ShownSgb'] = ShownSgb, Fixed
+    old, new = [], []
+    try:
+        c = go(tree(SHELF), [see('Tetris'), RIGHT, see('Wario Land'), lambda c: old.append(c.picture().crop((0, 8, 160, 112)).tobytes())], False, sgb=True)
+    finally:
+        globals()['ShownSgb'] = whole
+    go(tree(SHELF), [RIGHT, lambda c: new.append(c.picture().crop((0, 8, 160, 112)).tobytes())], False)
+    assert old == new, 'not the shelf of an original Game Boy'
+    _same(c.wrong, [])
 
 
 def super_game_boy_kept(colour):
@@ -1808,7 +1959,7 @@ def together(colour):
 
 box_stepped, box_crossing_stepped, box_nearest_stepped = map(stepped, (box, box_crossing, box_nearest))
 COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file, together]
-GREY_ONLY = [super_game_boy, super_game_boy_kept]
+GREY_ONLY = [super_game_boy, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_messages]
 SCENARIOS += GREY_ONLY
 SCENARIOS += COLOR_ONLY         # an original Game Boy never uses the file
 

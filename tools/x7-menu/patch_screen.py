@@ -9,6 +9,7 @@ from pathlib import Path
 
 import help_text
 import sgb_art
+import sgb_screen
 from asm import assemble
 
 STOCK = 'c61824768584b01f7fabe290eccc5dd9e10d78c49cc948a9addba1fb86204635'
@@ -62,6 +63,7 @@ MENU_PATH = 'GBCSYS/AMOLEOOS.BIN'
 SPIN = ('piece_start', 0xd200, 0xd400), ('piece_tables', 0xc8c0, 0xc900), ('piece_load', 0xc900, 0xca80), ('piece_turn', 0xca80, 0xd000)
 FIXED.update(spin_go=0xca80, spin_ends=0xca83, offsets=0xca00, offsets_low=0x00, offsets_high=0xca, kinds=0xc9c0, kinds_low=0xc0, kinds_high=0xc9)
 SPIN_PATH = 'SYSTEM/SLOT/BOXES/X7/TURNCODE.BIN'
+WHERE = {}                              # label: (part, where in the file); `build` fills it in for `sgb_screen`
 PART8 = set()                           # what is in part 8: `build` fills it in for `spin`
 LAUNCH = 0xabc7                         # A on a file: `ld hl,$bc03`, then the launch menu
 
@@ -228,6 +230,10 @@ def build(stock: bytes):
     for n, part in enumerate(parts[:12]):
         for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', part, flags=re.M):
             assert not any(target in outside for outside, number in zip(names[12:], number_of[12:]) if number != 4), f'{target} is not mapped when it is called'
+    WHERE.clear()
+    for own, number, (origin, _, _) in zip(names, number_of, code):
+        base = 0 if origin < 0x8000 else number * 0x2000 - 0xa000
+        WHERE.update({name: (4 if origin < 0x8000 else number, symbols[name] + base) for name in own})
     PART8.clear()
     PART8.update(*(own for own, number in zip(names, number_of) if number == 8))
     d = bytearray(stock)
@@ -354,14 +360,14 @@ def build(stock: bytes):
     d[head:head + 9] = b'AmoleoOS\0'       # runs into the "0" and " of " that follow it
     assert d[off(0xa567):off(0xa56a)] == bytes.fromhex('2103bc')
     d[off(0xa567):off(0xa56a)] = bytes([0xc3, 0x13, 0xa6])      # and print no page numbers
-    menu, leaving, letters, about, held, sgb, _ = programs(symbols)
+    menu, leaving, letters, about, held, sgb, _ = programs(symbols, bytes(d))
     mark = hashlib.sha256(menu + leaving + letters + about + held + sgb + sgb_art.parts()[2]).digest()[:4]
     at = 6 * 0x2000 + symbols['menu_mark'] - 0xa000
     d[at:at + 4] = mark
     return bytes(d), symbols
 
 
-def programs(symbols):
+def programs(symbols, patched):
     """menu.asm, leave.asm, letters.asm, about.asm, held.asm and sgb.asm, without the build's mark, and where leave.asm's records go."""
     blobs, records = [], 0
     border = {'CONSOLE_AT': 0x8000 + sgb_art.ROW * 64 + sgb_art.FIRST * 2, 'CONSOLE_BYTES': sgb_art.WIDTH}
@@ -369,11 +375,16 @@ def programs(symbols):
         source = (Path(__file__).parent / name).read_text(encoding='utf-8')
         known = {**symbols, **(LETTERS if name == 'letters.asm' else border if name == 'sgb.asm' else {})}
         if name == 'sgb.asm':               # the consoles' colours and map follow the code
-            known['console_colours'] = MENU + len(assemble(source, MENU, {**known, 'console_colours': 0, 'console_map': 0})[0])
+            known['console_colours'] = MENU + len(assemble(source, MENU, {**known, 'console_colours': 0, 'console_map': 0, 'changes': 0})[0])
             known['console_map'] = known['console_colours'] + 64
+            known['changes'] = known['console_map'] + len(sgb_art.parts()[1])
         blob, labels = assemble(source, MENU, known)
         if name == 'sgb.asm':
             blob += sgb_art.parts()[0] + sgb_art.parts()[1]
+            for part, at, new in sgb_screen.changes(patched, symbols, WHERE.__getitem__):
+                assert not 0xbd00 <= at + len(new) < 0xc000, f'{at:04x} cannot be written: the cartridge is there'
+                blob += bytes([part]) + at.to_bytes(2, 'little') + bytes([len(new)]) + new
+            blob += b'\0'                   # no part is 0
         if name == 'leave.asm':
             records = labels['records']
         own = set(re.findall(r'^(\w+):', source, flags=re.M))
@@ -453,7 +464,7 @@ def restoring(stock, patched, symbols):
 def companion(stock, patched, symbols):
     """The card's own file, GBCSYS/AMOLEOOS.BIN, with the stock bytes in it left blank, and
     where they come from: (bytes, [(offset in it, offset in the stock file, length)])."""
-    menu, leaving, letters, about, held, sgb, records = programs(symbols)
+    menu, leaving, letters, about, held, sgb, records = programs(symbols, patched)
     out, copies = bytearray(leaving), []
 
     def record(at, length):

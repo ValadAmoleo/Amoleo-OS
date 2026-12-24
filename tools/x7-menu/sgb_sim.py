@@ -13,7 +13,7 @@ class Sgb:                                  # goes before a Console
     def __init__(self, *args, **more):
         super().__init__(*args, **more)
         self.bits, self.packets, self.wanted, self.commands, self.wrong = None, [], 0, [], []
-        self.port, self.stamp = 0x30, -9
+        self.port, self.stamp, self.sending = 0x30, -9, False
         self.greys = [[0x7fff, 0x56b5, 0x294a, 0] for _ in range(4)]
         self.places = [0] * 360
         self.held = self.pending = self.map = None
@@ -23,7 +23,7 @@ class Sgb:                                  # goes before a Console
         if a == 0xff00:
             v &= 0x30
             if v == 0:
-                self.bits = []
+                self.bits, self.sending = [], True
             elif v != 0x30 and self.bits is not None:
                 self.bits.append(int(v == 0x10))
                 if len(self.bits) == 129:
@@ -31,6 +31,12 @@ class Sgb:                                  # goes before a Console
                         self.wrong.append('a packet does not end in 0')
                     self.packet(bytes(sum(self.bits[i * 8 + n] << n for n in range(8)) for i in range(16)))
                     self.bits = None
+            if self.sending:                # not a look at the pad: it has no part of what is scripted
+                self.sending = self.bits is not None or v != 0x30
+                pad, self.pad = self.pad, []
+                super().write(a, v)
+                self.pad = pad
+                return
         super().write(a, v)
 
     def packet(self, data):
