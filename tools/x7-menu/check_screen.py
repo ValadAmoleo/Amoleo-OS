@@ -315,6 +315,35 @@ def split(colour):
         LEFT, see('Tetris'), RIGHT, see('Wario Land'), console], colour)
 
 
+def color_versions(colour):
+    """An original Game Boy leaves out the versions that only a Color plays, by the ROM's own header."""
+    rom = lambda flag: bytes(0x143) + bytes([flag]) + bytes(1024 - 0x144)
+    data = tree(SHELF)
+    shelf_of = data['Games']['GB']['Backups']
+    shelf_of['Wario Land'].update({
+        'A Color': {'[USA].txt': b'x', 'Wario Land [3DS eShop] [A Color].gb': rom(0xc0), 'Wario Land.sav': bytes(512)},
+        'B Both': {'Wario Land [3DS eShop] [B Both].gb': rom(0x80)},
+        'C Plain': {'Wario Land.gb': rom(0)},
+        'D Notes': {'Read me.txt': b'x'},           # no ROM to ask: it stays
+        'E Color': {'Wario Land.gbc': rom(0xc0)}})
+    shelf_of['Zelda']['Redux'] = {'Zelda.gb': rom(0xc0)}
+    all_of = ['Original', 'A Color', 'B Both', 'C Plain', 'D Notes', 'E Color']
+    left = all_of if colour else ['Original', 'B Both', 'C Plain', 'D Notes']
+
+    def along(names):
+        return [step for name in names for step in (see(name), RIGHT)] + [see('Original')]
+    go(tree_card := Card(data), [RIGHT, see('Wario Land'), A, *along(left), B, see(['Backups', 'Wario Land'])], colour)
+    if colour:
+        return
+    # "Color games" brings them back, and leaves them out again while on the last of them
+    go(tree_card, [*menu('Color games', False), see('Color games     On'), B, RIGHT, see('Wario Land'), A, *along(all_of), LEFT, see('E Color'),
+                   *menu('Color games', False), see('Color games    Off'), B, B, see(['Backups', 'Wario Land']), A, *along(left)], False)
+    # a game left with nothing to choose from starts at once
+    with_one = go(tree(SHELF), [RIGHT, RIGHT, see('Zelda'), A], False)
+    only_color = go(Card(data), [RIGHT, RIGHT, see('Zelda'), A], False)
+    _same(only_color.text(), with_one.text())
+
+
 def dot(colour):
     """The mark for line colours off, on Color only."""
     mark = lambda want: lambda c: _same(sum(p[0] > 200 and p[1] < 60 and p[2] > 200 for p in c.picture().crop((150, 0, 160, 8)).getdata()), want)
@@ -1274,7 +1303,7 @@ def messages(colour):
     assert not c.keys
 
 
-SCENARIOS = [shelf, rising, color_games, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
+SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
              sorting, cached, ring, holding, starting, letter_list, letter_columns, letter_single, letters_missing, messages]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'

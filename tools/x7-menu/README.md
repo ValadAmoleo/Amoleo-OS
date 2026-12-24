@@ -386,6 +386,10 @@ Our lines' words are in the ROM, where every part can see them. It has only run 
   system there or **Color games** in our menu is on. It goes by the folder alone: a game that runs on
   both consoles belongs in `Games/GB`. The folder's id is kept at FFF8, so favourites in it are not
   listed. A last game or pinned shelf in it opens the first shelf instead.
+- **So are versions that only a Color plays**, unless **Color games** is on. `color_only` reads the header
+  of each version's ROM (0143, `$C0`); color hacks that still play on both (`$80`) stay. The game itself is
+  never left out. It costs up to two sector reads a version. The ROM must be listed in the first sector of its folder
+  (16 places; a long name takes one for each 13 letters); if it is not, the version stays.
 - **What only Color needs is skipped:** palettes, the loading ring's colours, redrawing its dots at
   every read, and Select + Start. The list of games is copied without waiting for the screen.
 - **Icons:** the Color symbol is left out of the grey strip. Flags that would look alike in grey are

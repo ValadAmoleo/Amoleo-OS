@@ -1229,6 +1229,13 @@ shifted:
     inc [hl]
     jr kept_it
 a_folder:
+    ld hl,220               ; its place on the card
+    add hl,sp
+    ld c,20
+    call far6
+    ld a,e
+    or a
+    jr z,skip_it            ; an original Game Boy cannot play it
     ld a,[$bc9c]
     call nth
     ld d,h
@@ -1249,7 +1256,7 @@ skip_it:
     inc [hl]
     jp version
 all_versions:
-    ld a,[$bc9d]
+    call versions_left
 trimmed:                    ; a = how many
     add sp,$7f
     add sp,$69
@@ -1332,13 +1339,7 @@ leave_out:
     call move
 top_keep:
     ld a,[$bc9f]
-    dec a
-    ld hl,$bc84             ; the one we came out of may have just gone
-    cp [hl]
-    jr nc,still_there
-    ld [hl],a
-still_there:
-    inc a
+    call in_list
     jr trimmed
 color_system:
     db "gbc",0
@@ -5627,7 +5628,7 @@ part6:
     dw part6,our_menu,settings_in,decorate,fav_toggle,fav_line,hash_name6,make_path6
     dw from_start,hash_more,show_sides6,clear_sides6
     dw side_greys,console_off,console_now,cache_find,letters
-    dw message_place,message_gone,about_game
+    dw message_place,message_gone,about_game,color_only
 about_game:                 ; 19: about.asm, the file's last part
     ld b,12
     jr run_part
@@ -6534,6 +6535,37 @@ favs:
 
 ; ---------------------------------------------------------------- part 7 of the file
 ; The letters, themes, sounds, the footer, the loading screen's title, and the help.
+; Among a game's versions, an original Game Boy leaves out those that only a Color plays, unless
+; "Color games" is on. The game's own header says so (0143: both top bits), as many color hacks
+; still play on both. That is two sectors a version: its folder, for where the ROM is, and the ROM's
+; first. A ROM not listed in the folder's first sector, or not read, leaves the version showing.
+color_only:                 ; 20: hl -> the first cluster of a version's folder; e = 0 to leave it out
+    call grey_system
+    jr nz,playable
+    ld a,[$c135]
+    rra
+    jr nc,playable
+    call folder_in
+    jr nz,playable
+    ld hl,$c2f3
+    ld b,16
+in_folder:
+    push hl
+    ld a,[hl]
+    cp $e5                  ; deleted
+    jr z,not_it
+    ld de,8
+    add hl,de
+    ld a,[hl+]
+    cp $47                  ; .GB or .GBC
+    jr nz,not_it
+    ld a,[hl+]
+    cp $42
+    inc hl
+    jp z,may_be_rom
+not_it:
+    jp not_the_rom
+
 piece17:
 part7:
     dw letters,part7,theme,load_words,load_name,sound,footer,page,start_look,plain,plain_here,plain_short,plain_line
@@ -8227,6 +8259,38 @@ theme_names:
     db "Dark",0,"Light",0,"Amber",0,"Blue",0,"Pink",0,"Original",0,"Time of day",0,"Standard",0
 console_names:
     db "Grape",0,"Berry",0,"Kiwi",0,"Dandelion",0,"Teal",0,"Pocket Black",0,"Pocket White",0
+may_be_rom:
+    ld a,[hl]
+    and $1a                 ; a folder, hidden, or part of a long name
+    jr nz,not_the_rom
+    ld de,9
+    add hl,de
+    ld a,[hl+]
+    ld e,a
+    ld d,[hl]
+    ld bc,5
+    add hl,bc
+    ld a,[hl+]
+    ld b,[hl]
+    ld c,a
+    pop hl
+    call cluster_in
+    jr nz,playable
+    ld a,[$c436]            ; 0143 of the ROM
+    cpl
+    and $c0
+    ld e,a
+    ret
+not_the_rom:
+    pop hl
+    ld de,32
+    add hl,de
+    dec b
+    jr nz,in_folder
+playable:
+    ld e,1
+    ret
+
 piece20:
 theme:                      ; 2: the text's colours
     ld a,[$c137]
@@ -9177,6 +9241,21 @@ sectors:                    ; b sectors through the buffer at hl; z when read
     jr nz,sectors
     ret
 
+versions_left:              ; a = how many of its versions a game shows
+    ld a,[$bc9a]
+    or a
+    ld a,[$bc9d]
+    ret nz                  ; only passing through: bc84 is still the shelf's
+in_list:                    ; a = how many there are now: the one we came out of may have just gone
+    ld hl,$bc84
+    dec a
+    cp [hl]
+    jr nc,still_there
+    ld [hl],a
+still_there:
+    inc a
+    ret
+
 piece31:
 ; ---------------------------------------------------------------- the art cache (Color)
 ; Work RAM banks 2 to 7 hold the last four art files: 12 sectors of room each, 11 used.
@@ -9601,6 +9680,27 @@ note_one:
     call list_over
     jr nz,note_one
     ret
+folder_in:                  ; hl -> a cluster
+    ld a,[hl+]
+    ld c,a
+    ld a,[hl+]
+    ld b,a
+    ld a,[hl+]
+    ld e,a
+    ld d,[hl]
+cluster_in:                 ; de, bc = a cluster: its first sector, to the OS's own c2f3; z when read
+    push de
+    push bc
+    call $34df
+    add sp,4
+    push hl
+    push de
+    call $30f1
+    add sp,4
+    ld a,e
+    or a
+    ret
+
 piece39:
 ; ---------------------------------------------------------------- the last of a frame's colours
 ; For part 8, in a routine of the OS's ROM that nothing calls.
