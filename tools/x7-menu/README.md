@@ -148,7 +148,9 @@ card reads too, so nothing may leave live data below the stack pointer. Four sto
 interrupts are on, so any other code like that fails in the checks.
 
 A ring of dots turns while the card is read: after a button on a list, and at power on
-under "Amoleo OS", which stays up until the first shelf is drawn. It is driven by the OS's
+under "Amoleo OS", which stays up until the first shelf is drawn. It also turns on the black screen while a
+box's files are read (`load_ring`; not on an original Game Boy, whose screen is all black then), and from
+leaving the box or manual viewer until the shelf is up. It is driven by the OS's
 sector read (0x28E1), so it moves as data arrives and stops if nothing is being read. Its
 tiles are $7D-$7F of VRAM bank 1, its colours palette 2, its state byte D690.
 

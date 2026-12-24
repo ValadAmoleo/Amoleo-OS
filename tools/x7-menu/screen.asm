@@ -3590,6 +3590,8 @@ view_exit:                  ; the launch menu closes next, and the shelf is draw
     ld b,32
     call put_pal
 shelf_again:
+    ld a,1
+    ld [$d690],a            ; the ring turns until the shelf is up
     ldh a,[$e1]
     or a
     ret z
@@ -4401,7 +4403,7 @@ box_draw:                   ; the box as d430, d5b0 and d5b6 have it; z when it 
     call z,grey_white
     ld a,[$d5b2]
     or a
-    call z,load_turn
+    call z,load_ring
     ld a,[$d5b2]
     dec a
     ret nz
@@ -9604,3 +9606,10 @@ line_e:                     ; the end of line e
     cp e
     jr nz,line_e
     jp hblank_next
+load_ring:                  ; the box's files, with the ring turning on the black screen (Color: the other's is all black)
+    ld a,1
+    ld [$d690],a
+    call load_turn
+    xor a
+    ld [$d690],a
+    jp black_all            ; its tiles are about to go
