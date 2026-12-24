@@ -55,6 +55,8 @@ supply:
     ld a,b
     cp $58
     jr z,more
+    cp $5c
+    jr z,piece
     cp $70
     jr nz,a_screen
     ld a,[$d439]                ; what it is
@@ -116,7 +118,14 @@ path_on:
     ld a,e
     or a
     jr nz,empty
+    ld hl,$d693                 ; where the OS is in the file, as it starts
+    ld de,file_start
+    call file_place
+    xor a
+    ld [file_at],a
 more:
+    ld hl,file_at
+    inc [hl]
     ld de,$8000
     ld b,10
 next_sector:
@@ -145,6 +154,67 @@ zeros:
     or c
     jr nz,zeros
     ret
+
+piece:                          ; block c: from the start again if it is behind
+    ld a,[file_at]
+    cp c
+    jr c,on_to_it
+    jr z,more
+    ld hl,file_start
+    ld de,$d693
+    call file_place
+    xor a
+on_to_it:
+    ld [file_at],a
+    ld b,a
+    ld a,c
+    sub b
+    jr z,more
+    ld b,a
+skip_block:
+    push bc
+    ld b,10
+skip_sector:                    ; the OS can't, but what it goes by is known (3d1c): the sector and how many are left. Only for the next
+    ld a,[$d6a2]                ; cluster it has to read, the last sector of this one
+    inc a
+    ld hl,$c2e5
+    cp [hl]
+    jr z,skip_reads
+    ld [$d6a2],a
+    ld hl,$d697
+skip_carry:
+    inc [hl]
+    jr nz,skip_count
+    inc hl
+    ld a,l
+    cp $9b
+    jr nz,skip_carry
+skip_count:
+    ld hl,$d69f
+    ld a,[hl]
+    sub 1
+    ld [hl+],a
+    jr nc,skipped
+    dec [hl]
+    jr skipped
+skip_reads:
+    push bc
+    ld de,$d200
+    ld c,10
+    call far
+    pop bc
+skipped:
+    dec b
+    jr nz,skip_sector
+    pop bc
+    dec b
+    jr nz,skip_block
+    ld a,c
+    ld [file_at],a
+    jr more
+file_place:
+    ld b,16
+    jp move
 
 add_text:                       ; from hl to de, up to its 0, which a then is
     ld a,[hl+]
@@ -184,3 +254,7 @@ boxes:
     db "/SYSTEM/SLOT/BOXES/SNES/",0
 page_at:
     db 0,0
+file_at:                        ; the block that comes next
+    db 0
+file_start:
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0

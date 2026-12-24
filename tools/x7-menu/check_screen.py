@@ -187,7 +187,7 @@ def shelf(colour):
                      no_letters, B, see('Shantae')], colour)        # B has nowhere to go back to
 
 
-def color_games(colour):
+def color_games(colour, sgb=False):
     """An original Game Boy leaves GBC out, wherever the menu is asked to go there, until told not to."""
     data = tree(SHELF, registry=True)
     data['GBCSYS'].update({'favourites.bin': bytes(512), 'recentlist.bin': bytes(1024)})    # there already, so that no id moves
@@ -201,26 +201,26 @@ def color_games(colour):
               *menu('Favourites', True), see(['Wario Land', 'Shantae', 'No Art Here', 'Zelda'])], True)
     gone = [] if colour else ['Shantae', 'No Art Here']
     kept = ['Wario Land', 'Zelda'] + (['Shantae', 'No Art Here'] if colour else [])
-    go(card, [*menu('Favourites', colour), see(kept, *gone), DOWN, *([DOWN] * 2 if colour else []), A, see('Zelda', 'GBC')], colour)
+    go(card, [*menu('Favourites', colour), see(kept, *gone), DOWN, *([DOWN] * 2 if colour else []), A, see('Zelda', 'GBC')], colour, sgb=sgb)
     if colour:
         return
     go(card, [see(['GB', 'Tetris'], 'GBC'), UP, see(['Extras', 'Homebrew One']), DOWN, see(['Backups', 'Tetris'], 'GBC'),
-              DOWN, DOWN, see(['Backups', 'Tetris'], 'GBC'), START, *[DOWN] * 8, see('Color games    Off'), *[UP] * 8, A, see('Theme', 'Line colours', 'Case'), see('Pocket         Off')], False)
+              DOWN, DOWN, see(['Backups', 'Tetris'], 'GBC'), START, *[DOWN] * 8, see('Color games    Off'), *[UP] * 8, A, see('Theme', 'Line colours', 'Case'), see('Console        SGB' if sgb else 'Pocket         Off')], False, sgb=sgb)
     # shown, and hidden again while on one of its shelves
     go(card, [*menu('Color games', False), see('Color games     On'), DOWN, see('Color games     On'), A, see(['Wario Land', 'Shantae', 'Zelda']),
-              B, B, see('Tetris'), DOWN, DOWN, see(['GBC', 'No Art Here']), RIGHT, see('Shantae')], False)
+              B, B, see('Tetris'), DOWN, DOWN, see(['GBC', 'No Art Here']), RIGHT, see('Shantae')], False, sgb=sgb)
     go(card, [see('Tetris'), UP, see(['GBC', 'No Art Here']), *menu('Color games', False), see('Color games    Off'), B, see('No Art Here'),
-              DOWN, see(['Backups', 'Tetris'], 'GBC')], False)
+              DOWN, see(['Backups', 'Tetris'], 'GBC')], False, sgb=sgb)
     # the last game played, or the pinned shelf, is a Color one
     recent = Card({**data, 'GBCSYS': {**data['GBCSYS'], 'recentlist.bin': (bytes(0xc8) + b'\x5a\xa5' + found[0]).ljust(1024, b'\0')}})
     go(recent, [see(['GBC', 'Shantae'])], True)
-    go(recent, [see(['GB', 'Tetris'], 'GBC'), RIGHT, see('Wario Land')], False)
+    go(recent, [see(['GB', 'Tetris'], 'GBC'), RIGHT, see('Wario Land')], False, sgb=sgb)
     pin = Card(data)
     go(pin, [UP, see('GBC'), *menu('Start shelf', True), A, see('Start shelf   This'), B], True)
     go(pin, [see(['GBC', 'No Art Here'])], True)
-    go(pin, [see(['GB', 'Tetris'], 'GBC')], False)
+    go(pin, [see(['GB', 'Tetris'], 'GBC')], False, sgb=sgb)
     # and with nothing else on the card it stays
-    go(tree({'GBC': SHELF['GBC']}), [see(['GBC', 'No Art Here']), RIGHT, see('Shantae')], False)
+    go(tree({'GBC': SHELF['GBC']}), [see(['GBC', 'No Art Here']), RIGHT, see('Shantae')], False, sgb=sgb)
 
 
 def lines_switch(colour):
@@ -342,7 +342,7 @@ def split(colour):
         LEFT, see('Tetris'), RIGHT, see('Wario Land'), console], colour)
 
 
-def color_versions(colour):
+def color_versions(colour, sgb=False):
     """An original Game Boy leaves out the versions that only a Color plays, by the ROM's own header."""
     rom = lambda flag: bytes(0x143) + bytes([flag]) + bytes(1024 - 0x144)
     data = tree(SHELF)
@@ -359,15 +359,15 @@ def color_versions(colour):
 
     def along(names):
         return [step for name in names for step in (see(name), RIGHT)] + [see('Original')]
-    go(tree_card := Card(data), [RIGHT, see('Wario Land'), A, *along(left), B, see(['Backups', 'Wario Land'])], colour)
+    go(tree_card := Card(data), [RIGHT, see('Wario Land'), A, *along(left), B, see(['Backups', 'Wario Land'])], colour, sgb=sgb)
     if colour:
         return
     # "Color games" brings them back, and leaves them out again while on the last of them
     go(tree_card, [*menu('Color games', False), see('Color games     On'), B, RIGHT, see('Wario Land'), A, *along(all_of), LEFT, see('E Color'),
-                   *menu('Color games', False), see('Color games    Off'), B, B, see(['Backups', 'Wario Land']), A, *along(left)], False)
+                   *menu('Color games', False), see('Color games    Off'), B, B, see(['Backups', 'Wario Land']), A, *along(left)], False, sgb=sgb)
     # a game left with nothing to choose from starts at once
-    with_one = go(tree(SHELF), [RIGHT, RIGHT, see('Zelda'), A], False)
-    only_color = go(Card(data), [RIGHT, RIGHT, see('Zelda'), A], False)
+    with_one = go(tree(SHELF), [RIGHT, RIGHT, see('Zelda'), A], False, sgb=sgb)
+    only_color = go(Card(data), [RIGHT, RIGHT, see('Zelda'), A], False, sgb=sgb)
     _same(only_color.text(), with_one.text())
 
 
@@ -840,6 +840,12 @@ def super_game_boy_starts(colour):
         _same(bytes(c.mem[0x197d:0x1980]).hex(), 'cdbb0e')
 
 
+def super_game_boy_color_only(colour):
+    """An SGB plays no Color games either: as an original Game Boy, it leaves them out. For SNES mode, see super_game_boy_snes."""
+    color_games(False, sgb=True)
+    color_versions(False, sgb=True)
+
+
 def super_game_boy_snes(colour):
     """SNES mode: the program and its file go over whole, then the shelves, names and pictures the SNES asks for, a game's
     versions, and a game started. Not the program itself: that has only run in a SNES emulator (README)."""
@@ -847,6 +853,8 @@ def super_game_boy_snes(colour):
     shelves = {'GB': {'Backups': ['Tetris', 'Wario Land', 'Zelda [3DS eShop]'], 'Extras': ['Homebrew One', 'Homebrew Two']},
                'GBC': {'Backups': ['Shantae', 'No Art Here']}}
     card = tree(shelves, versions={'Homebrew Two': ['Hack A', 'Hack B [Japan]']}, sgb=True)
+    # what only a Color plays, GBC and this one, is not there for the SNES either
+    card['Games']['GB']['Extras']['Homebrew Two']['Color Hack'] = {'Homebrew Two.gbc': bytes(0x143) + b'\xc0' + bytes(1024 - 0x144)}
 
     def picture(n):
         return x7_snes.balanced(b'AO' + bytes(14) + bytes([n]) * 32 + bytes(80) + bytes(n * 7 + i & 255 for i in range(4992)))
@@ -2447,7 +2455,7 @@ def together(colour):
 
 box_stepped, box_crossing_stepped, box_nearest_stepped = map(stepped, (box, box_crossing, box_nearest))
 COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file, together]
-GREY_ONLY = [super_game_boy_snes, super_game_boy_snes_pictures, super_game_boy, super_game_boy_paper, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_starts, super_game_boy_messages]
+GREY_ONLY = [super_game_boy_color_only, super_game_boy_snes, super_game_boy_snes_pictures, super_game_boy, super_game_boy_paper, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_starts, super_game_boy_messages]
 SCENARIOS += GREY_ONLY
 SCENARIOS += COLOR_ONLY         # an original Game Boy never uses the file
 

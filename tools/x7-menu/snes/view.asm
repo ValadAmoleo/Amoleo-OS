@@ -1,7 +1,7 @@
 ; Pictures over all of the screen: a manual's pages, a box's sides and About this game's screenshots, as x7_snes_view.py makes
 ; them. Behind versions.asm in the last part of the program. The Game Boy (view.asm of its own in ../) sends WANT_VIEW in place of a shelf.
 ; Then it has the files: WANT_SCREEN and 8 times the page and the screen opens one and gives its first block, WANT_MORE and n the
-; next, the n'th. Nothing of the shelf runs meanwhile, and all of video memory is used, so at the end this lets go and
+; next, the n'th. WANT_PIECE and n is that one too, in any order. Nothing of the shelf runs meanwhile, and all of video memory is used, so at the end this lets go and
 ; starts the program again, as the Game Boy does its part.
 WANT_VIEW = $701b               ; 6 what it is: 0 a box, 1 a manual, 3 screenshots. 8 the first page, 10 which to start at
 WANT_SCREEN = $5000             ; or $3000 when the two bytes would be the same
@@ -9,10 +9,9 @@ WANT_MORE = $5800
 w_kind = $a8
 w_first = $aa
 w_page = $ac
-w_screen = $ae                  ; 0 all of it, then the zoomed ones from 1
+w_screen = $ae                  ; 0 all of it, 1 the zoomed one (pan.asm)
 w_pages = $b0
-w_across = $b2
-w_down = $b4
+w_zooms = $b2                   ; there is a zoomed one
 w_blocks = $b6
 w_block = $b8
 w_to = $ba                      ; where the next tiles go in video memory
@@ -22,10 +21,7 @@ w_from = $c0                    ; the block's data that is left: where, and how 
 w_left = $c2
 w_pad = $c4
 w_new = $c6
-w_column = $c8
-w_row = $ca
 w_lit = $ce                     ; all of it has come
-w_last = $cc                    ; the screen that was up, when the next is not there
 
 view:                           ; 7f:0000 has WANT_VIEW
     sei
@@ -68,10 +64,6 @@ view_wipe:                      ; the picture's registers, as at the start
     stz $4320                   ; the bottom half's tiles are the other half of video memory
     lda #$0b
     sta $4321
-    ldx #halves-$7e0000
-    stx $4322
-    lda #^halves
-    sta $4324
     rep #$20
     .a16
     stz.b asking
@@ -82,20 +74,21 @@ view_wipe:                      ; the picture's registers, as at the start
 view_load:                      ; w_page and w_screen
     .a16
     sep #$20
+    lda #1
+    sta $4200
+    stz $210d
+    stz $210d
+    lda #$ff
+    sta $210e
+    sta $210e
+    stz $2123                   ; no window
     lda #$80
     sta $2100
+    sta $2115
     stz $420c
     rep #$20
     stz.b w_lit
-    lda.b w_page
-    clc
-    adc.b w_first
-    asl
-    asl
-    asl
-    ora.b w_screen
-    ora #WANT_SCREEN
-    jsr view_fetch
+    jsr view_first
     .a16
     lda.l $7f0080
     and #$00ff
@@ -106,14 +99,34 @@ view_load:                      ; w_page and w_screen
 view_to_whole:
     stz.b w_screen
     bra view_load
+view_first:                     ; the first block of that file
+    .a16
+    lda.b w_page
+    clc
+    adc.b w_first
+    asl
+    asl
+    asl
+    ora.b w_screen
+    ora #WANT_SCREEN
+    jmp view_fetch
 view_there:
     sta.b w_pages
+    lda.b w_screen
+    beq view_all_of_it
+    jmp pan
+view_all_of_it:
+    sep #$20
+    ldx #halves-$7e0000
+    stx $4322
+    lda #^halves
+    sta $4324
+    lda #$38
+    sta $2107
+    rep #$20
     lda.l $7f0081
     and #$00ff
-    sta.b w_across
-    lda.l $7f0082
-    and #$00ff
-    sta.b w_down
+    sta.b w_zooms
     lda.l $7f0083
     and #$00ff
     sta.b w_blocks
@@ -121,16 +134,7 @@ view_there:
     sta.b w_half
     lda.l $7f0086
     sta.b w_after
-    sep #$20
-    stz $2121
-    rep #$20
-    lda #$2200                  ; the palettes
-    sta $4300
-    lda #$00c0
-    sta $4302
-    lda #256
-    sta $4305
-    jsr view_send
+    jsr view_colours
     .a16
     lda #$3800                  ; the map
     sta $2116
@@ -244,78 +248,18 @@ view_wait:
 view_pressed:                   ; a = what was: B Y Select Start, up down left right, A X L R
     .a16
     ldx.b w_screen
-    stx.b w_last
     beq view_whole
-    bit #$8080                  ; zoomed: A and B show all of it
-    beq view_moves
+    bit #$8080                  ; zoomed: A and B show all of it, and the rest turns the page
+    beq view_turns
     stz.b w_screen
-    jmp view_load
-view_moves:
-    bit #$0030
-    bne view_turns
-    pha
-    lda.b w_pad
-    and #$2000                  ; with Select, the pages turn
-    beq view_pans
-    pla
-    bra view_sideways
-view_pans:
-    lda.b w_screen              ; where that is
-    dec
-    ldx #0
-view_row:
-    cmp.b w_across
-    bcc has_row
-    sbc.b w_across
-    inx
-    bra view_row
-has_row:
-    sta.b w_column
-    stx.b w_row
-    pla
-    bit #$0100
-    beq not_right
-    inc.b w_column
-not_right:
-    bit #$0200
-    beq not_left
-    dec.b w_column
-not_left:
-    bit #$0400
-    beq not_down
-    inc.b w_row
-not_down:
-    bit #$0800
-    beq not_up
-    dec.b w_row
-not_up:
-    lda.b w_column
-    cmp.b w_across
-    bcs view_none               ; past the edge, either one
-    lda.b w_row
-    cmp.b w_down
-    bcs view_none
-    tax
-    lda.b w_column
-    inc
-view_rows:
-    dex
-    bmi has_screen
-    clc
-    adc.b w_across
-    bra view_rows
-has_screen:
-    cmp.b w_last
-    beq view_none
-    sta.b w_screen
     jmp view_load
 view_whole:
     bit #$8000
     bne view_over
     bit #$0080
     beq view_turns
-    lda.b w_across
-    beq view_none               ; this has none
+    lda.b w_zooms
+    beq view_nothing               ; this has none
     lda #1
     sta.b w_screen
     jmp view_load
@@ -366,14 +310,12 @@ view_page:
     cpx.b w_page
     beq view_nothing
     stx.b w_page
-    lda.b w_screen
-    beq view_same_way
-    lda #1
-    sta.b w_screen
-view_same_way:
     jmp view_load
-view_none:
 view_nothing:
+    lda.b w_screen
+    beq view_not_zoomed
+    jmp pan_on
+view_not_zoomed:
     lda.b w_lit                 ; or it was not all there yet
     bne view_stays
     jmp view_load
@@ -412,6 +354,17 @@ view_lets_go:
     bne view_lets_go
     jmp start
 
+view_colours:
+    .a16
+    sep #$20
+    stz $2121
+    rep #$20
+    lda #$2200
+    sta $4300
+    lda #$00c0
+    sta $4302
+    lda #256
+    sta $4305
 view_send:                      ; channel 0, from bank 7f
     .a16
     sep #$20
@@ -440,6 +393,12 @@ view_buttons:
 view_busy:                      ; they are read as the time between frames starts: after that
     lda $4212
     bmi view_busy
+pan_buttons:
+    sep #$20
+pan_busy:
+    lda $4212
+    lsr
+    bcs pan_busy
     rep #$20
     lda.b w_pad
     eor #$ffff

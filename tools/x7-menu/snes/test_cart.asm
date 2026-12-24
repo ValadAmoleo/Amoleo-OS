@@ -174,11 +174,28 @@ view_box:
     ld a,[hl+]
     ld h,[hl]
     ld l,a
-    or h
+    ld [view_first],a
+    ld a,h
+    ld [view_first+1],a
+    or l
     jr nz,view_ten
     jp the_shelf
+view_piece:                     ; block c of the same one
+    ld a,[view_first]
+    ld l,a
+    ld a,[view_first+1]
+    ld h,a
+    ld a,c
+    ld bc,10
+view_blocks:
+    add hl,bc
+    dec a
+    jr nz,view_blocks
+    jr view_ten
 supply:
     ld a,b
+    cp $5c
+    jr z,view_piece
     cp $58
     jr z,view_more
     and $f8

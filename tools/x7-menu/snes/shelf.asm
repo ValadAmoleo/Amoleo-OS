@@ -117,6 +117,7 @@ letters_most = $f2              ; that `words` draws
 names_at = $f4                  ; frames, for names that go by
 names_long = $f6                ; some do
 viewing = $f8                   ; view.asm is to have it all
+view_nmi = $fa                  ; and what runs between frames then
 look = $a2                      ; the theme's colours are to be sent
 GAP = 14                        ; columns from a cartridge to the next
 STORE = $2000                   ; the slots' blocks in bank 7f: here and each $2000 after
@@ -437,6 +438,23 @@ is_awaited:
 first_row:
     stz.b expect
 wanted_row:
+    jsr copy_row
+    .a8
+    lda.b expect
+    inc
+    sta.b expect
+    cmp #17
+    beq whole
+    cmp #2                      ; all there is of a text
+    bne more_rows
+    lda.b asking
+    cmp #$fe
+    bne more_rows
+    jmp text_here
+more_rows:
+    rts
+copy_row:                       ; a, to its place in the block
+    .a8
     rep #$20
     and #$00ff
     asl
@@ -457,18 +475,6 @@ wanted_row:
     stz $4314
     lda #2
     sta $420b
-    lda.b expect
-    inc
-    sta.b expect
-    cmp #17
-    beq whole
-    cmp #2                      ; all there is of a text
-    bne more_rows
-    lda.b asking
-    cmp #$fe
-    bne more_rows
-    jmp text_here
-more_rows:
     rts
 whole:
     stz.b expect
@@ -932,6 +938,10 @@ nmi:
     pha
     plb
     lda $4210
+    lda.b viewing
+    beq nmi_shelf
+    jmp (view_nmi+$1e00)        ; pan.asm's, or box.asm's
+nmi_shelf:
     rep #$20                    ; where the shelf is: the picked one is at column 10
     lda.b at_column
     asl
@@ -998,6 +1008,7 @@ seen:
     jsr stars
     .a16
     inc.b frames
+nmi_over:
     rep #$30
     pld
     plb
