@@ -24,8 +24,7 @@ menu:
     ld [title],a
     ld a,[hl]
     ld [title+1],a
-    ld b,0                  ; how many rows it has here
-count_row:
+count_row:                  ; b = how many rows it has here
     push bc
     ld a,b
     call row_at
@@ -111,7 +110,7 @@ row_down:
     ld a,[rows]
     inc [hl]
     cp [hl]
-    jp nz,again
+    jr nz,to_again
     xor a
     jr put_again
 
@@ -137,6 +136,7 @@ mask:
     xor [hl]
 put_again:
     ld [hl],a
+to_again:
     jp again
 not_switch:
     cp 15
@@ -145,6 +145,7 @@ not_switch:
     ld a,[hl]
     xor 2
     ld [hl],a
+new_border:
     ld a,6
     ld b,18                 ; and of sgb.asm: it changes the border, and the menu comes back
     ret
@@ -175,7 +176,7 @@ not_letters:
     ld de,$c139
     ld b,12
     call move
-    jp again
+    jr to_again
 not_start:
     cp 12
     jr nz,not_lines
@@ -198,7 +199,10 @@ not_lines:
     ld c,2
 look_again:
     call far7
-    jp again
+    ld a,[$c2b3]
+    cp 2                    ; an SGB's border has the theme's paper
+    jr z,new_border
+    jr to_again
 next_console:
     call grey_system
     jr nz,next_case
@@ -443,7 +447,6 @@ named:
     dec l
     ld a,[hl]               ; bit 1 is 0 for an SGB2
     rrca
-    cpl
     and 1
     ld hl,model_names
     jr word
@@ -482,11 +485,12 @@ no_switch:
     ld a,c
     ld hl,theme_names
     jr nz,word
+    push hl
     ld b,0
     ld hl,grey_themes
     add hl,bc
     ld a,[hl]
-    ld hl,theme_names
+    pop hl
     jr word
 console_named:
     ld c,a
@@ -528,5 +532,5 @@ looks:
     db 2,"Console",15,15,0
     db 4,"Line colours",12,16,0,0
 model_names:
-    db "SGB",0,"SGB2",0
+    db "SGB2",0,"SGB",0
 start_help:                 ; patch_screen.py puts the words here, packed

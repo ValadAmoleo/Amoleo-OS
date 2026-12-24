@@ -11,11 +11,14 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
+sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent), str(Path(__file__).parent / 'snes')]
 from emulate import A, B, DISK_WRITE, DOWN, LEFT, MOUNT, RIGHT, SELECT, START, UP, Card, Console    # noqa: E402,F401
 from patch_screen import OS_ENTRIES, SHELF_GAMES, build, companion, filled, restoring, spin                              # noqa: E402
 import about_pictures                                                                           # noqa: E402
 import sgb_art                                                                                  # noqa: E402
+import sgb_screen                                                                               # noqa: E402
+import link_sim                                                                                 # noqa: E402
+import snes_file                                                                                # noqa: E402
 import sgb_sim                                                                                  # noqa: E402
 import make_about                                                                               # noqa: E402
 import help_text                                                                                # noqa: E402
@@ -581,6 +584,25 @@ def super_game_boy(colour):
     _same((c.wrong, c.mem[SETTINGS]), ([], 0xa5))
 
 
+def super_game_boy_paper(colour):
+    """The border round the screen and the console is the theme's paper, as it is changed and at power on."""
+    white, black = (255, 255, 255), (0, 0, 0)
+
+    def paper(want):
+        def look(c):
+            tv = c.tv()
+            _same([tv.getpixel(at) for at in ((0, 0), (255, 0), (20, 100), (235, 100), (48, 50), (207, 50), (0, 223), (255, 223), (38, 200), (217, 200))], [want] * 10)
+        return look
+    steps = []
+    for name, want in (('Light', white), ('Dark', black), ('Time of day', white), ('Standard', black)):
+        steps += [RIGHT, see(name), paper(want)]
+        card = Card(tree(SHELF, extra={'USERNAME.TXT': b'Player\r\n'}))
+        c = go(card, [paper(black), *menu('Appearance', False), *steps, DOWN, A, see('SGB2'), paper(want), B, B, see('Tetris'), paper(want), RIGHT, paper(want)], False, sgb=True)
+        _same(c.wrong, [])
+        c = go(card, [paper(want), RIGHT, paper(want)], False, sgb=True)       # switched off and on
+        _same(c.wrong, [])
+
+
 def bands(c):
     """The lines of the screen with anything on them, as (first, last) of each run."""
     im = c.picture()
@@ -744,6 +766,129 @@ def super_game_boy_colours(colour):
         _same(c.wrong, [])
     finally:
         globals()['ShownSgb'] = whole
+
+
+class Loaded(Exception):
+    """Far enough: a game is starting."""
+
+
+def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A)):
+    """The console as the OS leaves it to the game. From where it has loaded it: the game here is too small for that."""
+    kind = 'ShownSgb' if sgb else 'Shown'
+    whole = globals()[kind]
+    left = []
+
+    class Started(whole):
+        def step(self, pc):
+            if pc == 0x09cc and any('Loading' in line for line in self.text()):
+                return 0x1a89
+            if pc == 0x047e:                        # it waits there for the cartridge to reset the console
+                left.append(self)
+                raise Loaded
+            return super().step(pc)
+    globals()[kind] = Started
+    try:
+        go(tree(SHELF, sgb=sgb), list(first), colour, sgb=sgb)
+    except Loaded:
+        pass
+    finally:
+        globals()[kind] = whole
+    assert left, 'no game was started'
+    return left[0]
+
+
+def super_game_boy_starts(colour):
+    """A game starts with the SGB started again, so that it has its own colours and border; or as it did, if that can't be."""
+    c = game_started(False, sgb=True)
+    _same(c.wrong, [])
+    _same(c.commands[-6:], [0x0f] * 5 + [0x12])
+    code = bytes(c.snes[at] for at in sorted(c.snes))
+    _same((min(c.snes), code), (sgb_screen.RESTART_AT, sgb_screen.RESTART))
+    _same(c.jumped[0], sgb_screen.RESTART_AT)
+    assert c.frames - c.jumped[1] <= 2, f'the game has the cartridge {c.frames - c.jumped[1]} frames after'
+    _same([line for line in c.text() if line], [])
+    snes = sgb_sim.Snes(c.snes)
+    _same(snes.run(c.jumped[0]), 'reset')
+    _same(snes.wrote, [(0x2140, 0xfe), (0x4200, 0), (0x420c, 0), (0x1700, 0), (0x2100, 0x8f)])
+    assert 15 <= snes.cycles / 357368 <= 17, f'{snes.cycles / 357368} frames'
+    snes = sgb_sim.Snes(c.snes, sound=False)
+    _same((snes.run(c.jumped[0]), snes.wrote), ('back', [(0x2140, 0xfe)]))
+    for colour in (True, False):                    # nothing of it anywhere else
+        c = game_started(colour)
+        _same(bytes(c.mem[0x1a89:0x1a92]).hex(), 'cd7a21cdcc09cdc109')
+
+
+def super_game_boy_snes(colour):
+    """SNES mode: the program and its file go over whole, then the shelves, names and pictures the SNES asks for, a game's
+    versions, and a game started. Not the program itself: that has only run in a SNES emulator (README)."""
+    import x7_snes
+    shelves = {'GB': {'Backups': ['Tetris', 'Wario Land', 'Zelda [3DS eShop]'], 'Extras': ['Homebrew One', 'Homebrew Two']},
+               'GBC': {'Backups': ['Shantae', 'No Art Here']}}
+    card = tree(shelves, versions={'Homebrew Two': ['Hack A', 'Hack B [Japan]']}, sgb=True)
+
+    def picture(n):
+        return x7_snes.balanced(b'AO' + bytes(14) + bytes([n]) * 32 + bytes(80) + bytes(n * 7 + i & 255 for i in range(4992)))
+    pictures, made = {}, card['SYSTEM']['SLOT']['CARTS'].setdefault('SNES', {})
+    for n, name in enumerate(('Tetris', 'Wario Land', 'Zelda [3DS eShop]', 'Homebrew One', 'Homebrew Two', 'Homebrew Two/Hack A', None), 1):
+        file = gbc_art.file_name(name) if name else '00000000.ART'       # what a game without one has
+        made.setdefault(file[0], {})[file] = picture(n)
+        pictures[name] = picture(n)[128:]
+    whole, done = snes_file.file()[0], []
+
+    def shelf(block):
+        return link_sim.words(block), int.from_bytes(block[6:8], 'little'), int.from_bytes(block[8:10], 'little'), block[10]
+
+    def games(c, *names):
+        for n, (name, file) in enumerate(names):
+            block = yield from c.ask(n)
+            _same((link_sim.words(block), block[128:5120] == pictures[file]), (name, True))
+
+    def script(c):
+        for _ in range(8):
+            yield
+        assert c.loaded == whole[:4096], 'the program is not as it is in the file'
+        for n in range(3):
+            block = yield from c.ask(0x7000 + n)
+            assert block[128:5120] == whole[(8 + 10 * n) * 512 + 128:(18 + 10 * n) * 512], f'part {n} of the file'
+        block = yield from c.expect(link_sim.SHELF, link_sim.LET_GO)
+        _same(shelf(block), ('GB - Backups', 3, 0, 0))
+        assert block[5184:5250].strip(b'\0 ').startswith(b'18:42'), block[5184:5250]
+        yield from games(c, ('Tetris', 'Tetris'), ('Wario Land', 'Wario Land'), ('Zelda', 'Zelda [3DS eShop]'))
+        for wanted, found in ((0x7011, ('GB - Extras', 2, 0, 0)), (0x7011, ('GB - Backups', 3, 0, 0)), (0x7010, ('GB - Extras', 2, 0, 0)),
+                              (0x8001, ('Homebrew Two', 3, 0, 1))):
+            _same(shelf((yield from c.turn(wanted))), found)
+        yield from games(c, ('Original', 'Homebrew Two'), ('Hack A', 'Homebrew Two/Hack A'), ('Hack B', None))
+        _same(shelf((yield from c.turn(0x7014))), ('GB - Extras', 2, 1, 0))
+        yield from c.turn(0x8000, link_sim.GOING)
+        done.append(len(c.commands))
+        c.pads = 0x7ffe
+        for _ in range(12):
+            yield
+        c.pads = link_sim.LET_GO
+        for _ in range(900):
+            yield
+        raise AssertionError('the game was not started')
+
+    class Started(link_sim.Snes, ShownSgb):
+        def step(self, pc):
+            if done and pc == 0x09cc and any('Loading' in line for line in self.text()):
+                return 0x1a89                           # as in `game_started`
+            if pc == 0x047e:
+                raise Loaded
+            return super().step(pc)
+    c = Started(ROM, Card(card), [], False)
+    c.mem[0xc2b3] = 2
+    c.run(MOUNT)
+    c.sp = 0xdfff
+    c.keys = [START, *[DOWN] * 11, see('SNES mode'), A]
+    c.script = script(c)
+    try:
+        c.run(0xa000)
+    except Loaded:
+        pass
+    assert done, 'it did not get as far as a game'
+    _same((c.wrong, dict(c.dropped)), ([], {}))
+    assert 0xdfff - c.low < 1400, f'{0xdfff - c.low} bytes of stack'
 
 
 def super_game_boy_messages(colour):
@@ -2026,7 +2171,7 @@ def together(colour):
 
 box_stepped, box_crossing_stepped, box_nearest_stepped = map(stepped, (box, box_crossing, box_nearest))
 COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file, together]
-GREY_ONLY = [super_game_boy, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_messages]
+GREY_ONLY = [super_game_boy_snes, super_game_boy, super_game_boy_paper, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_starts, super_game_boy_messages]
 SCENARIOS += GREY_ONLY
 SCENARIOS += COLOR_ONLY         # an original Game Boy never uses the file
 

@@ -11,7 +11,7 @@ class Snes:                                 # goes before sgb_sim's Sgb
             self.loaded = 'asked'
             self.uploaded = self.frames
             assert data[1:4] == bytes([0, 0xb0, 0x7e]), 'the program is not for 7e:b000'
-        elif data[0] >> 3 == 0x12:
+        elif data[0] >> 3 == 0x12 and self.pads is None:        # after that nobody looks at commands
             assert self.frames > self.uploaded + 5, 'the program is started before it is there'
             self.pads, self.last_low = HELLO, 0x30
         elif self.pads is None:
@@ -45,7 +45,7 @@ class Snes:                                 # goes before sgb_sim's Sgb
                 raise Finished from None
 
     def rows_sent(self):
-        """The first 16 rows of the picture as it was last drawn, or None if the screen was off."""
+        """The first 17 rows of the picture as it was last drawn, or None if the screen was off."""
         out = bytearray()
         for row in range(17):
             line = self.last[row * 8] if self.last else None

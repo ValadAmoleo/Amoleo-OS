@@ -14,8 +14,12 @@ swap:                       ; the menu draws itself again afterwards
     call $09cc
     jr show
 start:
-    ld a,$23                ; light on dark, as on a Color: `theme` takes this for Standard
+    ld a,[$c137]
+    and $0f
+    ld a,$23                ; Standard is light on dark, as on a Color
     ldh [$47],a
+    ld c,2
+    call nz,far7            ; or as the theme has it
     call border
     ld hl,greys
     call send
@@ -33,6 +37,8 @@ show:                       ; the picture is live again
 border:
     xor a
     ld [$d690],a            ; the ring would draw in video memory
+    ld b,4                  ; a change of theme has just sent its colours
+    call frames
     ld hl,freeze
     call send
     ldh a,[$40]
@@ -58,15 +64,15 @@ tiles:
     ld hl,tiles_packet
     call transfer
     call screen_off
-    ld hl,$8000             ; the map: black all round
-black:
+    ld hl,$8000             ; the map: paper all round
+paper:
     ld a,1
     ld [hl+],a
     ld a,$10
     ld [hl+],a
     ld a,h
     cp $88
-    jr nz,black
+    jr nz,paper
     ld hl,$8000+332         ; and clear over the screen, from column 6 of row 5
     ld b,18
 clear_row:
@@ -113,6 +119,16 @@ colour:
     ld [hl+],a
     dec b
     jr nz,colour
+    pop bc
+    push bc
+    ld a,c                  ; BGP
+    cp $23
+    jr z,dark_paper         ; the last of them is 0, black
+    ld a,$ff
+    ld [$881e],a
+    ld a,$7f
+    ld [$881f],a
+dark_paper:
     ld hl,map_packet
     call transfer
 restored:

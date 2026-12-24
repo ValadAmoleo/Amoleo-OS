@@ -7,6 +7,69 @@ def rgb(c):
     return tuple((c >> s & 31) * 255 // 31 for s in (0, 5, 10))
 
 
+class Snes:
+    """The few 65816 instructions sgb_screen.RESTART has, to see what they do. `sound`: whether the sound chip goes
+    back to its start when asked. One pass of `run` ends in 'reset' or 'back'."""
+
+    def __init__(self, memory, sound=True):
+        self.mem, self.sound, self.wrote, self.cycles = dict(memory), sound, [], 0
+        self.a, self.x, self.p, self.b, self.pbr, self.emulation = 0x1234, 0x5678, 0x04, 0x7e, 0, False
+        self.stack = [0x12, 0x34]                   # where its own system is to go on
+
+    def read(self, at):
+        if at == 0x4212:
+            return 0x80 if self.cycles % 357368 >= 306900 else 0       # 21.477 MHz, NTSC: lines 225 to 261
+        if at == 0x2141:
+            return 0xbb if self.sound and (0x2140, 0xfe) in self.wrote else 0
+        return self.mem[at]
+
+    def run(self, at, limit=3_000_000):
+        flag = lambda n, v: self.__setattr__('p', self.p & ~n | (n if v else 0))
+
+        def sign(v):
+            flag(0x80, v & 0x80)
+            flag(2, not v)
+        for _ in range(limit):
+            op, one = self.mem[at], self.mem.get(at + 1)
+            two = one | self.mem.get(at + 2, 0) << 8 if one is not None else None
+            jump = at + 2 + (one ^ 128) - 128 if one is not None else None
+            self.cycles += 24
+            narrow = self.p & 0x30 == 0x30
+            absolute = op in (0x8d, 0x2c, 0xad, 0x9c)
+            assert narrow or op in (0x08, 0xe2, 0x28, 0x60, 0xab), f'{op:02x} with wide registers'
+            assert not absolute or self.b == 0, f'{op:02x} in bank {self.b:02x}'
+            size = 3 if absolute else 1 if op in (0x08, 0x8b, 0x4b, 0xab, 0xca, 0x38, 0xfb, 0x28, 0x60) else 2
+            to = at + size
+            if op == 0x08: self.stack.append(self.p)
+            elif op == 0x28: self.p = self.stack.pop()
+            elif op == 0x8b: self.stack.append(self.b)
+            elif op == 0x4b: self.stack.append(self.pbr)
+            elif op == 0xab: self.b = self.stack.pop()
+            elif op == 0xe2: self.p |= one
+            elif op == 0xa9: self.a = one; sign(one)
+            elif op == 0xa2: self.x = one; sign(one)
+            elif op == 0xca: self.x = self.x - 1 & 255; sign(self.x)
+            elif op == 0x8d: self.wrote.append((two, self.a & 255))
+            elif op == 0x9c: self.wrote.append((two, 0))
+            elif op == 0xad: self.a = self.read(two); sign(self.a)
+            elif op == 0x2c: flag(0x80, self.read(two) & 0x80)
+            elif op == 0xc9: sign(self.a - one & 255)
+            elif op == 0x30: to = jump if self.p & 0x80 else to
+            elif op == 0x10: to = to if self.p & 0x80 else jump
+            elif op == 0xd0: to = to if self.p & 2 else jump
+            elif op == 0x38: self.p |= 1
+            elif op == 0xfb: self.emulation = bool(self.p & 1)
+            elif op == 0x6c:
+                assert two == 0xfffc and self.emulation and self.pbr == 0
+                return 'reset'
+            elif op == 0x60:
+                assert self.stack == [0x12, 0x34] and self.p == 0x04 and self.b == 0x7e, 'its system does not get back what it had'
+                return 'back'
+            else: raise AssertionError(f'{op:02x} is not known here')
+            at = to
+        raise AssertionError('it does not end')
+
+
 class Sgb:                                  # goes before a Console
     READ_AFTER = 5                          # frames from a command to the end of its reading the picture
 
@@ -18,6 +81,7 @@ class Sgb:                                  # goes before a Console
         self.places = [0] * 360
         self.held = self.pending = self.map = None
         self.tiles, self.border = bytearray(8192), bytes(96)
+        self.snes, self.jumped = {}, None       # what DATA_SND wrote; (address, frame) of a JUMP
 
     def write(self, a, v):
         if a == 0xff00:
@@ -84,6 +148,13 @@ class Sgb:                                  # goes before a Console
             if self.pending:
                 self.wrong.append('a transfer during another')
             self.pending = command, d[1], self.frames
+        elif command == 0x0f:
+            at, count = d[1] | d[2] << 8 | d[3] << 16, d[4]
+            if not 1 <= count <= 11 or not 0x1720 <= at <= at + count <= 0x2000:
+                self.wrong.append(f'{count} bytes to {at:06x}')
+            self.snes.update({at + n: d[5 + n] for n in range(count)})
+        elif command == 0x12:
+            self.jumped = d[1] | d[2] << 8 | d[3] << 16, self.frames
         elif command == 0x17:
             self.held = self.live() if d[1] else None
         else:
