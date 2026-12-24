@@ -53,14 +53,14 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | Time of day theme | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Dark and Light themes | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
 | Amber, Blue and Pink themes | ❌ | ❌ | ❌ | ❌ | ✅ |
-| Console drawn at the foot of the shelf | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ \*4 |
+| Console drawn at the foot of the shelf | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
 | Realistic or simple cartridges | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
 | Animation, carousel wrap and sounds can be turned off | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
 | Help and About | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
 | Boot mode, save states and sleep patch settings | ✅ \*1 | ❌ | ❌ | ❌ | ❌ |
 | Clock set from Settings | ✅ \*1 | ❌ | ✅ \*1 | ❌ | ❌ |
 | Menu option to open the original flash cart menu | ❌ | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
-| $`\color{gray}\textsf{\footnotesize *1: from slot. advance, unchanged.}`$<br>$`\color{gray}\textsf{\footnotesize *2: from slot. advance, with changes.}`$<br>$`\color{gray}\textsf{\footnotesize *3: the EverDrive's own in-game menu, with save states.}`$<br>$`\color{gray}\textsf{\footnotesize *4: in five shell colours.}`$ | | | | | |
+| $`\color{gray}\textsf{\footnotesize *1: from slot. advance, unchanged.}`$<br>$`\color{gray}\textsf{\footnotesize *2: from slot. advance, with changes.}`$<br>$`\color{gray}\textsf{\footnotesize *3: the EverDrive's own in-game menu, with save states.}`$ | | | | | |
 
 ## Screenshots
 
