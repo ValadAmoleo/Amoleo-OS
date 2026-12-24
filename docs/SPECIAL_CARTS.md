@@ -8,7 +8,7 @@ header and draws the right one, for every menu; there is nothing to set.
 | Cartridge | Games | How it is known |
 |---|---|---|
 | Label over a battery cover | Game Boy Color rumble games: Perfect Dark, Pokemon Pinball, Star Wars Episode I Racer and others | cartridge type 1C to 1E, header byte 147 |
-| Ridged grip | Drill Dozer | game code V49 |
+| Ridged grip | Drill Dozer | game code V49, unless `[Pocket Rumble]` is in the file's name: those hacks borrow the code |
 | Deep rounded top | WarioWare: Twisted! | game code RZW |
 | Tall rounded top | Yoshi Topsy-Turvy, Boktai 1 to 3, Koro Koro Puzzle | game codes KYG, U3I, U32, U33, KHPJ |
 

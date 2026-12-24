@@ -263,6 +263,7 @@ class ConverterTests(unittest.TestCase):
             return c.automatic_shell(platform,p)
         for code,shape in (('V49E','dozer'),('RZWE','twisted'),('KYGP','tall'),('U3IE','tall'),('KHPJ','tall'),('AXVE','auto')):
             self.assertEqual(auto('GBA',code).outline,shape)
+        self.assertEqual(c.automatic_shell('GBA',self.rom('GBA','Other Game [Pocket Rumble].gba','V49E')),c.Shell('auto','35353a','solid'))
         for kind,shape in ((0x1b,'notched'),(0x1c,'rumble'),(0x1d,'rumble'),(0x1e,'rumble'),(0x20,'notched')):
             self.assertEqual(auto('GBC','VPHE',flag=0x80,kind=kind).outline,shape)
         self.assertEqual(auto('GBC','VPHJ',flag=0x80,kind=0x1e),c.Shell('rumble','e2b413','solid','2b292a'))

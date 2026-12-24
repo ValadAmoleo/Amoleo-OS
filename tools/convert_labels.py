@@ -185,6 +185,8 @@ def automatic_shell(platform: str, rom: Path | None) -> Shell:
             header = stream.read(0x150)
         if platform == 'GBA' and len(header) >= 0xb0:
             code = header[0xac:0xb0].decode('ascii', 'replace')
+            if code.startswith('V49') and '[pocket rumble]' in rom.name.casefold():
+                code = ''                       # hacks that say they are Drill Dozer to make the cartridge rumble
             choice = lookup(code, GBA_CODES)
             if choice:
                 colour, finish = choice
