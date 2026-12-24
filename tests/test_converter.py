@@ -256,6 +256,61 @@ class ConverterTests(unittest.TestCase):
         glitter,_=c.compose('GBC','A',None,c.Shell('rounded','8855cc','glitter'),skeuomorphic=False)
         self.assertNotEqual(solid.tobytes(),clear.tobytes());self.assertNotEqual(clear.tobytes(),glitter.tobytes())
         self.assertEqual(solid.getpixel((0,0))[3],0);self.assertEqual(clear.getpixel((0,0))[3],0)
+    def test_special_carts_have_their_own_shape_and_colour(self):
+        def auto(platform,code='',title=b'',flag=0,kind=0):
+            p=self.rom(platform,'Special.'+platform.lower(),code,flag,title)
+            data=bytearray(p.read_bytes());data[0x147]=kind;p.write_bytes(data)
+            return c.automatic_shell(platform,p)
+        for code,shape in (('V49E','dozer'),('RZWE','twisted'),('KYGP','tall'),('U3IE','tall'),('KHPJ','tall'),('AXVE','auto')):
+            self.assertEqual(auto('GBA',code).outline,shape)
+        for kind,shape in ((0x1b,'notched'),(0x1c,'rumble'),(0x1d,'rumble'),(0x1e,'rumble'),(0x20,'notched')):
+            self.assertEqual(auto('GBC','VPHE',flag=0x80,kind=kind).outline,shape)
+        self.assertEqual(auto('GBC','VPHJ',flag=0x80,kind=0x1e),c.Shell('rumble','e2b413','solid','2b292a'))
+        self.assertEqual(auto('GBC','VPHE',flag=0x80,kind=0x1e).cover,'')
+        for title in (b'DONKEYKONGLAND',b'DONKEYKONGLAND 2',b'DONKEYKONGLAND95'):
+            self.assertEqual(auto('GB',title=title[:11],code=title[11:15].decode()).colour,'eeb801')
+        self.assertEqual(auto('GB',title=b'KILLERINSTI',code='NCT9').colour,'333031')
+        self.assertEqual(auto('GBA','A9DP'),c.Shell('auto','cd1b30','clear'))
+        self.assertEqual([auto('GBA',x).colour for x in ('FM2J','FSMJ','FSME')],['d2ac00','5e2f28','35353a'])
+    def test_special_carts_are_the_sizes_the_menus_know(self):
+        heights={'dozer':96,'twisted':96,'tall':96,'rumble':110}
+        for shape,platforms in c.SPECIAL.items():
+            for platform in c.PLATFORMS:
+                for finish in ('solid','clear','glitter'):
+                    for real in (True,False):
+                        face,label=c.compose(platform,'A',None,c.Shell(shape,'8855cc',finish),skeuomorphic=real)
+                        usual=c.SPECS[platform][2]
+                        self.assertEqual(face.size,(usual[0],heights[shape]) if platform in platforms else usual)
+            native,panel,small=c.SPECS[shape.upper()]
+            # The part that goes in is as wide as an ordinary cartridge's.
+            usual,_=c.compose(platforms[-1],'A',None,c.Shell('notched' if shape=='rumble' else 'auto','8855cc','solid'))
+            face,_=c.compose(platforms[-1],'A',None,c.Shell(shape,'8855cc','solid'))
+            foot=lambda im:im.crop((0,im.height-12,im.width,im.height-6)).getchannel('A').point(lambda v:255*(v>=128)).getbbox()
+            self.assertLessEqual(max(abs(a-b) for a,b in zip(foot(face),foot(usual))),1)
+        # and the menus' table of label places is the converter's
+        source=(ROOT/'common/slot_render.h').read_text(encoding='utf-8')
+        row=source.split('slot_labels[SLOT_KINDS][4] = {{')[1].split('}}')[0].split('},{')
+        for text,shape in zip(row,('GBA','GB','GBC','TALL','RUMBLE')):
+            self.assertEqual([int(v) for v in text.split(',')],[round(v/3) for v in c.SPECS[shape][1]])
+        self.assertEqual({c.SPECS[s][1:] for s in ('DOZER','TWISTED','TALL')},{c.SPECS['TALL'][1:]})
+    def test_square_label_is_kept_whole_on_a_wide_one(self):
+        square=Image.new('RGB',(600,527),'red');square.paste('blue',(60,60,540,467))
+        shell=c.Shell('rumble','333031','solid')
+        _,label=c.compose('GBC','A',square,shell);label=label.convert('RGB')
+        self.assertEqual(label.size,(92,37))
+        self.assertGreater(label.getpixel((5,18))[0],200);self.assertGreater(label.getpixel((46,18))[2],200)
+        self.assertGreater(label.getpixel((46,0))[0],label.getpixel((46,0))[2])     # its top edge is there
+        self.assertFalse(c.needs_own_label('RUMBLE',Image.new('RGB',(930,370))))
+        self.assertFalse(c.needs_own_label('GBC',square));self.assertTrue(c.needs_own_label('RUMBLE',square))
+        rom=self.rom('GBC','Shaker.gbc','VPHE',0x80);data=bytearray(rom.read_bytes());data[0x147]=0x1e;rom.write_bytes(data)
+        report=c.convert(self.export({'Labels/GBC/Shaker.png':self.png(size=(600,527))}),self.base/'out',self.base/'card')
+        self.assertEqual(report['items'][0]['cart_size'],(104,110));self.assertTrue(report['warnings'][0].startswith('Shaker: '))
+        notes=[];c.convert_x7(self.base/'export.zip',self.base/'x7',self.base/'card',warnings=notes)
+        self.assertEqual(len(notes),1)
+        # Run on the card again without the scan: the shape and label survive.
+        again=c.convert(self.base/'out',self.base/'again',self.base/'card')
+        self.assertEqual(again['items'][0]['shell']['outline'],'rumble')
+
     def test_x7_icons_follow_the_tags(self):
         import gbc_art,x7_icons
         with tempfile.TemporaryDirectory() as d:

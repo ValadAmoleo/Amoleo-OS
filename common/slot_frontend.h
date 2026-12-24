@@ -23,8 +23,8 @@
 #define SLOT_CACHE_PIXELS 12288
 _Static_assert(SLOT_CACHE_BASE+SLOT_CACHE_STRIDE*SLOT_CACHE_SLOTS <= LAUNCHER_FILE_LIST_PSRAM_ADDRESS,"PSRAM overlap");
 _Static_assert(240*160*2+SLOT_CACHE_STRIDE<=MAX_pReadCache_size,"EWRAM scratch overflow");
-_Static_assert(104*112<=SLOT_CACHE_PIXELS,"Cartridge too big");
-typedef struct { int index; unsigned valid, missing; } SlotCache;
+_Static_assert(104*112<=SLOT_CACHE_PIXELS && 120*96<=SLOT_CACHE_PIXELS,"Cartridge too big");
+typedef struct { int index; unsigned valid, missing, kind; } SlotCache;
 static SlotCache slot_cache[SLOT_CACHE_SLOTS];
 /* Bound SD reads to 24 rows on every shelf. */
 #define SLOT_ART_ROWS 24
@@ -152,17 +152,17 @@ static void Slot_DrawTitle(void)
 static void Slot_DrawShelf(int centre_index,int progress,int drop,unsigned ticks)
 {
     const uint16_t *sources[5]={0};
-    unsigned platforms[5]={0};
+    unsigned kinds[5]={0};
     int d;
     slot_plate=CART_HAS_TITLE_PLATE;
     for(d=-2;d<=2;d++) {
         if((d==0 || (slot_count>1 && !drop)) && Slot_Normalize(centre_index+d)>=0) {
             SlotCache *cache=Slot_GetCache(centre_index+d);
-            platforms[d+2]=Slot_GamePlatform(Slot_Normalize(centre_index+d));
-            sources[d+2]=cache?Slot_CachedPixels(cache):Slot_Fallback(platforms[d+2]);
+            kinds[d+2]=cache?cache->kind:Slot_GamePlatform(Slot_Normalize(centre_index+d));
+            sources[d+2]=cache?Slot_CachedPixels(cache):Slot_Fallback(kinds[d+2]);
         }
     }
-    Slot_DrawShelfCarts(sources,platforms,progress,drop);
+    Slot_DrawShelfCarts(sources,kinds,progress,drop);
     if(!slot_partial_motion || drop)Slot_Chrome(slot_count,slot_index[slot_platform],drop?0:slot_title,ticks,
                 slot_scan_error?"SD read error: restart to retry":slot_warning?(slot_platform==SLOT_FAVOURITES?"More favourites on the card":"512 game limit: more files exist"):
                 slot_skipped?"Skipped long names: see guide":0);

@@ -18,6 +18,7 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | Game Boy Advance games | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
 | Game Boy and Game Boy Color games | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
 | Cartridge carousel with label artwork and cartridge colours | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
+| Special cartridges in their own shapes, such as rumble games and Drill Dozer | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Cartridge insert animation and sound | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
 | Eject animation when returning from a game | ✅ \*1 | ✅ \*1 | ❌ | ✅ | ✅ |
 | A shelf for each folder of games | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -160,6 +161,7 @@ Games/
 - **Games:** a folder holding a file of the same name. The GB X7 needs the folder; the GBA menus also accept a loose file.
 - **Versions:** sub-folders of a game, up to 15 besides the original, shown by folder name. Keep file names unique within a system, as saves and artwork are matched by name.
 - **Tags:** names and small marker files set each cartridge's flag, symbols and source icon. See [tags](docs/TAGS.md).
+- **Special cartridges:** games that came on a cartridge of another shape or colour get it by themselves. See [special cartridges](docs/SPECIAL_CARTS.md).
 
 ## Cartridge Art
 

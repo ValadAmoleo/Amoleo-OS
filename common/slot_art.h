@@ -2,14 +2,22 @@
    selection and streamed a few rows a frame while the shelf moves. */
 #ifndef SLOT_ART_H
 #define SLOT_ART_H
+/* Which cartridge of this system a picture is, plus 1; 0 if it is none of them. */
+static unsigned Slot_PictureKind(const unsigned char *header,unsigned bytes,unsigned platform)
+{
+    unsigned other=platform==0?SLOT_KIND_TALL:SLOT_KIND_RUMBLE;
+    if(Slot_BMPValid(header,bytes,slot_widths[platform],slot_heights[platform]))return platform+1;
+    return Slot_BMPValid(header,bytes,slot_widths[other],slot_heights[other])?other+1:0;
+}
+/* Returns the picture's kind plus 1, or 0 if there is no picture. */
 static unsigned Slot_LoadBMP(const char *path,uint16_t *destination,unsigned platform)
 {
-    unsigned char header[54]; UINT got; unsigned w,h,y; FRESULT result;
+    unsigned char header[54]; UINT got; unsigned w,h,y,kind; FRESULT result;
     result=f_open(&gfile,path,FA_READ);
     if(result!=FR_OK) return 0;
     result=f_read(&gfile,header,sizeof(header),&got);
     if(result!=FR_OK || got!=sizeof(header) ||
-       !Slot_BMPValid(header,f_size(&gfile),slot_widths[platform],slot_heights[platform])) {
+       !(kind=Slot_PictureKind(header,f_size(&gfile),platform))) {
         f_close(&gfile); return 0;
     }
     w=Slot_Le32(header+18); h=Slot_Le32(header+22);
@@ -26,7 +34,7 @@ static unsigned Slot_LoadBMP(const char *path,uint16_t *destination,unsigned pla
         memcpy(slot_art_pixels,top,w*2);memcpy(top,bottom,w*2);memcpy(bottom,slot_art_pixels,w*2);
     }
     dmaCopy(SLOT_STAGE,destination,w*h*2);
-    return 1;
+    return kind;
 }
 static SlotCache *Slot_GetCache(int index)
 {
@@ -45,8 +53,8 @@ static void Slot_LoadFallback(uint16_t *pixels,const char *name,unsigned platfor
     uint16_t *output=pixels;
     Slot_InvalidateFastSource(output);slot_fast_source[0]=0;pixels=(uint16_t*)SLOT_STAGE;
     unsigned w=slot_widths[platform],h=slot_heights[platform],row,col,n;
-    unsigned panel_x=platform==0?16:15,panel_y=platform==0?17:platform==1?32:37;
-    unsigned panel_w=platform==0?88:74,panel_h=platform==0?45:66;
+    unsigned panel_x=slot_labels[platform][0],panel_y=slot_labels[platform][1];
+    unsigned panel_w=slot_labels[platform][2],panel_h=slot_labels[platform][3];
     char plain[100];
     Slot_PlainName(name,plain,sizeof(plain),0,0);
     if(plain[0])name=plain; /* tags show as icons */
@@ -92,14 +100,15 @@ static void Slot_FillCacheWindow(int centre,unsigned count)
         wanted[j]=slot_wrap?Slot_Normalize(centre+relative):first+(int)j;
     }
     for(j=0;j<count;j++){
-        int index=wanted[j];unsigned platform;
+        int index=wanted[j];unsigned platform,kind;
         if(index<0 || Slot_GetCache(index))continue;
         i=Slot_CacheBank(centre,wanted,count);if(i==SLOT_CACHE_SLOTS)break;
         platform=Slot_GamePlatform(index);Slot_Stem(index,slot_line,sizeof(slot_line));
         snprintf(slot_path,sizeof(slot_path),SLOT_DIR "/%s/%s/%s.bmp",slot_skeuo?"CARTS":"CARTS_FLAT",slot_platform_names[platform],slot_line);
-        slot_cache[i].missing=!Slot_LoadBMP(slot_path,(uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),platform);
+        kind=Slot_LoadBMP(slot_path,(uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),platform);
+        slot_cache[i].missing=!kind;slot_cache[i].kind=kind?kind-1:platform;
         if(slot_cache[i].missing)Slot_LoadFallback((uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),slot_line,platform);
-        Slot_Badges((uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),index);Slot_BusyTick();
+        Slot_Badges((uint16_t*)(SLOT_CACHE_BASE+i*SLOT_CACHE_STRIDE),index,slot_cache[i].kind);Slot_BusyTick();
         slot_cache[i].index=index;slot_cache[i].valid=1;
     }
 }
@@ -114,8 +123,8 @@ static void Slot_FinishArt(unsigned missing)
 {
     SlotCache *cache=&slot_cache[slot_art_bank];
     Slot_CancelArt();
-    if(missing){Slot_Stem(cache->index,slot_line,sizeof(slot_line));Slot_LoadFallback((uint16_t*)Slot_CachedPixels(cache),slot_line,Slot_GamePlatform(cache->index));}
-    Slot_Badges((uint16_t*)Slot_CachedPixels(cache),cache->index);
+    if(missing){cache->kind=Slot_GamePlatform(cache->index);Slot_Stem(cache->index,slot_line,sizeof(slot_line));Slot_LoadFallback((uint16_t*)Slot_CachedPixels(cache),slot_line,cache->kind);}
+    Slot_Badges((uint16_t*)Slot_CachedPixels(cache),cache->index,cache->kind);
     Slot_InvalidateFastSource(Slot_CachedPixels(cache));
     cache->valid=1;cache->missing=missing;slot_art_changed=1;
 }
@@ -130,7 +139,7 @@ static void Slot_RequestArtAround(int centre)
         Slot_CancelArt(); /* Fast manual taps can leave a pending cart behind. */
     }
     for(j=0;j<count;j++)if(wanted[j]>=0 && !Slot_GetCache(wanted[j])) {
-        unsigned char header[54];UINT got;unsigned platform=Slot_GamePlatform(wanted[j]);
+        unsigned char header[54];UINT got;unsigned kind,platform=Slot_GamePlatform(wanted[j]);
         bank=Slot_CacheBank(centre,wanted,count);
         if(bank==SLOT_CACHE_SLOTS)return;
         slot_art_bank=bank;slot_art_row=0;slot_cache[bank].valid=0;slot_cache[bank].index=wanted[j];
@@ -140,16 +149,17 @@ static void Slot_RequestArtAround(int centre)
         if(f_open(&slot_art_file,slot_path,FA_READ)!=FR_OK){Slot_FinishArt(1);return;}
         slot_art_active=1;
         if(f_read(&slot_art_file,header,sizeof(header),&got)!=FR_OK || got!=sizeof(header) ||
-           !Slot_BMPValid(header,f_size(&slot_art_file),slot_widths[platform],slot_heights[platform]))Slot_FinishArt(1);
+           !(kind=Slot_PictureKind(header,f_size(&slot_art_file),platform)))Slot_FinishArt(1);
+        else slot_cache[bank].kind=kind-1;
         return;
     }
 }
 static void Slot_PumpArt(void)
 {
-    unsigned w,h,rows,y,platform;UINT got;
+    unsigned w,h,rows,y,kind;UINT got;
     if(!slot_art_active)return;
-    platform=Slot_GamePlatform(slot_cache[slot_art_bank].index);
-    w=slot_widths[platform];h=slot_heights[platform];rows=h-slot_art_row;
+    kind=slot_cache[slot_art_bank].kind;
+    w=slot_widths[kind];h=slot_heights[kind];rows=h-slot_art_row;
     if(rows>SLOT_ART_ROWS)rows=SLOT_ART_ROWS;
     if(f_read(&slot_art_file,slot_art_pixels,w*rows*2,&got)!=FR_OK || got!=w*rows*2){Slot_FinishArt(1);return;}
     Slot_DecodeBMP555(slot_art_pixels,w*rows);

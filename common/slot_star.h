@@ -21,7 +21,7 @@ static unsigned Slot_IsFavourite(unsigned index)
     for(i=0;i<slot_favourite_count;i++)if(!strcasecmp(Slot_FavouriteAt(i)->path,path))return 1;
     return 0;
 }
-static void Slot_Star(uint16_t *pixels,unsigned index)
+static void Slot_Star(uint16_t *pixels,unsigned index,unsigned kind)
 {
     static const char *const star[]={
         "     o     ",
@@ -34,8 +34,8 @@ static void Slot_Star(uint16_t *pixels,unsigned index)
         "  o##o##o  ",
         " o#oo oo#o ",
         " ooo   ooo "};
-    unsigned platform=Slot_GamePlatform(index),width=slot_widths[platform],x,y;
-    unsigned left=(platform==0?16+88:15+74)-12,top=platform==0?18:platform==1?33:38;
+    unsigned width=slot_widths[kind],x,y;
+    unsigned left=slot_labels[kind][0]+slot_labels[kind][2]-12,top=slot_labels[kind][1]+1;
     if(!Slot_IsFavourite(index))return;
     for(y=0;y<sizeof(star)/sizeof(*star);y++)for(x=0;x<11;x++)
         if(star[y][x]!=' ')pixels[(top+y)*width+left+x]=star[y][x]=='#'?SLOT_RGB(255,206,48):SLOT_RGB(48,32,8);
@@ -193,11 +193,11 @@ static uint16_t Slot_FlagPixel(unsigned region,unsigned x,unsigned y) /* 11 by 8
 }
 static unsigned slot_flag_override; /* a region to fly instead of the game's */
 static unsigned slot_source_override; /* a version's own source, if it names one */
-static void Slot_TagBadges(uint16_t *pixels,unsigned index)
+static void Slot_TagBadges(uint16_t *pixels,unsigned index,unsigned kind)
 {
-    unsigned platform=Slot_GamePlatform(index),width=slot_widths[platform],x,y,feature,shown=0;
-    unsigned left=(platform==0?16:15)+1,top=platform==0?18:platform==1?33:38;
-    unsigned bottom=platform==0?17+45:platform==1?32+66:37+66;
+    unsigned width=slot_widths[kind],x,y,feature,shown=0;
+    unsigned left=slot_labels[kind][0]+1,top=slot_labels[kind][1]+1;
+    unsigned bottom=slot_labels[kind][1]+slot_labels[kind][3];
     unsigned tags=Slot_Tags(index),region=slot_flag_override?slot_flag_override:tags,first=region&255,second=(region>>8)&255;
     /* Nothing tells a Game Boy Player apart without showing its logo screen, so
        this goes by the setting for one. */
@@ -217,4 +217,4 @@ static void Slot_TagBadges(uint16_t *pixels,unsigned index)
         if(tags&(1u<<(16+feature)))Slot_Symbol(pixels+(bottom-11)*width+left+12*shown++,width,feature);
 }
 /* Everything drawn onto a cartridge's label. */
-static void Slot_Badges(uint16_t *pixels,unsigned index){Slot_Star(pixels,index);Slot_TagBadges(pixels,index);}
+static void Slot_Badges(uint16_t *pixels,unsigned index,unsigned kind){Slot_Star(pixels,index,kind);Slot_TagBadges(pixels,index,kind);}

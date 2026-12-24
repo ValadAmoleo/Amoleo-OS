@@ -37,6 +37,7 @@ def main():
         args+=['--exclude-module',module]
     for name in ['gba_neutral.png','gb_neutral.png','gbc_neutral.png','gba_clear.png','gbc_clear.png','gba_interior.png','gb_interior.png','gbc_interior.png','board.png','gb_board.png','ds-font.bin','gba_simple_mould.png','gb_simple_mould.png','gbc_simple_mould.png']:
         args+=['--add-data',str(ROOT/'assets/slot'/name)+os.pathsep+'assets/slot']
+    args+=['--add-data',str(ROOT/'assets/slot/special')+os.pathsep+'assets/slot/special']
     args+=['--add-data',str(licenses)+os.pathsep+'licenses','--add-data',str(ROOT/'LICENSE')+os.pathsep+'.','--add-data',str(ROOT/'NOTICE.md')+os.pathsep+'.',str(ROOT/'tools/converter_app.py')]
     if a.bundler_path:env['PYTHONPATH']=str(a.bundler_path.resolve())+os.pathsep+env.get('PYTHONPATH','')
     with (work/'build.log').open('w',encoding='utf-8') as log:

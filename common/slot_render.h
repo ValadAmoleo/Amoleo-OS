@@ -80,12 +80,19 @@ static const char *const slot_platform_names[3] = {"GBA", "GB", "GBC"};
 static const uint16_t *const slot_fallbacks[3] = {slot_fallback_gba,slot_fallback_gb,slot_fallback_gbc};
 static const uint16_t *const slot_flat_fallbacks[3] = {slot_flat_gba,slot_flat_gb,slot_flat_gbc};
 static const uint16_t *Slot_Fallback(unsigned platform) {return slot_skeuo?slot_fallbacks[platform]:slot_flat_fallbacks[platform];}
-static const unsigned slot_widths[3] = {120,104,104};
-static const unsigned slot_heights[3] = {71,112,112};
+/* What a cartridge picture is of: 0 to 2 are the systems' usual cartridges, and
+   these are the shapes some games came in. The converter makes each a different
+   height, which is how Slot_PictureKind tells them. */
+enum { SLOT_KIND_TALL=3 /* GBA, with a deep top */, SLOT_KIND_RUMBLE=4 /* GB and GBC, over a battery */, SLOT_KINDS=5 };
+static const unsigned slot_widths[SLOT_KINDS] = {120,104,104,120,104};
+static const unsigned slot_heights[SLOT_KINDS] = {71,112,112,96,110};
+/* Where the label is: left, top, width, height. SPECS in tools/convert_labels.py. */
+static const unsigned char slot_labels[SLOT_KINDS][4] = {{16,17,88,45},{15,32,74,66},{15,37,74,66},{13,42,94,43},{6,5,92,37}};
+static unsigned Slot_KindIsGBA(unsigned kind) {return kind==0 || kind==SLOT_KIND_TALL;}
 /* Those are the sizes of the artwork. Real cartridges are all one width, so on
    the shelf GBA art is drawn down to the Game Boy's. */
-static const unsigned slot_shown_widths[3] = {104,104,104};
-static const unsigned slot_shown_heights[3] = {62,112,112};
+static const unsigned slot_shown_widths[SLOT_KINDS] = {104,104,104,104,104};
+static const unsigned slot_shown_heights[SLOT_KINDS] = {62,112,112,83,110};
 static uint16_t Slot_Ink(void) { return Slot_CustomActive()?slot_custom_colours[SLOT_CT_INK]:slot_theme == 2 ? SLOT_RGB(40,40,48) : SLOT_RGB(244,239,226); }
 /* Theme Studio chooses body ink against the background. Reuse that
    contrast choice for the loading ring, including Custom appearances. */
@@ -396,17 +403,17 @@ static int Slot_CarouselCentre(unsigned platform,int relative)
 }
 static int Slot_ScaledExtent(unsigned extent,int scale)
 {return (extent*scale+12800)/25600;}
-static void SLOT_FAST Slot_CartQ8(const uint16_t *pixels,unsigned platform,int centre,int scale,int drop)
+static void SLOT_FAST Slot_CartQ8(const uint16_t *pixels,unsigned kind,int centre,int scale,int drop)
 {
     /* Round once, in output pixels. Whole-percent scale and truncation used to
        leave a final one-percent size jump when the spring reached rest. */
-    int w=Slot_ScaledExtent(slot_shown_widths[platform],scale),h=Slot_ScaledExtent(slot_shown_heights[platform],scale);
-    int y=platform==0 ? 116-h : 126-h;
+    int w=Slot_ScaledExtent(slot_shown_widths[kind],scale),h=Slot_ScaledExtent(slot_shown_heights[kind],scale);
+    int y=Slot_KindIsGBA(kind) ? 116-h : 126-h;
     if(drop>0) {
         /* The console slots are cut to the cartridge, so it goes in at its own
            size. A custom theme keeps its narrow slot and the cart draws back. */
-        int target_w=Slot_CustomActive()?80:(int)slot_shown_widths[platform];
-        int target_h=Slot_CustomActive()?(platform==0?47:86):(int)slot_shown_heights[platform];
+        int target_w=Slot_CustomActive()?80:(int)slot_shown_widths[kind];
+        int target_h=Slot_CustomActive()?(int)(slot_heights[kind]*80/slot_widths[kind]):(int)slot_shown_heights[kind];
         int foot=y+h,seated=143+target_h,catch=(141-foot)*256/(seated-foot),travel,k;
         if(drop>256)drop=256;
         /* Slot's travel/catch/creep/push path: recede to slot width first. */
@@ -419,12 +426,12 @@ static void SLOT_FAST Slot_CartQ8(const uint16_t *pixels,unsigned platform,int c
     }
     /* A small shadow anchors the selected cartridge to the desk. */
     if(slot_layout_only) {
-        Slot_RecordCart(pixels,slot_widths[platform],slot_heights[platform],centre-w/2,y,w,h);
+        Slot_RecordCart(pixels,slot_widths[kind],slot_heights[kind],centre-w/2,y,w,h);
         if(slot_skeuo && scale>=95*256 && !drop){Slot_RecordSpan(y+h+2,centre-w/2+5,centre-w/2+w-5);Slot_RecordSpan(y+h+3,centre-w/2+5,centre-w/2+w-5);}
         return;
     }
     if(slot_skeuo && scale>=95*256 && drop==0) Slot_Rect(centre-w/2+5,y+h+2,w-10,2,Slot_CustomActive()?slot_custom_colours[SLOT_CT_SHADOW]:slot_theme==2?SLOT_RGB(200,200,196):slot_theme==0?SLOT_RGB(24,21,21):0);
-    Slot_Image(pixels,slot_widths[platform],slot_heights[platform],centre-w/2,y,w,h);
+    Slot_Image(pixels,slot_widths[kind],slot_heights[kind],centre-w/2,y,w,h);
 }
 static void Slot_Cart(const uint16_t *pixels,unsigned platform,int centre,int scale,int drop)
 {Slot_CartQ8(pixels,platform,centre,scale*256,drop);}

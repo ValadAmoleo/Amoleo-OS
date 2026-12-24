@@ -3,7 +3,7 @@ from pathlib import Path
 import sys,re
 from PIL import Image,ImageDraw,ImageFont
 sys.path.insert(0,str(Path(__file__).parent))
-from convert_labels import ASSETS,ROOT,SPECS,Shell,compose,DEFAULTS
+from convert_labels import ASSETS,ROOT,PLATFORMS,Shell,compose,DEFAULTS
 from slot_sources import source_stock
 from theme_model import make_slot_layers,parse_colour,decode_pixels,BLACK,WHITE
 
@@ -43,7 +43,7 @@ out=['/* Generated from Slot artwork by Markus. GPL-3.0. Run tools/generate_asse
 background=Image.open(ASSETS/'background_default.png').convert('RGB').resize((240,160),Image.Resampling.LANCZOS)
 out.append(array('slot_background',background))
 out.extend(declaration for _,declaration in slot_arrays)
-for platform in SPECS:
+for platform in PLATFORMS:
     colour,finish=DEFAULTS[platform]
     face,_=compose(platform,'',None,Shell('auto',colour,finish))
     out.append(array('slot_fallback_'+platform.lower(),face))

@@ -44,6 +44,7 @@ python tools/test_preview.py --core path/to/mgba_libretro.dll
 python tools/test_motion.py --core path/to/mgba_libretro.dll
 python tests/test_boot_entry.py
 python tests/test_converter.py
+python tools/generate_special_shells.py
 python tools/test_frontend_host.py --tcc path/to/tcc
 python tools/test_text_alignment.py --tcc path/to/tcc
 python tools/test_navigation.py --tcc path/to/tcc
@@ -54,6 +55,9 @@ python tools/test_addon_menu.py --core path/to/mgba_libretro.dll
 python tools/test_boot_return.py --core path/to/mgba_libretro.dll
 python tools/test_emulator_controls.py --tcc path/to/tcc
 ```
+
+`tests/special_carts_host.c` checks the special cartridges on the same harness: build it with
+`-Itests -Icommon` and run it with an empty card directory.
 
 The Windows host harness uses TinyCC and a disposable mock SD card. The preview is a normal GBA ROM with fictional labels, built from the shared renderer. Neither substitutes for testing the physical flashcart, its SD bus, save write-back or game compatibility. Exact results and memory sizes are in [validation/REPORT.md](../validation/REPORT.md).
 
