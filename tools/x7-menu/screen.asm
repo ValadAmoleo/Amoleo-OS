@@ -2671,6 +2671,7 @@ bank8:                      ; what `far` runs, by number
     dw paint,load_lines,slide_rows,lines_gone,combo,offer,view_run,lines_gone
     dw dot,file_open,read_one,save_list,name_get,save_settings,insert,rise,mirror_in
     dw blank_below,title_set,tick8,title_off,stops_off,help_stops
+    dw view_set,show_view,wait_press,view_exit
 lines_gone:                 ; 3
     xor a
     ld [$d500],a
@@ -3303,8 +3304,6 @@ view_run:                   ; c = 6: a line past the stock four was picked, e = 
 to_view:
     call hash_game
     ret nz
-    ld c,4                  ; a viewer has the cache's memory for its own
-    call far5
     ld a,4                  ; the zoom grid's last column and row; a manual's are its own
     ld [$d5ba],a
     ld [$d5bb],a
@@ -3320,42 +3319,7 @@ to_view:
     ld a,2
     ld [$d5ba],a
 box_grid:
-    xor a
-    ld [$d500],a
-    ld hl,$d436
-    ld [hl+],a
-    ld [hl+],a
-    ld hl,$d430
-    ld [hl+],a
-    ld [hl+],a
-    ld hl,$d5b0
-    ld [hl+],a
-    ld [hl+],a
-    ld [hl+],a
-    ld [$d5b6],a
-    ld [$d5b8],a
-    ldh a,[$4f]
-    inc a
-    jr z,grey_view          ; original Game Boy
-    call vblank_line
-    ld hl,$d590
-    ld c,0
-save_pal:
-    ld a,c
-    ldh [$68],a
-    ldh a,[$69]
-    ld [hl+],a
-    inc c
-    ld a,c
-    cp 32
-    jr nz,save_pal
-    ld hl,$8800             ; the menu's lettering 80-ff, kept at 9000 where only the
-    ld de,$9000             ; cartridge greys live, and those are loaded at every draw
-    call font_copy
-    jr first_view
-grey_view:
-    ldh a,[$47]
-    ld [$d43b],a
+    call view_set
 first_view:
     call show_view
     jp nz,view_exit
@@ -3580,6 +3544,45 @@ redraw:
     jp z,view_loop
     ld [hl],0
     jr redraw
+
+view_set:                   ; 23: a viewer is about to use the screen
+    ld c,4                  ; a viewer has the cache's memory for its own
+    call far5
+    xor a
+    ld [$d500],a
+    ld hl,$d436
+    ld [hl+],a
+    ld [hl+],a
+    ld hl,$d5b0
+    ld [hl+],a
+    ld [hl+],a
+    ld [hl+],a
+    ld l,$b6
+    ld [hl+],a
+    inc l
+    ld [hl],a               ; and d5b8. hash_game has seen to d430 and d431
+    ldh a,[$4f]
+    inc a
+    jr z,grey_view          ; original Game Boy
+    call vblank_line
+    ld hl,$d590
+    ld c,0
+save_pal:
+    ld a,c
+    ldh [$68],a
+    ldh a,[$69]
+    ld [hl+],a
+    inc c
+    ld a,c
+    cp 32
+    jr nz,save_pal
+    ld hl,$8800             ; the menu's lettering 80-ff, kept at 9000 where only the
+    ld de,$9000             ; cartridge greys live, and those are loaded at every draw
+    jp font_copy
+grey_view:
+    ldh a,[$47]
+    ld [$d43b],a
+    ret
 
 view_exit:                  ; the launch menu closes next, and the shelf is drawn again
     ldh a,[$4f]

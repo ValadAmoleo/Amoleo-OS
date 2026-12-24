@@ -42,7 +42,7 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | **Game options and playing** | | | | | |
 | View box art: the retail box in 3D, with zoom | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Read manual: the instruction booklet, with zoom | ✅ | ✅ | ✅ | ✅ | ✅ |
-| About this game: year, publisher, genre, players and a description | ✅ | ✅ | ✅ | ✅ | ✅ |
+| About this game: year, publisher, genre, players, a description and screenshots | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Per-game in-game features | ✅ \*2 | ✅ \*2 | ❌ | ❌ | ❌ |
 | Per-game save type | ✅ \*2 | ✅ \*2 | ❌ | ❌ | ❌ |
 | Put in NOR for Mode B | ✅ | ❌ | ❌ | ❌ | ❌ |
@@ -246,7 +246,7 @@ python tools/make_x7_manual.py --pages D:/scans/manual --title "Game" --roms E:/
 
 ## About this game
 
-Year, publisher, genre, players and a short description. None are included; this downloads them for the games on your card:
+Year, publisher, genre, players, a short description and up to three screenshots. None are included; this downloads them for the games on your card:
 
 ```powershell
 python tools/make_about.py --card E:/ --cache D:/aboutcache

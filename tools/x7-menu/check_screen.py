@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 from emulate import A, B, DISK_WRITE, DOWN, LEFT, MOUNT, RIGHT, SELECT, START, UP, Card, Console    # noqa: E402,F401
 from patch_screen import OS_ENTRIES, SHELF_GAMES, build, companion, filled, restoring, spin                              # noqa: E402
+import about_pictures                                                                           # noqa: E402
 import make_about                                                                               # noqa: E402
 import help_text                                                                                # noqa: E402
 import gbc_art                                                                                  # noqa: E402
@@ -654,6 +655,61 @@ def about_game(colour):
     hand = b'1\r\n' + b'x' * 30 + b'\r\ncaf\xc3\xa9\r\n'
     data['SYSTEM']['SLOT']['MANUALS']['X7'][name]['GAMEINFO.TXT'] = hand + b' ' * (512 - len(hand))
     go(data, [SELECT] + [DOWN] * 4 + [A, lambda c: _same([bytes(b & 127 for b in c.mem[0xc145 + y * 20:0xc145 + y * 20 + 20]).decode().rstrip() for y in range(3)], ['x' * 20, 'x' * 10, 'caf']), B, see('Tetris')], colour)
+
+
+def about_pictures_end(colour):
+    """The screenshots after the text: each is its file, they go round with the text, and the text and shelf come back whole."""
+    pictures = [drawing(160, 144, n) for n in (1, 2)]
+    pages = make_about.x7_file(INFO, len(pictures))
+    texts = len(pages) // 512
+    assert pages[:3] == b'%d2\n' % texts and texts == 3, pages[:3]
+    name, looks, words = gbc_art.file_name('Tetris')[:8], {}, []
+    folder = {'GAMEINFO.TXT': pages, **about_pictures.x7_files(pictures)}
+    data = tree(SHELF)
+    data['SYSTEM']['SLOT']['MANUALS'] = {'X7': {name: folder}}
+
+    def text(n):
+        def check(c):
+            assert c.mem[0xd690] == 0, 'the ring turns over the text'
+            _same(bytes(b & 127 for b in c.mem[0xc145 + 340:0xc145 + 360]).decode().rstrip(), f' {n + 1}/{texts + 2} < > page B back')
+            now = c.picture().tobytes()
+            _same(looks.setdefault(n, now) == now, True)
+        return check
+
+    def look(c):
+        looks.setdefault('shelf', c.picture().tobytes())
+        assert looks['shelf'] == c.picture().tobytes(), 'the shelf looks different afterwards'
+    seen, step = [], Shown.step
+
+    def watch(self, pc):
+        if pc == SYM['wait_press'] and self.mem[0xbd08] == 8:
+            page = self.mem[0xd5bc] - 200
+            made = folder[f'PAGE{201 + page}{"C" if colour else "G"}.BIN']
+            if colour:
+                assert made[512:512 + 6144] == bytes(self.vram[1][:0x1000]) + bytes(self.vram[0][0x800:0x1000]), page
+            else:
+                assert made[:5760] == bytes(self.vram[0][:0xe80]) + bytes(self.vram[0][0x1000:0x1800]), page
+            seen.append(page)
+        return step(self, pc)
+    Shown.step = watch
+    opens = [SELECT] + [DOWN] * 4 + [A, text(0)]
+    pad = lambda *keys: [0] + [n for key in keys for n in (0, PAD[key])] + [0]
+    try:
+        # through them all and round to the first page; back the other way to the text's last; and closed from a picture
+        go(data, [look, *opens, RIGHT, text(1), RIGHT, text(2), RIGHT, text(0), LEFT, text(2), LEFT, text(1), RIGHT, text(2), RIGHT, see('Tetris'), look,
+                  RIGHT, see('Wario Land'), LEFT, look], colour, pad(*'RRLLUB'), 60)
+        _same(seen, [0, 1, 1, 0, 0, 0])
+        # closed from the text after a picture
+        seen.clear()
+        go(data, [look, *opens, LEFT, text(0), B, see('Tetris'), look], colour, pad('R'), 60)
+        _same(seen, [1])
+        # a picture that is not there: the text's first page
+        del folder[f'PAGE202{"C" if colour else "G"}.BIN']
+        seen.clear()
+        go(data, [look, *opens, LEFT, text(0), RIGHT, text(1), B, see('Tetris'), look], colour, pad(), 60)
+        _same(seen, [])
+    finally:
+        Shown.step = step
 
 
 def drawing(w, h, n):
@@ -1572,10 +1628,8 @@ def in_game(colour):
     assert len(stock) == 3 and stock[0] != stock[1] != stock[2], 'the stock menu does not move'
     for seed in range(12):
         assert play(ROM, seed) == stock, f'not as the stock menu, with memory {seed}'
-
-
 SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
-             sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game]
+             sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game, about_pictures_end]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 

@@ -366,6 +366,39 @@ int main(int argc,char **argv)
         memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
         mock_keys[2]=KEY_DOWN;mock_keys[4]=KEY_A;mock_keys[8]=KEY_B;mock_keys[12]=KEY_B;
         Slot_CartBack();CHECK(mock_event==13);
+        /* its screenshots, after the text: a small one sits in black, and they go round with the pages */
+        {
+            static unsigned char pic[512+3*160*144*2];unsigned width,height,x,y,k,wrong=0;
+            static uint16_t shown[240*160];
+            CHECK(!Slot_InfoPictures(&width,&height));
+            memcpy(pic,"SPIC",4);pic[4]=3;pic[5]=160;pic[6]=144;
+            for(k=0;k<3*160*144;k++){unsigned v=k%160+(k/160%144)*200+k/(160*144)*7+1;pic[512+k*2]=v&255;pic[513+k*2]=v>>8;}
+            put_file(SLOT_DIR "/ABOUT/GBC/Boxed.pic",pic,sizeof(pic));
+            CHECK(Slot_InfoPictures(&width,&height)==3 && width==160 && height==144);f_close(&gfile);
+            for(k=0;k<3;k++){
+                memset(slot_frame,0x55,240*160*2);Slot_InfoPicture(k);
+                for(y=0;y<160;y++)for(x=0;x<240;x++){
+                    unsigned in=x>=40 && x<200 && y>=8 && y<152;
+                    wrong+=slot_frame[y*240+x]!=(in?x-40+(y-8)*200+k*7+1:0);
+                }
+                CHECK(!wrong);
+            }
+            memcpy(shown,slot_frame,sizeof(shown));Slot_InfoPicture(3);CHECK(memcmp(shown,slot_frame,sizeof(shown)));
+            CHECK(Slot_InfoLoad());Slot_InfoPicture(1);Slot_InfoPage(0,1,2);CHECK(!memcmp(first,slot_frame,sizeof(first)));
+            /* two pages and three pictures: Left goes to the last picture, and four more to the first page */
+            memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+            mock_keys[2]=KEY_LEFT;for(k=0;k<4;k++)mock_keys[4+k*2]=KEY_LEFT;mock_keys[12]=KEY_A;
+            Slot_ReadInfo();CHECK(mock_event==13);Slot_InfoPage(0,0,0);
+            Slot_InfoPage(0,1,5);memcpy(shown,slot_frame,sizeof(shown));
+            memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+            mock_keys[2]=KEY_LEFT;mock_keys[4]=KEY_RIGHT;mock_keys[6]=KEY_B;
+            Slot_ReadInfo();CHECK(!memcmp(shown,slot_frame,sizeof(shown)));
+            /* cut short, or not one of ours */
+            put_file(SLOT_DIR "/ABOUT/GBC/Boxed.pic",pic,sizeof(pic)-1);CHECK(!Slot_InfoPictures(&width,&height));
+            pic[5]=241;put_file(SLOT_DIR "/ABOUT/GBC/Boxed.pic",pic,sizeof(pic));CHECK(!Slot_InfoPictures(&width,&height));
+            pic[5]=160;pic[0]='X';put_file(SLOT_DIR "/ABOUT/GBC/Boxed.pic",pic,sizeof(pic));CHECK(!Slot_InfoPictures(&width,&height));
+            put_file(SLOT_DIR "/ABOUT/GBC/Boxed.pic","",0);CHECK(!Slot_InfoPictures(&width,&height));
+        }
         /* text with nothing where it is expected */
         for(n=0;n<6;n++){
             static const char *const odd[]={"","\n\n\n","no facts here","Year:","Title: only","A very long name indeed: not a fact\n\n\nx"};

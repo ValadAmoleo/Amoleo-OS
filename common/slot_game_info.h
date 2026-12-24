@@ -4,7 +4,8 @@
      Year: 1989
      (any "Name: words" lines, shown in this order)
 
-     The description, after an empty line. */
+     The description, after an empty line.
+   and its screenshots, <game>.pic beside it (tools/about_pictures.py has the layout). */
 #define SLOT_INFO_BYTES 4000
 #define SLOT_INFO_LINES 9       /* on a page */
 #define SLOT_INFO_NAME 13       /* columns before a fact's words */
@@ -112,15 +113,58 @@ static unsigned Slot_InfoPage(unsigned page,unsigned draw,unsigned pages)
     slot_chunky_font=font;
     return line?(line+SLOT_INFO_LINES-1)/SLOT_INFO_LINES:1;
 }
+/* Opens the game's screenshots, if they are as they should be; returns how many there are. */
+static unsigned Slot_InfoPictures(unsigned *width,unsigned *height)
+{
+    char path[256];unsigned char head[8];UINT got=0;
+    Slot_InfoPath(path,sizeof(path));
+    strcpy(path+strlen(path)-3,"pic");
+    if(f_open(&gfile,path,FA_READ)!=FR_OK)return 0;
+    if(f_read(&gfile,head,sizeof(head),&got)==FR_OK && got==sizeof(head) && !memcmp(head,"SPIC",4) &&
+       head[4] && head[4]<=9 && head[5] && head[5]<=240 && head[6] && head[6]<=160 &&
+       f_size(&gfile)>=512+(unsigned)head[4]*head[5]*head[6]*2){
+        *width=head[5];*height=head[6];return head[4];
+    }
+    f_close(&gfile);
+    return 0;
+}
+/* Reads one into the frame buffer, packed at its start, then spreads the rows from the last. */
+static void Slot_InfoPicture(unsigned n)
+{
+    unsigned width=0,height=0,size,good=0,y;UINT got=0;
+    if(n<Slot_InfoPictures(&width,&height)){
+        size=width*height*2;
+        good=f_lseek(&gfile,512+n*size)==FR_OK && f_read(&gfile,slot_frame,size,&got)==FR_OK && got==size;
+        f_close(&gfile);
+    }
+    if(!good){
+        Slot_Background();Slot_Rect(2,8,236,134,Slot_PanelGround());
+        Slot_Centred("Picture could not be read",68,Slot_PanelInk());return;
+    }
+    if(width<240 || height<160){
+        unsigned left=(240-width)/2,top=(160-height)/2;
+        for(y=height;y--;){
+            uint16_t *row=slot_frame+(top+y)*240;
+            memmove(row+left,slot_frame+y*width,width*2);
+            memset(row+left+width,0,(240-left-width)*2);
+            if(left && (y || top))memset(row,0,left*2);
+        }
+        for(y=0;y<top;y++)memset(slot_frame+y*240,0,480);
+        for(y=top+height;y<160;y++)memset(slot_frame+y*240,0,480);
+        if(left)memset(slot_frame+top*240,0,left*2);
+    }
+}
 static void Slot_ReadInfo(void)
 {
-    unsigned armed=0,page=0,dirty=1,pages;
+    unsigned armed=0,page=0,dirty=1,texts,pages,width,height;
     Slot_InvalidateFast();
     if(!Slot_InfoLoad()){Slot_Message("Game info could not be read","B: return");wait_btn();return;}
-    pages=Slot_InfoPage(0,0,0);
+    texts=Slot_InfoPage(0,0,0);pages=Slot_InfoPictures(&width,&height);
+    if(pages)f_close(&gfile);
+    pages+=texts;
     while(1){
         unsigned down;
-        if(dirty){Slot_InfoPage(page,1,pages);slot_redraw_top=0;slot_redraw_bottom=160;Slot_Present();dirty=0;}
+        if(dirty){if(page<texts)Slot_InfoPage(page,1,pages);else Slot_InfoPicture(page-texts);slot_redraw_top=0;slot_redraw_bottom=160;Slot_Present();dirty=0;}
         VBlankIntrWait();UIAudio_Update();scanKeys();down=keysDown();
         if(Slot_DialogCanClose(&armed,keysHeld(),down)){UIAudio_PlayBack();return;}
         if(armed && pages>1 && (down&(KEY_LEFT|KEY_RIGHT))){
