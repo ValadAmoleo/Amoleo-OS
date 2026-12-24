@@ -4,12 +4,13 @@
 ; bytes; part 6 only runs a file with the same one. The names of the settings and the EverDrive
 ; page are in part 6 (`everdrive`, `switch_names`), which stays in place while this runs. It returns with a = 0 closed, 1 the favourites,
 ; 2 the EverDrive's own menu, 3 the stock OS, 4 the help, 5 about (both in about.asm).
+; d5b3 to d5b8 are its own while it runs (`title` to `now_at`, in patch_screen.py).
 ; d5b0 the row, d5b1 the page, d5b2 the row to go back to: they outlast this code.
 ;
 ; A row is its words, what it is, which line of help_text.START it has and 0. In front of the
-; words, 1 is for Color only and 2 for an original Game Boy only. What it is: 3-4 a page, 5-7
+; words, a number below 8 is what it is for: 1 a Game Boy, 2 an SGB, 4 a Color, or their sum. What it is: 2 the SNES version, 3-4 a page, 5-7
 ; leave with that less 4, and so do 8 help and 9 about, 10 theme, 11 the console, 12 line colours or Color games,
-; 13 start, 14 letters, 16 on a switch of ours in c136 (1 = off), 24 on one of the OS's from c02d
+; 13 start, 14 letters, 15 SGB or SGB2, 16 on a switch of ours in c136 (1 = off), 24 on one of the OS's from c02d
 ; (1 = on).
     db 0,0,0,0
 menu:
@@ -23,8 +24,7 @@ menu:
     ld [title],a
     ld a,[hl]
     ld [title+1],a
-    ld b,0                  ; how many rows it has here
-count_row:
+count_row:                  ; b = how many rows it has here
     push bc
     ld a,b
     call row_at
@@ -69,23 +69,33 @@ go_on:
     cp 5
     jr c,open
     sub 4
-    ld [$d5b2],a            ; which page about.asm is to show, if it is one
+    ld b,12                 ; the end of about.asm in the file
+    ld [$d5b2],a            ; which page it is to show, if it is one
     ret
 open:
     sub 2
-    ld [$d5b1],a
-    ld hl,$d5b0
+    jr nz,open_page
+    ld a,6                  ; snes/part_start.asm
+    ld b,33
+    ret
+open_page:
+    ld hl,$d5b1
+    ld [hl-],a
     ld a,[hl]
-    ld [$d5b2],a
     ld [hl],0
+    inc l
+    inc l
+    ld [hl],a
     jp menu
 back:
-    ld a,[$d5b1]
+    inc l
+    ld a,[hl]
     or a
     ret z
     xor a
-    ld [$d5b1],a
-    ld a,[$d5b2]
+    ld [hl+],a
+    ld a,[hl-]
+    dec l
     ld [hl],a
     jp menu
 row_up:
@@ -95,18 +105,14 @@ row_up:
     ld a,[rows]
 row_before:
     dec a
-    jr row_set
+    jr put_again
 row_down:
     ld a,[rows]
-    ld b,a
-    ld a,[hl]
-    inc a
-    cp b
-    jr nz,row_set
+    inc [hl]
+    cp [hl]
+    jr nz,to_again
     xor a
-row_set:
-    ld [hl],a
-    jp again
+    jr put_again
 
 change:                     ; a = what the row is, d = 1 or -1
     cp 24
@@ -130,8 +136,20 @@ mask:
     xor [hl]
 put_again:
     ld [hl],a
+to_again:
     jp again
 not_switch:
+    cp 15
+    jr nz,not_model
+    dec l                   ; c135
+    ld a,[hl]
+    xor 2
+    ld [hl],a
+new_border:
+    ld a,6
+    ld b,18                 ; and of sgb.asm: it changes the border, and the menu comes back
+    ret
+not_model:
     cp 14
     jr nz,not_letters
     ld a,[hl]
@@ -150,16 +168,15 @@ not_letters:
     call turn
     rrca
     rrca
-    ld b,a
-    ld a,[hl]
-    and $3f
-    or b
+    xor [hl]                ; only the top two bits
+    and $c0
+    xor [hl]
     ld [hl],a
     ld hl,$d5fc             ; the shelf we are on: Games, system, shelf
     ld de,$c139
     ld b,12
     call move
-    jp again
+    jr to_again
 not_start:
     cp 12
     jr nz,not_lines
@@ -175,23 +192,24 @@ not_lines:
     ld a,[hl]
     and $0f
     call turn
-    ld b,a
-    ld a,[hl]
-    and $f0
-    or b
+    xor [hl]
+    and $0f
+    xor [hl]
     ld [hl],a
     ld c,2
 look_again:
     call far7
-    jp again
+    ld a,[$c2b3]
+    cp 2                    ; an SGB's border has the theme's paper
+    jr z,new_border
+    jr to_again
 next_console:
     call grey_system
     jr nz,next_case
     ld a,[hl]               ; an original Game Boy only has the one with the Pocket, 5, or without
     cp $50
-    ld b,$50
-    jr c,case_set
-    ld b,0
+    sbc a
+    and $50
     jr case_set
 next_case:
     ld c,7                  ; 5 and 6 are the Pocket
@@ -200,11 +218,10 @@ next_case:
     and $0f
     call turn
     swap a
-    ld b,a
 case_set:
-    ld a,[hl]
-    and $0f
-    or b
+    xor [hl]
+    and $f0
+    xor [hl]
     jr put_again
 turn:                       ; a one on or back (d) of c, round the ends
     add d
@@ -216,12 +233,6 @@ turn:                       ; a one on or back (d) of c, round the ends
     ld a,c
     dec a
     ret
-theme_count:
-    ld c,7
-    call grey_system
-    ret nz
-    ld c,4
-    ret
 theirs:                     ; hl = the OS's switch
     add $15                 ; 24 is c02d
     ld l,a
@@ -230,27 +241,26 @@ theirs:                     ; hl = the OS's switch
 
 row_at:                     ; hl = row a of the page; z when it has no such row
     ld b,a
-    ld a,[title]
+    ld hl,title
+    ld a,[hl+]
+    ld h,[hl]
     ld l,a
-    ld a,[title+1]
-    ld h,a
     call past
 next_row:
     ld a,[hl]
     or a
     ret z
-    cp 3
+    cp 8
     jr nc,row_here
     inc hl
-    dec a                   ; 0 for Color, 1 for an original
     ld c,a
-    call grey_system
-    ld a,0
+    ld a,[$c2b3]            ; 1 a Game Boy, 2 an SGB, 3 a Color
+    cp 3
     jr nz,which
     inc a
 which:
-    cp c
-    jr nz,row_past
+    and c
+    jr z,row_past
 row_here:
     ld a,b
     or a
@@ -267,19 +277,20 @@ past:                       ; hl past the next 0
     or a
     jr nz,past
     ret
-to_kind:                    ; hl on to the end of the words
-    ld a,[hl]
-    cp $20
-    ret c
-    inc hl
-    jr to_kind
+
+theme_count:
+    ld c,7
+    call grey_system
+    ret nz
+    ld c,4
+    ret
 
 draw:
     call $217a              ; an empty screen
-    ld a,[title]
+    ld hl,title
+    ld a,[hl+]
+    ld h,[hl]
     ld l,a
-    ld a,[title+1]
-    ld h,a
     call length
     ld a,20
     sub b
@@ -431,6 +442,15 @@ word_on:
     jr nz,word_on
     ret
 named:
+    cp 15
+    jr nz,no_model
+    dec l
+    ld a,[hl]               ; bit 1 is 0 for an SGB2
+    rrca
+    and 1
+    ld hl,model_names
+    jr word
+no_model:
     cp 14
     jr nz,no_letters
     ld a,[hl]
@@ -465,11 +485,12 @@ no_switch:
     ld a,c
     ld hl,theme_names
     jr nz,word
+    push hl
     ld b,0
     ld hl,grey_themes
     add hl,bc
     ld a,[hl]
-    ld hl,theme_names
+    pop hl
     jr word
 console_named:
     ld c,a
@@ -497,25 +518,19 @@ settings:
     db "Show footer",20,6,0
     db "Font",14,7,0
     db "Show titles",19,8,0
-    db 2,"Color games",12,9,0
+    db 3,"Color games",12,9,0
     db "Favourites",5,10,0
     db "EverDrive settings",4,11,0
+    db 2,"SNES mode",2,25,0
     db "Help",8,12,0
     db "About",9,13,0,0
 looks:
     db "Appearance",0
     db "Theme",10,14,0
-    db 1,"Case",11,15,0
-    db 2,"Pocket",11,24,0
-    db 1,"Line colours",12,16,0,0
-title:
-    db 0,0
-help:
-    db 0
-rows:
-    db 0
-key:
-    db 0
-now_at:
-    db 0
+    db 4,"Case",11,15,0
+    db 1,"Pocket",11,24,0
+    db 2,"Console",15,15,0
+    db 4,"Line colours",12,16,0,0
+model_names:
+    db "SGB2",0,"SGB",0
 start_help:                 ; patch_screen.py puts the words here, packed

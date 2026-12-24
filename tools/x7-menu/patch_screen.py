@@ -5,10 +5,17 @@ Run from a folder outside the repo. screen.asm goes in two places in the file
 browser overlay: over the stock row-drawing loop, and in the blank space after it."""
 import hashlib
 import re
+import sys
 from pathlib import Path
 
 import help_text
+import sgb_art
+import sgb_screen
+import snes_part
 from asm import assemble
+
+sys.path.append(str(Path(__file__).parent / 'snes'))
+import snes_file                     # noqa: E402
 
 STOCK = 'c61824768584b01f7fabe290eccc5dd9e10d78c49cc948a9addba1fb86204635'
 CHUNK = 0x8000                          # browser overlay, runs at A000
@@ -53,6 +60,7 @@ PICKER = 0x6991                         # the stock line picker draws, `call $09
 EXTRA = {6: (0xb30a, 512), 7: (0xb49d, 58), 9: (0xb663, 0)}
 # where our settings are kept, and flags in high memory, which the OS does not use
 FIXED = {'static': 0xc138}
+FIXED.update(title=0xd5b3, help=0xd5b5, rows=0xd5b6, key=0xd5b7, now_at=0xd5b8)      # menu.asm's own
 MENU, MENU_SIZE = 0xce00, 1536           # where the programs in the card's own file run, and room for each
 # letters.asm's working memory, behind its code: the name being read is at d200, 233 bytes
 LETTERS = {'shown': 0xd152, 'panel': 0xd1a6, 'under': 0xd2f0, 'under_attrs': 0xd34a}
@@ -62,7 +70,13 @@ MENU_PATH = 'GBCSYS/AMOLEOOS.BIN'
 SPIN = ('piece_start', 0xd200, 0xd400), ('piece_tables', 0xc8c0, 0xc900), ('piece_load', 0xc900, 0xca80), ('piece_turn', 0xca80, 0xd000)
 FIXED.update(spin_go=0xca80, spin_ends=0xca83, offsets=0xca00, offsets_low=0x00, offsets_high=0xca, kinds=0xc9c0, kinds_low=0xc0, kinds_high=0xc9)
 SPIN_PATH = 'SYSTEM/SLOT/BOXES/X7/TURNCODE.BIN'
+WHERE = {}                              # label: (part, where in the file); `build` fills it in for `sgb_screen`
 PART8 = set()                           # what is in part 8: `build` fills it in for `spin`
+SNES = Path(__file__).parent / 'snes'
+SNES_AT = 30                            # the sector its part starts at in the menu's file
+SNES_RAM = {'head': 0xd370, 'head_words': 0xd378, 'words_end': 0xb6, 'link_now': 0xd3f8, 'button': 0xd3fa, 'part_was': 0xd3fb, 'sectors_on': 0xd3fc, 'view_path': 0xd330}
+SNES_VIEW = SNES_AT + 12 + 3 + 42       # view_part.asm, behind its file: a part starts a multiple of 3 sectors in
+SNES_PART = SNES_AT + 12                # and the one that goes on from it, behind the SNES's program
 LAUNCH = 0xabc7                         # A on a file: `ld hl,$bc03`, then the launch menu
 
 
@@ -268,6 +282,10 @@ def build(stock: bytes):
     for n, part in enumerate(parts[:12]):
         for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', part, flags=re.M):
             assert not any(target in outside for outside, number in zip(names[12:], number_of[12:]) if number != 4), f'{target} is not mapped when it is called'
+    WHERE.clear()
+    for own, number, (origin, _, _) in zip(names, number_of, code):
+        base = 0 if origin < 0x8000 else number * 0x2000 - 0xa000
+        WHERE.update({name: (4 if origin < 0x8000 else number, symbols[name] + base) for name in own})
     PART8.clear()
     PART8.update(*(own for own, number in zip(names, number_of) if number == 8))
     d = bytearray(stock)
@@ -394,29 +412,72 @@ def build(stock: bytes):
     d[head:head + 9] = b'AmoleoOS\0'       # runs into the "0" and " of " that follow it
     assert d[off(0xa567):off(0xa56a)] == bytes.fromhex('2103bc')
     d[off(0xa567):off(0xa56a)] = bytes([0xc3, 0x13, 0xa6])      # and print no page numbers
-    menu, leaving, letters, about, held, _ = programs(symbols)
-    mark = hashlib.sha256(menu + leaving + letters + about + held).digest()[:4]
+    menu, leaving, letters, about, held, sgb, shelf, game, snes, _ = programs(symbols, bytes(d))
+    mark = hashlib.sha256(menu + leaving + letters + about + held + sgb + sgb_art.parts()[2] + shelf + game + snes).digest()[:4]
     at = 6 * 0x2000 + symbols['menu_mark'] - 0xa000
     d[at:at + 4] = mark
     return bytes(d), symbols
 
 
-def programs(symbols):
-    """menu.asm, leave.asm, letters.asm, about.asm and held.asm, without the build's mark, and where leave.asm's records go."""
+def programs(symbols, patched):
+    """menu.asm, leave.asm, letters.asm, about.asm, held.asm, sgb.asm, sgb_shelf.asm, sgb_game.asm and snes/part.asm with its file, without the build's mark, and where leave.asm's records go."""
     blobs, records = [], 0
-    for name in ('menu.asm', 'leave.asm', 'letters.asm', 'about.asm', 'held.asm'):
+    there, back = snes_part.changes(patched, symbols, WHERE.__getitem__, SNES_PART + 3)
+    border = {'CONSOLE_AT': 0x8000 + sgb_art.ROW * 64 + sgb_art.FIRST * 2, 'CONSOLE_BYTES': sgb_art.WIDTH}
+    for name in ('menu.asm', 'leave.asm', 'letters.asm', 'about.asm', 'held.asm', 'sgb.asm', 'sgb_shelf.asm', 'sgb_game.asm'):
         source = (Path(__file__).parent / name).read_text(encoding='utf-8')
-        blob, labels = assemble(source, MENU, {**symbols, **LETTERS} if name == 'letters.asm' else symbols)
+        known = {**symbols, 'VIEW_SECTORS': SNES_VIEW + 3, **(LETTERS if name == 'letters.asm' else border if name == 'sgb.asm' else {})}
+        if name == 'sgb.asm':               # the consoles' colours and map follow the code
+            known['console_colours'] = MENU + len(assemble(source, MENU, {**known, 'console_colours': 0, 'console_map': 0})[0])
+            known['console_map'] = known['console_colours'] + 64
+        if name == 'sgb_shelf.asm':
+            known['changes'] = MENU + len(assemble(source, MENU, {**known, 'changes': 0})[0])
+        blob, labels = (sgb_screen.game_part(source, MENU, known), {}) if name == 'sgb_game.asm' else assemble(source, MENU, known)
+        if name == 'sgb.asm':
+            blob += sgb_art.parts()[0] + sgb_art.parts()[1]
+        if name == 'sgb_shelf.asm':
+            for part, at, new in back + sgb_screen.changes(patched, symbols, WHERE.__getitem__):
+                assert not 0xbd00 <= at + len(new) < 0xc000, f'{at:04x} cannot be written: the cartridge is there'
+                blob += bytes([part]) + at.to_bytes(2, 'little') + bytes([len(new)]) + new
+            blob += b'\0'                   # no part is 0
         if name == 'leave.asm':
             records = labels['records']
         own = set(re.findall(r'^(\w+):', source, flags=re.M))
         for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', source, flags=re.M):
-            assert target in own or target in ('c', 'z', 'nc', 'nz', 'help_placed', 'help_off') or name == 'letters.asm' and target in ('get', 'at_index') or symbols[target] < 0x8000, f'{name}: {target} is not mapped'
+            assert target in own or target in ('c', 'z', 'nc', 'nz', 'help_placed', 'help_off') or name == 'letters.asm' and target in ('get', 'at_index') or name in ('sgb.asm', 'about.asm') and target == 'run_part' or target == 'sgb_send' or symbols[target] < 0x8000, f'{name}: {target} is not mapped'
         blobs.append(blob + help_text.pack()[2] if name == 'menu.asm' else blob)
+    blobs.append(snes_blob(symbols, there))
     assert MENU + len(blobs[2]) <= LETTERS['shown'], 'letters.asm is too big'
     assert MENU + len(blobs[3]) <= 0xd200, 'about.asm is too big'            # where it reads a page to
     assert MENU + len(blobs[4]) <= 0xd200, 'held.asm is too big'             # where the favourites are written from
+    assert len(blobs[5]) <= MENU_SIZE, 'sgb.asm is too big'
+    assert len(blobs[6]) <= MENU_SIZE, f'sgb_shelf.asm is too big: {len(blobs[6])}'
+    assert len(blobs[7]) <= MENU_SIZE, f'sgb_game.asm is too big: {len(blobs[7])}'
     return *blobs, records - MENU
+
+
+def snes_blob(symbols, there):
+    """snes/part_start.asm, the SNES's program, snes/part.asm and the rest of its file, from SNES_AT on."""
+    file, labels = snes_file.file()
+    known = {**symbols, **SNES_RAM, 'PART_SECTORS': SNES_PART + 3, 'VIEW_SECTORS': SNES_VIEW + 3, 'snes_nmi': labels['nmi'] & 0xffff}
+    codes = []
+    for names in (('part_start.asm', 'link_start.asm', 'link_both.asm'), ('part.asm', 'link.asm', 'link_both.asm'), ('view_part.asm', 'link.asm', 'link_both.asm')):
+        source = '\n'.join((SNES / name).read_text(encoding='utf-8') for name in names)
+        if not codes:
+            known['changes'] = MENU + len(assemble(source, MENU, {**known, 'changes': 0})[0])
+        own = set(re.findall(r'^(\w+):', source, flags=re.M))
+        for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', source, flags=re.M):
+            assert target in own or target in ('c', 'z', 'nc', 'nz') or symbols[target] < 0x8000 or target in ('run_part', 'fav_find'), f'{names[0]}: {target} is not mapped'
+        code = assemble(source, MENU, known)[0]
+        if not codes:
+            for part, at, new in there:
+                code += bytes([part]) + at.to_bytes(2, 'little') + bytes([len(new)]) + new
+            code += b'\0'
+        assert MENU + len(code) <= SNES_RAM['view_path' if names[0] == 'view_part.asm' else 'head'], f'{names[0]} is too big: {len(code)}'
+        codes.append(code.ljust(MENU_SIZE, b'\0'))
+    program = file[:snes_file.PROGRAM].ljust((SNES_PART - SNES_AT - 3) * 512, b'\0')
+    rest, box = file[snes_file.PROGRAM:-2 * snes_file.BLOCK], file[-2 * snes_file.BLOCK:]       # view_part.asm goes on to box.asm and box_zoom.asm
+    return codes[0] + program + codes[1] + rest.ljust((SNES_VIEW - SNES_PART - 3) * 512, b'\0') + codes[2] + box
 
 
 def limit_shelves(d):
@@ -485,7 +546,7 @@ def restoring(stock, patched, symbols):
 def companion(stock, patched, symbols):
     """The card's own file, GBCSYS/AMOLEOOS.BIN, with the stock bytes in it left blank, and
     where they come from: (bytes, [(offset in it, offset in the stock file, length)])."""
-    menu, leaving, letters, about, held, records = programs(symbols)
+    menu, leaving, letters, about, held, sgb, shelf, game, snes, records = programs(symbols, patched)
     out, copies = bytearray(leaving), []
 
     def record(at, length):
@@ -500,12 +561,20 @@ def companion(stock, patched, symbols):
     record(symbols['shelf_limit'], 2)       # the stock browser lists up to 1000
     out.extend((0x10000 - OS_ENTRIES).to_bytes(2, 'little'))
     out.append(0)                           # no part is 0
-    print(f'menu: {len(menu)} of {MENU_SIZE} bytes, stock OS: {len(out)} of {MENU_SIZE}, letters: {len(letters)} of {LETTERS["shown"] - MENU}, about: {len(about)} of {0xd200 - MENU}, held: {len(held)} of {0xd200 - MENU}')
+    print(f'menu: {len(menu)} of {MENU_SIZE} bytes, stock OS: {len(out)} of {MENU_SIZE}, letters: {len(letters)} of {LETTERS["shown"] - MENU}, about: {len(about)} of {0xd200 - MENU}, held: {len(held)} of {0xd200 - MENU}, sgb: {len(sgb)}, {len(shelf)} and {len(game)} of {MENU_SIZE}')
     assert len(menu) <= MENU_SIZE and len(out) <= MENU_SIZE, 'the menu file is too big'
-    whole = bytearray(menu.ljust(MENU_SIZE, b'\0') + bytes(out).ljust(MENU_SIZE, b'\0') + letters.ljust(MENU_SIZE, b'\0') + about.ljust(MENU_SIZE, b'\0') + held.ljust(MENU_SIZE, b'\0'))
+    whole = bytearray(menu.ljust(MENU_SIZE, b'\0') + bytes(out).ljust(MENU_SIZE, b'\0') + letters.ljust(MENU_SIZE, b'\0') + about.ljust(MENU_SIZE, b'\0') + held.ljust(MENU_SIZE, b'\0') + sgb.ljust(MENU_SIZE, b'\0'))
     at = 6 * 0x2000 + symbols['menu_mark'] - 0xa000
     for start in range(0, len(whole), MENU_SIZE):
         whole[start:start + 4] = patched[at:at + 4]
+    tiles = sgb_art.parts()[2]              # what sgb.asm goes on to read; a part starts a multiple of 3 sectors in
+    assert len(tiles) == 4 * 512
+    whole += tiles.ljust(MENU_SIZE * 2, b'\0') + patched[at:at + 4] + shelf[4:].ljust(MENU_SIZE - 4, b'\0') + patched[at:at + 4] + game[4:].ljust(MENU_SIZE - 4, b'\0')
+    assert len(whole) == SNES_AT * 512
+    snes = bytearray(snes)
+    for start in (0, (SNES_PART - SNES_AT) * 512, (SNES_VIEW - SNES_AT) * 512):
+        snes[start:start + 4] = patched[at:at + 4]
+    whole += snes
     return bytes(whole), copies
 
 

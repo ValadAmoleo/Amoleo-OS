@@ -12,6 +12,15 @@
     ld a,[$bc8d]
     or c
     ret z                   ; an empty shelf
+    call snes_on
+    jr nz,with_list
+    ldh a,[$f3]             ; the SNES version has a list of its own, and only wants the way there
+    ld b,a
+    xor a
+    ldh [$f3],a
+    ld a,b
+    jr find
+with_list:
     call grey_system
     jr z,no_colour
     ld a,1
@@ -191,6 +200,7 @@ go:                         ; the first game with it
     ld hl,shown
     add hl,bc
     ld a,[hl]
+find:
     ld [now],a
                             ; the names are in order: halve what is left until it is one
     ld hl,0
@@ -236,6 +246,9 @@ found_it:
     ld [$bc84],a
     ld a,h
     ld [$bc85],a
+    call snes_on
+    ld e,2                  ; as `held_b`
+    ret z
 close:
     ld a,[$c136]
     bit 1,a
@@ -254,6 +267,10 @@ all_out:
     ld [shows],a
     jp show
 
+snes_on:                    ; z in the SNES version: snes_part.py
+    ld a,[store_first]
+    cp $d5
+    ret
 letter_at:                  ; a = the letter of game hl
     call at_index
     ld de,$d200             ; no longer in use once this is loaded

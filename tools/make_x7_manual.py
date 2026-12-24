@@ -14,6 +14,7 @@ G (original Game Boy). Each file holds a page's screens one after another, in th
 viewer's layout (see make_x7_box.py): first the whole page, then the zoomed screens, a
 grid of 3 columns, row by row. C screens are 16 sectors, S 13 and G 12. MANPAGES.BIN in the
 same folder is one sector: the number of pages, then each page's number of zoomed rows.
+SNES mode's are in MANUALS/SNES/<hash>/ (see x7_snes_view.py).
 Copyright 2026. GPL-3.0-or-later.
 """
 from __future__ import annotations
@@ -25,6 +26,7 @@ from pathlib import Path
 from PIL import Image
 
 import gbc_art
+import x7_snes_view
 from make_x7_box import SCREEN_H, SCREEN_W, encode, encode_grey, encode_plain
 
 READING_WIDTH, COLUMNS, MAX_ROWS, MAX_PAGES = 360, 3, 5, 200
@@ -74,15 +76,19 @@ def index_file(rows: list[int]) -> bytes:
 
 
 def write(pages, folders: list[Path]) -> int:
-    """Write the manual to each folder; pages is an iterable of pictures."""
+    """Write the manual to each folder; pages is an iterable of pictures. SNES mode's goes to SNES in place of X7."""
+    snes = [folder.parents[1] / "SNES" / folder.name for folder in folders]
     rows: list[int] = []
-    for number, page in zip(range(1, MAX_PAGES + 1), pages):
+    pages = list(pages)[:MAX_PAGES]
+    for number, page in enumerate(pages, 1):
         files, count = page_files(page)
         rows.append(count)
         for folder in folders:
             folder.mkdir(parents=True, exist_ok=True)
             for mode, data in files.items():
                 (folder / f"PAGE{number:03d}{mode}.BIN").write_bytes(data)
+        page = page.convert("RGB")
+        x7_snes_view.write(snes, x7_snes_view.page_files(number, len(pages), x7_snes_view.whole(page), x7_snes_view.large(page, True)))
     if not rows:
         raise ValueError("no pages")
     for folder in folders:

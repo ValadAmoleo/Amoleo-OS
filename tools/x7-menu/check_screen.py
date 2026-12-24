@@ -1,4 +1,4 @@
-"""Run the patched menu through every feature on a made-up card, on both consoles.
+"""Run the patched menu through every feature on a made-up card, on both consoles, and on a simulated SGB.
 
 usage: check_screen.py [scenario ...]      (run beside out/GBCOS.BIN; Pillow is needed)
 The menu's own code and the OS's run in emulate.py's Console, which also notices writes to
@@ -11,17 +11,23 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
+sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent), str(Path(__file__).parent / 'snes')]
 from emulate import A, B, DISK_WRITE, DOWN, LEFT, MOUNT, RIGHT, SELECT, START, UP, Card, Console    # noqa: E402,F401
 import patch_screen
 from patch_screen import OS_ENTRIES, SHELF_GAMES, build, companion, filled, restoring, spin                              # noqa: E402
 import about_pictures                                                                           # noqa: E402
+import sgb_art                                                                                  # noqa: E402
+import sgb_screen                                                                               # noqa: E402
+import link_sim                                                                                 # noqa: E402
+import snes_file                                                                                # noqa: E402
+import sgb_sim                                                                                  # noqa: E402
 import make_about                                                                               # noqa: E402
 import help_text                                                                                # noqa: E402
 import gbc_art                                                                                  # noqa: E402
 import make_x7_box                                                                              # noqa: E402
 import make_x7_manual                                                                           # noqa: E402
 import x7_icons                                                                                 # noqa: E402
+import x7_sgb                                                                                   # noqa: E402
 
 SETTINGS = 0xc135
 FLASH = 0xc136
@@ -76,6 +82,10 @@ class Shown(Console):
             self.keys.pop(0)(self)
 
 
+class ShownSgb(sgb_sim.Sgb, Shown):
+    pass
+
+
 def rom():
     global STOCK, ROM, SYM, MENU, SPIN
     STOCK = Path('out/GBCOS.BIN').read_bytes()
@@ -84,8 +94,8 @@ def rom():
     SPIN = spin(ROM, SYM)
 
 
-def tree(shelves, versions=None, tags=None, extra=None, registry=True):
-    """shelves: {system: {shelf: [game]}}. A game called "No ..." has no art."""
+def tree(shelves, versions=None, tags=None, extra=None, registry=True, sgb=False):
+    """shelves: {system: {shelf: [game]}}. A game called "No ..." has no art. sgb: with an SGB's colours too."""
     x7, n = {}, 0
     out = {'GBCSYS': {'GBCOS.BIN': b'x' * 1024, 'AMOLEOOS.BIN': MENU}, 'Games': {}, 'SYSTEM': {'SLOT': {'CARTS': {'X7': x7}}}}
     if registry:
@@ -103,12 +113,15 @@ def tree(shelves, versions=None, tags=None, extra=None, registry=True):
                     file = gbc_art.file_name(game)
                     x7.setdefault(file[0], {})[file] = art(n, (tags or {}).get(game, ((), None, ())))
                     n += 1
+    if sgb:
+        out['SYSTEM']['SLOT']['CARTS']['SGB'] = {d: {name: x7_sgb.encode(data)[0] for name, data in files.items()} for d, files in x7.items()}
     out.update(extra or {})
     return out
 
 
-def go(card, keys, colour, pad=(), late=0):
-    c = Shown(ROM, card if isinstance(card, Card) else Card(card), keys, colour)
+def go(card, keys, colour, pad=(), late=0, sgb=False):
+    c = (ShownSgb if sgb else Shown)(ROM, card if isinstance(card, Card) else Card(card), keys, colour)
+    c.mem[0xc2b3] = 2 if sgb else 3 if colour else 1        # as the OS finds out at power on
     assert c.run(MOUNT) and not c.r['e'], 'the card did not mount'
     c.sp = 0xdfff
     c.pad = list(pad)
@@ -174,7 +187,7 @@ def shelf(colour):
                      no_letters, B, see('Shantae')], colour)        # B has nowhere to go back to
 
 
-def color_games(colour):
+def color_games(colour, sgb=False):
     """An original Game Boy leaves GBC out, wherever the menu is asked to go there, until told not to."""
     data = tree(SHELF, registry=True)
     data['GBCSYS'].update({'favourites.bin': bytes(512), 'recentlist.bin': bytes(1024)})    # there already, so that no id moves
@@ -188,26 +201,26 @@ def color_games(colour):
               *menu('Favourites', True), see(['Wario Land', 'Shantae', 'No Art Here', 'Zelda'])], True)
     gone = [] if colour else ['Shantae', 'No Art Here']
     kept = ['Wario Land', 'Zelda'] + (['Shantae', 'No Art Here'] if colour else [])
-    go(card, [*menu('Favourites', colour), see(kept, *gone), DOWN, *([DOWN] * 2 if colour else []), A, see('Zelda', 'GBC')], colour)
+    go(card, [*menu('Favourites', colour), see(kept, *gone), DOWN, *([DOWN] * 2 if colour else []), A, see('Zelda', 'GBC')], colour, sgb=sgb)
     if colour:
         return
     go(card, [see(['GB', 'Tetris'], 'GBC'), UP, see(['Extras', 'Homebrew One']), DOWN, see(['Backups', 'Tetris'], 'GBC'),
-              DOWN, DOWN, see(['Backups', 'Tetris'], 'GBC'), START, *[DOWN] * 8, see('Color games    Off'), *[UP] * 8, A, see('Theme', 'Line colours', 'Case'), see('Pocket         Off')], False)
+              DOWN, DOWN, see(['Backups', 'Tetris'], 'GBC'), START, *[DOWN] * 8, see('Color games    Off'), *[UP] * 8, A, see('Theme', 'Line colours', 'Case'), see('Console        SGB' if sgb else 'Pocket         Off')], False, sgb=sgb)
     # shown, and hidden again while on one of its shelves
     go(card, [*menu('Color games', False), see('Color games     On'), DOWN, see('Color games     On'), A, see(['Wario Land', 'Shantae', 'Zelda']),
-              B, B, see('Tetris'), DOWN, DOWN, see(['GBC', 'No Art Here']), RIGHT, see('Shantae')], False)
+              B, B, see('Tetris'), DOWN, DOWN, see(['GBC', 'No Art Here']), RIGHT, see('Shantae')], False, sgb=sgb)
     go(card, [see('Tetris'), UP, see(['GBC', 'No Art Here']), *menu('Color games', False), see('Color games    Off'), B, see('No Art Here'),
-              DOWN, see(['Backups', 'Tetris'], 'GBC')], False)
+              DOWN, see(['Backups', 'Tetris'], 'GBC')], False, sgb=sgb)
     # the last game played, or the pinned shelf, is a Color one
     recent = Card({**data, 'GBCSYS': {**data['GBCSYS'], 'recentlist.bin': (bytes(0xc8) + b'\x5a\xa5' + found[0]).ljust(1024, b'\0')}})
     go(recent, [see(['GBC', 'Shantae'])], True)
-    go(recent, [see(['GB', 'Tetris'], 'GBC'), RIGHT, see('Wario Land')], False)
+    go(recent, [see(['GB', 'Tetris'], 'GBC'), RIGHT, see('Wario Land')], False, sgb=sgb)
     pin = Card(data)
     go(pin, [UP, see('GBC'), *menu('Start shelf', True), A, see('Start shelf   This'), B], True)
     go(pin, [see(['GBC', 'No Art Here'])], True)
-    go(pin, [see(['GB', 'Tetris'], 'GBC')], False)
+    go(pin, [see(['GB', 'Tetris'], 'GBC')], False, sgb=sgb)
     # and with nothing else on the card it stays
-    go(tree({'GBC': SHELF['GBC']}), [see(['GBC', 'No Art Here']), RIGHT, see('Shantae')], False)
+    go(tree({'GBC': SHELF['GBC']}), [see(['GBC', 'No Art Here']), RIGHT, see('Shantae')], False, sgb=sgb)
 
 
 def lines_switch(colour):
@@ -329,7 +342,7 @@ def split(colour):
         LEFT, see('Tetris'), RIGHT, see('Wario Land'), console], colour)
 
 
-def color_versions(colour):
+def color_versions(colour, sgb=False):
     """An original Game Boy leaves out the versions that only a Color plays, by the ROM's own header."""
     rom = lambda flag: bytes(0x143) + bytes([flag]) + bytes(1024 - 0x144)
     data = tree(SHELF)
@@ -346,15 +359,15 @@ def color_versions(colour):
 
     def along(names):
         return [step for name in names for step in (see(name), RIGHT)] + [see('Original')]
-    go(tree_card := Card(data), [RIGHT, see('Wario Land'), A, *along(left), B, see(['Backups', 'Wario Land'])], colour)
+    go(tree_card := Card(data), [RIGHT, see('Wario Land'), A, *along(left), B, see(['Backups', 'Wario Land'])], colour, sgb=sgb)
     if colour:
         return
     # "Color games" brings them back, and leaves them out again while on the last of them
     go(tree_card, [*menu('Color games', False), see('Color games     On'), B, RIGHT, see('Wario Land'), A, *along(all_of), LEFT, see('E Color'),
-                   *menu('Color games', False), see('Color games    Off'), B, B, see(['Backups', 'Wario Land']), A, *along(left)], False)
+                   *menu('Color games', False), see('Color games    Off'), B, B, see(['Backups', 'Wario Land']), A, *along(left)], False, sgb=sgb)
     # a game left with nothing to choose from starts at once
-    with_one = go(tree(SHELF), [RIGHT, RIGHT, see('Zelda'), A], False)
-    only_color = go(Card(data), [RIGHT, RIGHT, see('Zelda'), A], False)
+    with_one = go(tree(SHELF), [RIGHT, RIGHT, see('Zelda'), A], False, sgb=sgb)
+    only_color = go(Card(data), [RIGHT, RIGHT, see('Zelda'), A], False, sgb=sgb)
     _same(only_color.text(), with_one.text())
 
 
@@ -540,6 +553,592 @@ def consoles(colour):
         assert foot(c).tobytes() == seen[5 if colour else 1].tobytes(), 'the console changed'
     go(card, [key for _ in range(5 if colour else 1) for key in (*line, B, B)], colour)
     go(card, [same, RIGHT, see('Wario Land'), same, A, see('Original'), same, B, same, DOWN, same], colour)
+
+
+def border(model):
+    """The console is in a Super Game Boy's border, and nothing else is."""
+    def check(c):
+        from PIL import Image, ImageChops
+        want = Image.open(sgb_art.HERE / 'consoles' / f'{sgb_art.MODELS[model]}.png').convert('RGB').point(lambda v: (v * 31 // 255) * 255 // 31)
+        tv = c.tv()
+        assert c.held is None, 'the picture is still held'
+        off = ImageChops.difference(tv.crop((0, 184, 256, 224)), want).getbbox()
+        assert not off, f'the console differs in {off}'
+        tv.paste((0, 0, 0), (48, 40, 208, 184))
+        assert not tv.crop((0, 0, 256, 184)).getbbox(), 'something else is in the border'
+        _same(set(c.places), {0})
+    return check
+
+
+def super_game_boy(colour):
+    """The console in the border is SGB or SGB2 as set, and changing it leaves the shelf as it was."""
+    seen = {}
+
+    def look(c):
+        first = seen.setdefault(c.text()[14].strip(), c.picture())
+        assert first.tobytes() == c.picture().tobytes(), 'the shelf changed'
+        arranged(c)
+    line = [*menu('Appearance', False), see('Console', 'Pocket', 'Case', 'Line colours'), DOWN]
+    card = Card(tree(SHELF, {'Wario Land': ['Japan']}, extra={'USERNAME.TXT': b'Player\r\n'}))
+    c = go(card, [see(['Tetris', 'Player', '18:42']), border(0), look, RIGHT, look, LEFT, look, *line, see('Console        SGB'), fits, A, see('Console       SGB2'), fits, border(1),
+                  LEFT, see('Console        SGB'), border(0), RIGHT, border(1), B, see('Settings'), B, look, border(1), RIGHT, look, A, see('Original'), B, look, LEFT, look], False, sgb=True)
+    _same((c.wrong, c.mem[SETTINGS]), ([], 0xa5))
+
+
+def super_game_boy_paper(colour):
+    """The border round the screen and the console is the theme's paper, as it is changed and at power on."""
+    white, black = (255, 255, 255), (0, 0, 0)
+
+    def paper(want):
+        def look(c):
+            tv = c.tv()
+            _same([tv.getpixel(at) for at in ((0, 0), (255, 0), (20, 100), (235, 100), (48, 50), (207, 50), (0, 223), (255, 223), (38, 200), (217, 200))], [want] * 10)
+        return look
+    steps = []
+    for name, want in (('Light', white), ('Dark', black), ('Time of day', white), ('Standard', black)):
+        steps += [RIGHT, see(name), paper(want)]
+        card = Card(tree(SHELF, extra={'USERNAME.TXT': b'Player\r\n'}))
+        c = go(card, [paper(black), *menu('Appearance', False), *steps, DOWN, A, see('SGB2'), paper(want), B, B, see('Tetris'), paper(want), RIGHT, paper(want)], False, sgb=True)
+        _same(c.wrong, [])
+        c = go(card, [paper(want), RIGHT, paper(want)], False, sgb=True)       # switched off and on
+        _same(c.wrong, [])
+
+
+def bands(c):
+    """The lines of the screen with anything on them, as (first, last) of each run."""
+    im = c.picture()
+    drawn = [len(im.crop((0, y, 160, y + 1)).getcolors()) > 1 for y in range(144)] + [False]
+    starts = [y for y in range(144) if drawn[y] and not (y and drawn[y - 1])]
+    return [(y, drawn.index(False, y) - 1) for y in starts]
+
+
+def arranged(c):
+    """An SGB's shelf: the name and time, the shelf's name, the cartridge and the title, and nothing else but its icons."""
+    rows = [band for band in bands(c) if not 28 <= band[0] <= band[1] < 36]
+    where = [(0, 7), (16, 23), (40, 127), (133, 140)]
+    assert len(rows) == 4 and all(low <= a <= b <= high for (a, b), (low, high) in zip(rows, where)), rows
+    _same(rows[2], (40, 127))
+
+
+def super_game_boy_shelf(colour):
+    """The roomier shelf: icons above the cartridge, a long title to its end, and none of it on the other screens."""
+    name = 'The Legend Of A Very Long Name'
+    ends = []
+
+    def icons(c):
+        arranged(c)
+        assert any(28 <= a <= b < 36 for a, b in bands(c)), 'no icons'
+
+    def wait(c):
+        for _ in range(60 + 2 * 8 * (len(name) - 20) + 20):
+            c.frame()
+        ends.append(bytes(c.vram[0][0x1a20:0x1a34]).decode('latin1'))
+        arranged(c)
+    data = tree({'GB': {'Backups': [name, 'No Art', 'Zelda']}}, None, {'Zelda': ((2,), '3DS', ('link',))}, extra={'USERNAME.TXT': b'Player\r\n'})
+    c = go(data, [see('No Art'), RIGHT, see('The Legend Of A Very'), wait, RIGHT, see('Zelda'), icons, *menu('Help', False)[:-1], DOWN, A, lettered_menu, B, lettered_menu, B, see('Zelda'), icons, RIGHT, see('No Art'), LEFT, icons], False, sgb=True)
+    assert ends[0].endswith('Long Name'), ends
+    _same(c.wrong, [])
+
+
+def lettered_menu(c):
+    """A menu's rows are where the text buffer has them, not in the shelf's order."""
+    raw = [bytes(c.mem[0xc145 + y * 20:0xc145 + y * 20 + 20]) for y in range(18)]
+    shown = [bytes(c.vram[0][0x1800 + y * 32:0x1800 + y * 32 + 20]) for y in range(18)]
+    _same(shown[:17], raw[:17])                     # the last row is the help line, which moves
+
+
+def super_game_boy_moves(colour):
+    """The cartridge goes down behind the console in the border, and comes up from there, whole at every step and never gone."""
+    from PIL import ImageChops
+    data = tree(SHELF, None, {'Wario Land': ((2,), '3DS', ('link',))}, sgb=True)
+    data['GBCSYS'].update({'favourites.bin': bytes(512), 'recentlist.bin': bytes(1024)})
+    found, stills, frames = [], [], []
+
+    class Loaded(Exception):
+        pass
+
+    class Watched(ShownSgb):
+        def step(self, pc):
+            if self.film is None and self.mem[0xff86]:
+                self.film = frames
+            if pc == 0x09cc and frames and any('Loading' in line for line in self.text()):
+                raise Loaded
+            return super().step(pc)
+
+    def here(c):
+        at = 0xc6f3 + c.mem[0xbc84] * 4
+        found.append(bytes(c.mem[0xbca0:0xbcac]) + bytes(c.mem[at:at + 4]))
+        stills.append(c.picture())
+        c.film = frames
+
+    def downs(films):
+        """How far down the cartridge is in each frame, or None without one."""
+        still, out = stills[0].crop((40, 40, 120, 128)), []
+        for now in films:
+            seen = len(now.crop((40, 40, 120, 144)).getcolors()) > 1        # and not only the paper
+            out.append(next((d for d in range(104) if seen and not ImageChops.difference(now.crop((40, 40 + d, 120, min(144, 128 + d))), still.crop((0, 0, 80, min(88, 104 - d)))).getbbox()
+                             and (not d or len(now.crop((40, 24, 120, 40 + d)).getcolors()) == 1)), None))
+            assert not ImageChops.difference(now.crop((0, 0, 160, 24)), stills[0].crop((0, 0, 160, 24))).getbbox() or out[-1] is None, 'the top changed'
+        return out
+    whole, globals()['ShownSgb'] = ShownSgb, Watched
+    try:
+        go(Card(data), [RIGHT, see('Wario Land'), here, A], False, sgb=True)
+    except Loaded:
+        pass
+    else:
+        raise AssertionError('no game was started')
+    finally:
+        globals()['ShownSgb'] = whole
+    way = downs(frames)
+    way = way[:way.index(None)] if None in way else way
+    assert way == sorted(way) and way[-1] >= 90 and len(set(way)) > 14, f'it went down by way of {way}'
+    frames.clear()
+    data['GBCSYS']['recentlist.bin'] = (bytes(0xc8) + b'\x5a\xa5' + found[0]).ljust(1024, b'\0')
+    globals()['ShownSgb'] = Watched
+    try:
+        go(Card(data), [see('Wario Land')], False, sgb=True)
+    finally:
+        globals()['ShownSgb'] = whole
+    way = downs(frames)
+    first = next(n for n, d in enumerate(way) if d is not None and d < 100)
+    way = way[first:]
+    assert None not in way, f'no cartridge for a frame: {way}'
+    assert way == sorted(way, reverse=True) and way[-1] == 0 and len(set(way)) > 14, f'it came up by way of {way}'
+
+
+def idle(frames):
+    """The wait for a button, for that many frames."""
+    def wait(c):
+        for _ in range(frames):
+            c.frame()
+    return wait
+
+
+def super_game_boy_colours(colour):
+    """The game picked has its colours, in the squares it is in, once the shelf is still, whenever a button came before."""
+    white, dark = (0x7fff,), [0x7fff, 10 * 0x421, 5 * 0x421, 0]
+    want = {}
+    for shelf in SHELF.values():
+        for games in shelf.values():
+            for game in games:
+                want[game] = None
+    data = tree(SHELF, None, {'Wario Land': ((2,), '3DS', ('link',))}, sgb=True)
+    files = {name: file for folder in data['SYSTEM']['SLOT']['CARTS']['SGB'].values() for name, file in folder.items()}
+
+    class Strict(ShownSgb):
+        """No colours but on a cartridge that is where they are, or all of a shell's columns."""
+        def frame_done(self):
+            super().frame_done()
+            if set(self.places) - {0}:
+                shell = all(self.places[y * 20 + x] == (1 if 5 <= x < 15 and y >= 5 else 0) for y in range(18) for x in range(20))
+                if not shell:
+                    here = self.picture().crop((0, 40, 160, 128)).tobytes()
+                    assert here == getattr(self, 'still', here), 'it moved with its colours on'
+                    self.still = here
+            else:
+                self.__dict__.pop('still', None)
+
+    def coloured(c):
+        game = next(line for line in c.text()[13:15] if line)
+        file = files[gbc_art.file_name(game)]
+        words = lambda at, n: tuple(int.from_bytes(file[at + i * 2:at + i * 2 + 2], 'little') for i in range(n))
+        _same([tuple(p) for p in c.greys], [tuple(dark), white + words(33 + 9, 3), white + words(49 + 3, 3), white + words(49 + 9, 3)])
+        squares = [file[65 + 6 + n // 4] >> (6 - n % 4 * 2) & 3 for n in range(220)]
+        _same(c.places, [0] * 100 + squares + [0] * 40)
+        assert set(squares) - {0}, 'no colours in the file'
+
+    def plain(c):
+        _same(set(c.places), {0})
+    whole, globals()['ShownSgb'] = ShownSgb, Strict
+    try:
+        c = go(data, [see('Tetris'), idle(40), coloured, RIGHT, idle(40), coloured, START, plain, B, idle(40), coloured, SELECT, plain, B, idle(40), coloured,
+                      DOWN, idle(40), see('Homebrew One'), coloured, *[k for n in range(0, 37, 3) for k in (idle(n), RIGHT)], idle(40), coloured], False, sgb=True)
+        _same(c.wrong, [])
+        card = Card(data)                           # the greys for a light theme, and a game with nothing in the folder
+        c = go(card, [*menu('Appearance', False), RIGHT, see('Light'), idle(6), lambda c: _same(c.greys[0], [0x7fff, 21 * 0x421, 10 * 0x421, 0]), B, B, idle(40),
+                      lambda c: _same((c.greys[0], len(set(c.places)) > 1), ([0x7fff, 21 * 0x421, 10 * 0x421, 0], True))], False, sgb=True)
+        _same(c.wrong, [])
+        name = gbc_art.file_name('Wario Land')
+        del data['SYSTEM']['SLOT']['CARTS']['SGB'][name[0]][name]
+        c = go(data, [idle(40), coloured, RIGHT, see('Wario Land'), idle(40), plain, RIGHT, idle(40), coloured], False, sgb=True)
+        _same(c.wrong, [])
+        del data['SYSTEM']['SLOT']['CARTS']['SGB']      # art from before: greys, as on an original Game Boy
+        c = go(data, [idle(40), plain, arranged, RIGHT, idle(40), plain, arranged], False, sgb=True)
+        _same(c.wrong, [])
+    finally:
+        globals()['ShownSgb'] = whole
+
+
+class Loaded(Exception):
+    """Far enough: a game is starting."""
+
+
+def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A), title='', part=True, shelf=None, loading=False):
+    """The console as the OS leaves it to the game. From where it has loaded it: the game here is too small for that."""
+    kind = 'ShownSgb' if sgb else 'Shown'
+    whole = globals()[kind]
+    left = []
+
+    class Started(whole):
+        def step(self, pc):
+            if pc == 0x09cc and not left and any('Loading' in line for line in self.text()):
+                if loading and len([line for line in self.text() if line.strip()]) == 1:
+                    return super().step(pc)     # the name comes next
+                if loading:
+                    left.append(self)
+                    raise Loaded
+                if not sgb:
+                    return 0x1a89
+                self.after, self.sp = self.sp, self.sp - 2          # the call at 197d, and what it goes to
+                self.write(self.sp, 0x89)
+                self.write(self.sp + 1, 0x1a)
+                for n, letter in enumerate(title.encode().ljust(16, b'\0')):
+                    self.mem[0xc03d + n] = letter
+                return self.word(0x197e) if part else 0x0ebb
+            if pc == 0x0ebb and sgb and hasattr(self, 'after'):
+                self.sp = self.after
+                return 0x1a89
+            if pc == 0x047e:                        # it waits there for the cartridge to reset the console
+                left.append(self)
+                raise Loaded
+            return super().step(pc)
+    globals()[kind] = Started
+    try:
+        go(tree(shelf or SHELF, sgb=sgb), list(first), colour, sgb=sgb)
+    except Loaded:
+        pass
+    finally:
+        globals()[kind] = whole
+    assert left, 'no game was started'
+    return left[0]
+
+
+def super_game_boy_starts(colour):
+    """A game starts with the SGB's own border back and the colours it would have had there, with no restart. Without
+    the part of the menu's file that does it, it starts as things are."""
+    names = {'TETRIS': None, 'KIRBY DREAM LAND': None, 'SOLARSTRIKER': None, 'X': None, 'ZELDA': None, 'TETRIS2': 'others', 'SOMETHING ELSE': 'others'}
+    for name, others in names.items():
+        c = game_started(False, sgb=True, title=name)
+        _same(c.wrong, [])
+        _same(c.commands[-11:], [0x0f] * 8 + [0, 1, 4])
+        code = bytes(c.snes[at] for at in sorted(c.snes) if at >= sgb_screen.STOCK_AT)
+        _same(code, sgb_screen.STOCK_BORDER)
+        four = [int(word, 16) for word in (sgb_screen.OTHERS if others else sgb_screen.TITLES[name]).split()]
+        _same((c.greys, set(c.places)), ([four] * 4, {0}))
+        assert c.frames - c.stamp >= 4, 'the last command is not given its time'
+        _same([line for line in c.text() if line], [])
+    snes = sgb_sim.Snes(c.snes)
+    _same(snes.run(3), [])                          # not its turn
+    _same(snes.run(4), [(0x818, 0x60), (0xc03, 1), (0xc47, 1), (0xf0c, 0), (0xf4b, 0), (0xf4c, 0), (0xc0, 0x8200), (0xc2, 2), '00fed8',
+                        '018068', (0xc0, 0x8210), (0xc2, 2), '00fedc'])
+    _same(snes.run(4), [])                          # and only once
+    c = game_started(False, sgb=True, title='TETRIS', part=False)
+    _same((c.wrong, c.snes), ([], {}))
+    for colour in (True, False):                    # nothing of it anywhere else
+        c = game_started(colour)
+        _same(bytes(c.mem[0x1a89:0x1a92]).hex(), 'cd7a21cdcc09cdc109')
+        _same(bytes(c.mem[0x197d:0x1980]).hex(), 'cdbb0e')
+
+
+def super_game_boy_color_only(colour):
+    """An SGB plays no Color games either: as an original Game Boy, it leaves them out. For SNES mode, see super_game_boy_snes."""
+    color_games(False, sgb=True)
+    color_versions(False, sgb=True)
+
+
+def super_game_boy_snes(colour):
+    """SNES mode: the program and its file go over whole, then the shelves, names and pictures the SNES asks for, a game's
+    versions, and a game started. Not the program itself: that has only run in a SNES emulator (README)."""
+    import x7_snes
+    shelves = {'GB': {'Backups': ['Tetris', 'Wario Land', 'Zelda [3DS eShop]'], 'Extras': ['Homebrew One', 'Homebrew Two']},
+               'GBC': {'Backups': ['Shantae', 'No Art Here']}}
+    card = tree(shelves, versions={'Homebrew Two': ['Hack A', 'Hack B [Japan]']}, sgb=True)
+    # what only a Color plays, GBC and this one, is not there for the SNES either
+    card['Games']['GB']['Extras']['Homebrew Two']['Color Hack'] = {'Homebrew Two.gbc': bytes(0x143) + b'\xc0' + bytes(1024 - 0x144)}
+
+    def picture(n):
+        return x7_snes.balanced(b'AO' + bytes(14) + bytes([n]) * 32 + bytes(80) + bytes(n * 7 + i & 255 for i in range(4992)))
+    pictures, made = {}, card['SYSTEM']['SLOT']['CARTS'].setdefault('SNES', {})
+    for n, name in enumerate(('Tetris', 'Wario Land', 'Zelda [3DS eShop]', 'Homebrew One', 'Homebrew Two', 'Homebrew Two/Hack A', None), 1):
+        file = gbc_art.file_name(name) if name else '00000000.ART'       # what a game without one has
+        made.setdefault(file[0], {})[file] = picture(n)
+        made[file[0]][file] += picture(n + 100)     # the smaller one, for versions
+        pictures[name] = picture(n)[128:], picture(n + 100)[128:]
+    whole, done = snes_file.file()[0], []
+
+    def shelf(block):
+        return link_sim.words(block), int.from_bytes(block[6:8], 'little'), int.from_bytes(block[8:10], 'little'), block[10]
+
+    def games(c, *names, ask=0, small=0):
+        for n, (name, file) in enumerate(names):
+            block = yield from c.ask(ask + n)
+            _same((link_sim.words(block), block[128:5120] == pictures[file][small]), (name, True))
+
+    def script(c):
+        for _ in range(8):
+            yield
+        assert c.loaded == whole[:4096], 'the program is not as it is in the file'
+        for n in range(4):
+            block = yield from c.ask(0x7000 + n)
+            assert block[128:5120] == whole[(8 + 10 * n) * 512 + 128:(18 + 10 * n) * 512], f'part {n} of the file'
+        block = yield from c.expect(link_sim.SHELF, link_sim.LET_GO)
+        _same(shelf(block), ('GB - Backups', 3, 0, 0))
+        assert block[5184:5250].strip(b'\0 ').startswith(b'18:42'), block[5184:5250]
+        yield from games(c, ('Tetris', 'Tetris'), ('Wario Land', 'Wario Land'), ('Zelda', 'Zelda [3DS eShop]'))
+        for wanted, found in ((0x7011, ('GB - Extras', 2, 0, 0)), (0x7011, ('GB - Backups', 3, 0, 0)), (0x7010, ('GB - Extras', 2, 0, 0)),
+                              (0x8001, ('Homebrew Two', 3, 0, 1))):
+            c.mem[SETTINGS] ^= 2                        # Console in the Appearance page
+            block = yield from c.turn(wanted)
+            _same((shelf(block), block[5220]), (found, c.mem[SETTINGS]))
+        versions = ('Original', 'Homebrew Two'), ('Hack A', 'Homebrew Two/Hack A'), ('Hack B', None)
+        yield from games(c, *versions, small=1)
+        yield from games(c, *versions, ask=0x4000)
+        yield from games(c, *versions, ask=0x4200)
+        _same(shelf((yield from c.turn(0x7014))), ('GB - Extras', 2, 1, 0))
+        # its screens of text, and the letters
+        same = ('GB - Extras', 2, 1, 0)
+        yield from c.ask(0x7016)
+        words, lit, help_line = yield from c.screen(('Settings', 'Appearance'))
+        _same((lit, help_line), ([3], help_text.START[0]))
+        words, lit, help_line = yield from c.press(DOWN, 'Settings')
+        _same((lit, help_line), ([5], help_text.START[1]))
+        yield from c.press(A, 'Animation      Off')
+        yield from c.press(A, 'Animation       On')
+        yield from c.press(B)
+        block = yield from c.expect(link_sim.SHELF, link_sim.LET_GO)
+        _same(shelf(block), same)
+        _same(block[5216:5220], (1 << 8).to_bytes(4, 'little'))
+        yield from c.ask(0x7017)
+        words, lit, help_line = yield from c.screen(('Game Menu', 'Select And Start', 'Favourite'))
+        _same(help_line, help_text.SELECT[0])
+        yield from c.press(DOWN, 'Game Menu')
+        yield from c.press(B)
+        _same(shelf((yield from c.expect(link_sim.SHELF, link_sim.LET_GO))), same)
+        yield from c.ask(0x7018)
+        yield from c.screen(('Favourites', 'Add to favourites'))
+        yield from c.press(B)
+        _same(shelf((yield from c.expect(link_sim.SHELF, link_sim.LET_GO))), same)
+        _same((block[11], (yield from c.ask(0))[11]), (0, 0))
+        yield from c.ask(0x6000)                    # the other game is up: what is chosen is for that one
+        yield from c.ask(0x7017)
+        yield from c.screen(('Game Menu', 'Favourite'))
+        yield from c.press(UP, 'Game Menu')
+        yield from c.press(A)
+        block = yield from c.expect(link_sim.SHELF, link_sim.LET_GO)
+        _same((shelf(block), block[11]), (('GB - Extras', 2, 0, 0), 1))
+        _same(((yield from c.ask(0))[11], (yield from c.ask(1))[11]), (1, 0))
+        yield from c.ask(0x6001)
+        c.pads = link_sim.LET_GO
+        block = yield from c.turn(0x7011)
+        _same(block[5216:5220], (1 << 20 | 1 << 23 | 1 << 26).to_bytes(4, 'little'))
+        for letter, found in ((26, 2), (20, 0), (23, 1)):
+            _same(shelf((yield from c.turn(0x7020 + letter))), ('GB - Backups', 3, found, 0))
+        yield from c.turn(0x7010)
+        yield from c.turn(0x8000, link_sim.GOING)
+        done.append(len(c.commands))
+        c.pads = 0x7ffe
+        for _ in range(12):
+            yield
+        c.pads = link_sim.LET_GO
+        for _ in range(900):
+            yield
+        raise AssertionError('the game was not started')
+
+    class Started(link_sim.Snes, ShownSgb):
+        def step(self, pc):
+            if len(done) == 1 and pc == 0x09cc and any('Loading' in line for line in self.text()):
+                done.append(True)
+                return 0x1a89                           # as in `game_started`
+            if pc == 0x047e:
+                raise Loaded
+            return super().step(pc)
+    c = Started(ROM, Card(card), [], False)
+    c.mem[0xc2b3] = 2
+    c.run(MOUNT)
+    c.sp = 0xdfff
+    c.keys = [START, *[DOWN] * 11, see('SNES mode'), A]
+    c.script = script(c)
+    try:
+        c.run(0xa000)
+    except Loaded:
+        pass
+    assert done, 'it did not get as far as a game'
+    _same((c.wrong, dict(c.dropped)), ([], {}))
+    assert 0xdfff - c.low < 1400, f'{0xdfff - c.low} bytes of stack'
+
+
+def super_game_boy_snes_pictures(colour):
+    """SNES mode's box, manual and About this game: the files the SNES asks for, and the shelf again after each."""
+    import x7_snes
+    card, slot = tree({'GB': {'Backups': ['Tetris', 'Wario Land']}}, sgb=True), None
+    slot, name = card['SYSTEM']['SLOT'], gbc_art.file_name('Tetris')[:8]
+
+    def picture(n, blocks=1):
+        return b''.join(x7_snes.balanced(b'AO' + bytes(14) + bytes([n, block]) * 2552) for block in range(blocks))
+    long = {'SCREEN00.BIN': picture(1, 3), 'SCREEN01.BIN': picture(2, 40)}
+    slot['BOXES'] = {'X7': {name: {'SHADESFZ.BIN': bytes(8192)}}, 'SNES': {name: {'PAGE001': long, 'PAGE006': {'SCREEN00.BIN': picture(3)}}}}
+    slot['MANUALS'] = {'X7': {name: {'MANPAGES.BIN': bytes([1, 1]) + bytes(510), 'GAMEINFO.TXT': b'12\nTetris\nBlocks fall.\0'.ljust(512, b'\0')}},
+                       'SNES': {name: {'PAGE011': {'SCREEN00.BIN': picture(4)}, 'PAGE200': {'SCREEN03.BIN': picture(5)}, 'PAGE202': {'SCREEN00.BIN': picture(6)}}}}
+    other = gbc_art.file_name('Wario Land')[:8]
+    slot['MANUALS']['X7'][other] = {'GAMEINFO.TXT': b'1\nWario Land\nTreasure.\0'.ljust(512, b'\0')}
+    slot['MANUALS']['SNES'][other] = {'PAGE201': {'SCREEN00.BIN': picture(7)}}
+    whole, done = snes_file.file()[0], []
+
+    def starts(c):
+        for n in range(4):
+            block = yield from c.ask(0x7000 + n)
+            assert block[128:5120] == whole[(8 + 10 * n) * 512 + 128:(18 + 10 * n) * 512], f'part {n} of the file'
+        _same(link_sim.words((yield from c.expect(link_sim.SHELF, link_sim.LET_GO))), 'GB - Backups')
+
+    def choose(c, line):                            # which one is lit, its help tells
+        helps = {'View box art': "Shows the game's box", 'Read manual': "Shows the game's manual", 'About': 'Shows what the game is'}
+        yield from c.ask(0x7017)
+        help_line = (yield from c.screen(('Game Menu', line)))[2]
+        for _ in range(9):
+            if help_line.startswith(helps[line]):
+                break
+            help_line = (yield from c.press(DOWN, 'Game Menu'))[2]
+        else:
+            raise AssertionError(f'{line} was never lit')
+        yield from c.press(A)
+
+    def pictures(c, kind, first, start, files):
+        """files: (what is asked for, the picture that is there or None)"""
+        block = yield from c.expect(0x701b)
+        for _ in range(4):                          # it stays until the SNES has seen it
+            yield
+        _same([int.from_bytes(block[at:at + 2], 'little') for at in (6, 8, 10)], [kind, first, start])
+        if not kind:
+            for n, name in ((4, 'box.asm'), (5, 'box_zoom.asm')):
+                block = yield from c.ask(0x7000 + n)
+                assert block[128:5120] == whole[(8 + 10 * n) * 512 + 128:(18 + 10 * n) * 512], name
+        for wanted, there in files:
+            block = yield from c.ask(wanted)
+            _same((f'{wanted:04x}', bytes(block[128:5120])), (f'{wanted:04x}', bytes([*there] * 2496) if there else bytes(4992)))
+        c.pads = link_sim.LET_GO
+        for _ in range(20):
+            yield
+        c.pads = link_sim.HELLO
+        for _ in range(8):
+            yield
+        yield from starts(c)
+
+    def script(c):
+        for _ in range(8):
+            yield
+        yield from starts(c)
+        yield from choose(c, 'View box art')
+        yield from pictures(c, 0, 0, 0, [(0x5000, (1, 0)), (0x5801, (1, 1)), (0x5802, (1, 2)), (0x5001, (2, 0)), *((0x5c00 + n, (2, n)) for n in (1, 2, 9, 5, 39, 38, 4, 30, 17, 18, 1)), (0x5008, None), (0x5028, (3, 0)), (0x5000, (1, 0))])
+        yield from choose(c, 'Read manual')
+        yield from pictures(c, 1, 0, 0, [(0x3050, (4, 0)), (0x5000 + 199 * 8 + 3, (5, 0))])
+        yield from choose(c, 'About')
+        yield from c.screen(('Tetris', 'Blocks fall.', '1/3'))
+        yield from c.press(RIGHT)
+        yield from pictures(c, 3, 200, 0, [(0x5000 + 201 * 8, (6, 0))])
+        yield from choose(c, 'About')
+        yield from c.screen(('Tetris', 'Blocks fall.'))
+        yield from c.press(B)
+        yield from c.expect(link_sim.SHELF, link_sim.LET_GO)
+        yield from c.ask(0x6001)                        # a game with its text as pictures: straight to those
+        yield from choose(c, 'About')
+        yield from pictures(c, 3, 200, 0, [(0x5000 + 200 * 8, (7, 0))])
+        done.append(True)
+
+    class Shown_(link_sim.Snes, ShownSgb):
+        pass
+    c = Shown_(ROM, Card(card), [], False)
+    c.mem[0xc2b3] = 2
+    c.run(MOUNT)
+    c.sp = 0xdfff
+    c.keys = [START, *[DOWN] * 11, see('SNES mode'), A]
+    c.script = script(c)
+    try:
+        c.run(0xa000)
+    except link_sim.Finished:
+        pass
+    assert done
+    _same((c.wrong, dict(c.dropped)), ([], {}))
+    assert 0xdfff - c.low < 1400, f'{0xdfff - c.low} bytes of stack'
+
+
+def super_game_boy_messages(colour):
+    """The OS's warnings and errors are in their usual order, at power on with anything in memory and after a shelf.
+    And where the menu's memory can't be written, the shelf is as an original Game Boy has it."""
+    import random
+    usual = []
+    go(tree(SHELF), [lambda c: usual.append(c.picture().tobytes())], False, sgb=True)
+
+    class Asked(ShownSgb):
+        def step(self, pc):
+            if pc == 0x1f98:                        # what the cartridge says when the OS asks it for an SGB
+                self.r['e'] = 1
+            return super().step(pc)
+    again = go(tree(SHELF), [], False, sgb=True)    # its code is changed already, as after the console's reset button
+    for rom_now in (ROM, bytes(again.mem[:0x8000]) + ROM[0x8000:]):
+        c = Asked(rom_now, Card(tree(SHELF)), [], False)
+        noise = random.Random(1)
+        for at in (*range(0xc000, 0xde00), *range(0xff80, 0xffff)):
+            c.mem[at] = noise.randrange(256)
+        for at in range(0xbfe0, 0xbff0):
+            c.mem[at] = 0xff
+        c.mem[0xd7d6], after = 0xff, []
+        c.keys = [see(['WARNING', 'Settings reset', 'Press any key']), lettered, A,
+                  see(['WARNING', 'Battery has run dry', 'Press any key']), lettered, A, see('Tetris'), lambda c: after.append(c.picture().tobytes())]
+        c.sp = 0xdfff
+        c.run(0x0a43)
+        assert not c.keys, f'{len(c.keys)} buttons were never asked for'
+        _same((c.mem[0xc2b3], after == usual), (2, True))
+    c = again
+    c.sp = 0xdfff
+    c.run(SYM['take_down'])
+    c.sp, c.keys = 0xdffe, [see(['ERROR:D4', 'disk write error']), lettered]
+    c.mem[c.sp] = 0xd4
+    c.run(0x1dfc)
+    assert not c.keys
+
+    class Fixed(ShownSgb):
+        def write(self, a, v):
+            if a >= 0x4000 or a < 0x100 or a in (0x1f0, 0x1f1, 0x1f2):
+                super().write(a, v)
+    whole, globals()['ShownSgb'] = ShownSgb, Fixed
+    old, new = [], []
+    try:
+        c = go(tree(SHELF), [see('Tetris'), *menu('Appearance', False), RIGHT, see('Light'), B, B, RIGHT, see('Wario Land'), lambda c: old.append(c.picture().crop((0, 8, 160, 112)).tobytes())], False, sgb=True)
+    finally:
+        globals()['ShownSgb'] = whole
+    go(tree(SHELF), [RIGHT, lambda c: new.append(c.picture().crop((0, 8, 160, 112)).tobytes())], False)
+    assert old == new, 'not the shelf of an original Game Boy'
+    _same(c.wrong, [])
+
+
+def super_game_boy_kept(colour):
+    """SGB2 lasts, beside the settings that share its place, and is only there for an SGB. No file: no border."""
+    card = Card(tree(SHELF))
+    c = go(card, [*menu('Appearance', False), DOWN, A, B, *[DOWN] * 6, A, see('Thin'), B, *menu('Color games', False), see('Color games     On'), B], False, sgb=True)
+    _same((c.wrong, c.mem[SETTINGS]), ([], 0xa4))
+    c = go(card, [see('Tetris'), border(1), START, *[DOWN] * 6, see('Thin'), B, UP, see('GBC')], False, sgb=True)
+    _same((c.wrong, c.mem[SETTINGS]), ([], 0xa4))
+    for colour, other in ((False, 'Pocket'), (True, 'Case')):       # the same card in the other two
+        c = go(card, [*menu('Appearance', colour), see(other, 'Console'), B, B], colour)
+        _same(c.mem[SETTINGS], 0xa4)
+    bare = tree(SHELF)
+    del bare['GBCSYS']['AMOLEOOS.BIN']
+    c = go(bare, [see('Tetris'), RIGHT, see('Wario Land')], False, sgb=True)
+    _same((c.commands, c.map), ([], None))
+
+    class Fails(ShownSgb):                          # the card, once, as the console's tiles are read
+        def step(self, pc):
+            if pc == 0x28e1 and self.held and not self.mem[0xff40] & 0x80 and not getattr(self, 'failed', 0):
+                self.failed = 1
+                self.r['e'] = 1
+                return self.pop()
+            return super().step(pc)
+    whole, globals()['ShownSgb'] = ShownSgb, Fails
+    try:
+        c = go(tree(SHELF), [see('Tetris'), RIGHT, see('Wario Land')], False, sgb=True)
+    finally:
+        globals()['ShownSgb'] = whole
+    _same((c.failed, c.held, c.map, c.wrong), (1, None, None, []))
 
 
 def help_pages(colour):
@@ -1479,6 +2078,27 @@ def held_or_not(colour):
     go(data, [SELECT, see(['Favourites', 'None yet'], 'Go to')], colour, [4] * 60)
 
 
+def loading(colour):
+    """The ring is clear of the words on the loading screen, also of a long name, and so on an SGB."""
+    long = 'The Quite Extraordinarily Long Adventures of Somebody'
+    for sgb in (False, True)[:1 if colour else 2]:
+        for game in ('Wario Land', long):
+            c = game_started(colour, sgb=sgb, first=(see(game[:12]), A), shelf={'GB': {'A': [game]}}, loading=True)
+            _same(' '.join(line.strip() for line in c.text() if line.strip()), 'Loading... ' + game)
+            assert c.run(0x09cc)
+            screen = lambda: [bytes(c.vram[0][0x1800 + n * 32:][:20]) for n in range(18)]      # not the buffer: an SGB's differs
+            before = screen()
+            rows = [n for n, line in enumerate(c.text()) if line.strip()]
+            c.mem[0xd690] = 1
+            for _ in range(8):
+                c.r['c'] = 1
+                assert c.run(SYM['far9'])
+            after = screen()
+            ring = [n for n in range(18) if after[n] != before[n]]
+            _same(ring, list(range(ring[0], ring[0] + 4)))
+            assert rows[0] < ring[0] and ring[-1] < rows[1], f'words on {rows}, the ring on {ring}'
+
+
 def starting(colour):
     """A starts the game: the cartridge goes, and the loading screen names it."""
     class Loaded(Exception):
@@ -1555,7 +2175,7 @@ def rising(colour):
 def lettered(c):
     """Every letter of the OS's text is there, white on black below the heading on a Color, and nothing else is."""
     im = c.picture()
-    paper, ink = ((0, 0, 0), (255, 255, 255)) if c.colour else ((255, 255, 255), (0, 0, 0))
+    paper, ink = ((0, 0, 0), (255, 255, 255)) if c.colour or c.mem[0xff47] == 0x23 else ((255, 255, 255), (0, 0, 0))
     for y in range(3, 18):
         for x in range(20):
             letter = chr(c.mem[0xc145 + y * 20 + x])
@@ -1733,7 +2353,7 @@ def recent_games(colour):
 
 
 SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
-             sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game, back_to_menu, recent_games, about_pictures_end]
+             sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, loading, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game, back_to_menu, recent_games, about_pictures_end]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 
@@ -1845,6 +2465,8 @@ def together(colour):
 
 box_stepped, box_crossing_stepped, box_nearest_stepped = map(stepped, (box, box_crossing, box_nearest))
 COLOR_ONLY = [box_stepped, box_crossing_stepped, box_nearest_stepped, smooth, smooth_faces, smooth_plain, smooth_file, together]
+GREY_ONLY = [super_game_boy_color_only, super_game_boy_snes, super_game_boy_snes_pictures, super_game_boy, super_game_boy_paper, super_game_boy_kept, super_game_boy_shelf, super_game_boy_moves, super_game_boy_colours, super_game_boy_starts, super_game_boy_messages]
+SCENARIOS += GREY_ONLY
 SCENARIOS += COLOR_ONLY         # an original Game Boy never uses the file
 
 
@@ -1864,7 +2486,7 @@ def one(job):
 
 if __name__ == '__main__':
     jobs = [(s.__name__, colour) for s in SCENARIOS if not sys.argv[1:] or s.__name__ in sys.argv[1:] for colour in (True, False)
-            if colour or s not in COLOR_ONLY]
+            if s not in (GREY_ONLY if colour else COLOR_ONLY)]
     failed = 0
     with ProcessPoolExecutor(min(len(jobs), max(1, (os.cpu_count() or 2) * 3 // 4))) as pool:
         running = {job: pool.submit(one, job) for job in sorted(jobs, key=lambda job: SLOW.index(job[0]) if job[0] in SLOW else len(SLOW))}

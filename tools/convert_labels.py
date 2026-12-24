@@ -22,6 +22,8 @@ from simple_cartridge import shell_face
 from special_cartridge import special_face
 import gbc_art
 import x7_icons
+import x7_sgb
+import x7_snes
 
 ROOT = Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parents[1]))
 ASSETS = ROOT / 'assets' / 'slot'
@@ -306,9 +308,13 @@ def label_mask(size):
     return mask
 
 
-def compose(platform: str, title: str, label: Image.Image | None, shell: Shell, fit='cover', *, skeuomorphic=True) -> tuple[Image.Image, Image.Image]:
+def compose(platform: str, title: str, label: Image.Image | None, shell: Shell, fit='cover', *, skeuomorphic=True, width=None) -> tuple[Image.Image, Image.Image]:
     shape = shape_for(platform, shell)
     native, panel, small = SPECS[shape]
+    part = 1 / 3                                # of the drawing's size; `width`: another, for a bigger screen
+    if width:
+        part = width / native[0]
+        small = width, round(native[1] * part)
     clear = shell.finish != 'solid'
     # Colour the plastic beneath the entire label too. Slot's rectangular grey
     # well was exposed when our sticker mask rounded its corners.
@@ -328,14 +334,14 @@ def compose(platform: str, title: str, label: Image.Image | None, shell: Shell, 
         back.alpha_composite(face)
         face = back
     face = face.resize(small, Image.Resampling.LANCZOS)
-    final_size=(round(panel[2]/3),round(panel[3]/3))
+    final_size=(round(panel[2]*part),round(panel[3]*part))
     if label is None or str(label.info.get('slot-label','')).startswith('text '):
         label = generated_label(title, final_size)
     else:
         label = ImageOps.exif_transpose(label).convert('RGBA')
         # Discard about one final GBA pixel of scan edge before fitting.
-        border_x=max(1,round(label.width/(panel[2]/3)))
-        border_y=max(1,round(label.height/(panel[3]/3)))
+        border_x=max(1,round(label.width/(panel[2]*part)))
+        border_y=max(1,round(label.height/(panel[3]*part)))
         if label.width>2*border_x and label.height>2*border_y:
             label=label.crop((border_x,border_y,label.width-border_x,label.height-border_y))
         if needs_own_label(shape, label):
@@ -350,7 +356,7 @@ def compose(platform: str, title: str, label: Image.Image | None, shell: Shell, 
     paper = Image.new('RGBA', final_size, '#e9e4d8')
     paper.alpha_composite(label)
     paper.putalpha(label_mask(final_size))
-    face.alpha_composite(paper, (round(panel[0]/3),round(panel[1]/3)))
+    face.alpha_composite(paper, (round(panel[0]*part),round(panel[1]*part)))
     return face, paper
 
 
@@ -521,8 +527,25 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
     """The same cartridges as GB Color tiles, for the EverDrive GB X7 menu patch.
 
     One SYSTEM/SLOT/CARTS/X7/<digit>/<name hash>.ART per GB or GBC ROM found anywhere under rom_root,
-    one for the folder of a ROM that shares its name, and one for each version folder."""
-    carts = output / 'SYSTEM' / 'SLOT' / 'CARTS' / 'X7'
+    one for the folder of a ROM that shares its name, and one for each version folder. And beside each
+    its picture in Super Game Boy colours, SYSTEM/SLOT/CARTS/SGB/<digit>/<name hash>.ART, and as the SNES
+    itself draws it, bigger: CARTS/SNES/<digit>/<name hash>.ART, with 00000000.ART for games that have none."""
+    carts = output / 'SYSTEM' / 'SLOT' / 'CARTS'
+
+    def save(name, data, large):
+        atomic(carts / 'X7' / name[0] / name, data)
+        atomic(carts / 'SGB' / name[0] / name, x7_sgb.encode(data)[0])
+        atomic(carts / 'SNES' / name[0] / name, large)
+    def for_snes(platform, stem, label, shell, tags=()):
+        out = b''                               # as on the shelf, and smaller, among a game's versions
+        for width in (x7_snes.WIDTH, x7_snes.SMALL):
+            face = compose(platform, stem, label, shell, fit, width=width)[0]
+            native, panel, _ = SPECS[shape_for(platform, shell)]
+            panel = [round(at * width / native[0]) for at in panel]
+            star = (x7_snes.WIDTH - width) // 2 + panel[0] + panel[2] - 12, x7_snes.HEIGHT - face.height + panel[1] + 1
+            out += x7_snes.encode(x7_snes.badged(face, panel, *tags), star)[0]
+        return out
+    atomic(carts / 'SNES/0/00000000.ART', for_snes('GB', '', None, Shell('notched', '9a978f', 'solid')))
     incoming = Input(source.resolve())
     try:
         labels = incoming.labels()
@@ -554,19 +577,22 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
             data, picture = gbc_art.encode(flat)
             own = x7_icons.own_game(rom)
             tags = x7_icons.tags_of(rom.parent, rom.stem, rom.parent.name) if own else x7_icons.tags_of(rom.parent, rom.stem)
+            large = for_snes(platform, stem, label, shell, tags)
             # Versions often share the game's file name: the game's own picture is the one to keep.
             if own or art_name not in owned:
-                atomic(carts / art_name[0] / art_name, x7_icons.add(data, *tags))
+                save(art_name, x7_icons.add(data, *tags), large)
             if own:
                 owned.add(art_name)
             # A folder named after its game (<Game>/<Game>.gb) shows the same cartridge.
             if own:
-                atomic(carts / gbc_art.file_name(rom.parent.name)[0] / gbc_art.file_name(rom.parent.name), x7_icons.add(data, *tags))
+                save(gbc_art.file_name(rom.parent.name), x7_icons.add(data, *tags), large)
             # A version's folder (<Game>/<Version>/<rom>) is looked up as "<Game>/<Version>".
             if not own:
                 version = gbc_art.file_name(f'{rom.parent.parent.name}/{rom.parent.name}')
-                tags = x7_icons.tags_of(rom.parent.parent, rom.parent.parent.name, rom.parent.name)
-                atomic(carts / version[0] / version, x7_icons.add(data, *tags))
+                before, tags = tags, x7_icons.tags_of(rom.parent.parent, rom.parent.parent.name, rom.parent.name)
+                if tags != before:
+                    large = for_snes(platform, stem, label, shell, tags)
+                save(version, x7_icons.add(data, *tags), large)
             if previews:
                 (output / 'PREVIEWS').mkdir(parents=True, exist_ok=True)
                 picture.save(output / 'PREVIEWS' / (rom.stem + '.png'))

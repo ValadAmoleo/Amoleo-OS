@@ -8,7 +8,7 @@ Run from a folder outside the repo that holds the stock file as `out/GBCOS.BIN`
 `<x7>` is this folder:
 
     python <x7>/patch_screen.py                          # writes out/GBCOS-screen.BIN, AMOLEOOS.BIN and TURNCODE.BIN
-    python <x7>/check_screen.py [scenario ...]           # every feature, both consoles, in about a minute
+    python <x7>/check_screen.py [scenario ...]           # every feature, both consoles and an SGB, in a few minutes
     python <x7>/emulate.py [stock|patched]               # real OS code on a fake card
     python <x7>/sm83.py out/GBCOS.BIN > out/gbcos.asm    # disassemble
     python <x7>/annotate.py 08000 b81d                   # browser overlay, OS calls named
@@ -24,8 +24,8 @@ in 16 small folders so each lookup is quick. A card used in both holds both. The
 path costs about 6 more sector reads a step (~55 before). Version folders are hashed as
 `<Game>/<Version>`. Art converted to the old `GBCSYS/A` is no longer read.
 
-It writes `SYSTEM/SLOT/CARTS/X7/<digit>/<hash>.ART` (also one for a game folder named like
-its ROM, and one for each version folder); copy that folder to the card. The hash is of the
+It writes `SYSTEM/SLOT/CARTS/X7/<digit>/<hash>.ART`, and the same in `CARTS/SGB` for a Super Game Boy (also one for a game folder named like
+its ROM, and one for each version folder); copy both folders to the card. The hash is of the
 ROM's file name, so a renamed ROM needs converting again. An original Game Boy shows the
 same cartridge in the file's four greys (see **Original Game Boy**).
 
@@ -180,7 +180,8 @@ card reads too, so nothing may leave live data below the stack pointer. Four sto
 interrupts are on, so any other code like that fails in the checks.
 
 A ring of dots turns while the card is read: after a button on a list, and at power on
-under "Amoleo OS", which stays up until the first shelf is drawn. It also turns on the black screen while a
+under "Amoleo OS", which stays up until the first shelf is drawn. As a game loads it is between "Loading..." and
+the game's name. It also turns on the black screen while a
 box's files are read (`load_ring`; not on an original Game Boy, whose screen is all black then), and from
 leaving the box or manual viewer until the shelf is up. It is driven by the OS's
 sector read (0x28E1), so it moves as data arrives and stops if nothing is being read. Its
@@ -218,12 +219,12 @@ in blank space in the OS's own ROM (73E1-7CFF), which is now nearly full.
 ## Our menu, settings and favourites
 
 **Start** opens our menu, laid out as the GBA one: six rows at a time, always the same size, with
-help for the chosen row under them. It is `menu.asm`, the first of five parts of `GBCSYS/AMOLEOOS.BIN`, read
+help for the chosen row under them. It is `menu.asm`, the first part of `GBCSYS/AMOLEOOS.BIN`, read
 into CE00-D3FF each time, as the OS file has no room for it. Its **Help** and **About** pages are in `about.asm`. Both files carry the same 4-byte
 mark, made from the menu's code; if the file is missing or another build's, Start opens the stock main menu.
 
 **Hold Select** for a second for the favourites' menu, as on the GBA: add or remove the game, or go to
-Favourites. It is `held.asm`, the fifth and last part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like
+Favourites. It is `held.asm`, the fifth part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like
 `menu.asm`, and has some 800 bytes left. Without the file, it opens the list of favourites.
 
 **EverDrive settings** changes the OS's own switches, C02D-C031 (1 = on: cheats, swap A/B, hide
@@ -238,7 +239,7 @@ user's own file when it is patched, so **never commit or publish `AMOLEOOS.BIN`*
 cart (never in the simulator).
 
 - **Settings** are 16 bytes behind the OS's own, C135 on, and go to the card with them (OS routine
-  105F writes C02B's 512 bytes to `GBCSYS/REGISTRY.BIN`, which must exist): C135 `$A7`, or `$A6` with **Color games** on; C136 flags,
+  105F writes C02B's 512 bytes to `GBCSYS/REGISTRY.BIN`, which must exist): C135 `$A7`, less 1 with **Color games** on, less 2 for an **SGB2**; C136 flags,
   1 = off (bit 0 wrap, 1 animation, 2 sounds, 3 titles, 4 footer), bit 5 thin font, bits 6-7 start
   (0 last game, 1 first shelf, 2 pinned); C137 theme (low half) and console colour (high half); C138 line colours; C139-C144 the pinned path.
 - **Favourites**: `GBCSYS/favourites.bin`, 32 entries of 16 bytes, each the ids of the four folders
@@ -443,6 +444,110 @@ start), and reads the file from the beginning for each page. Screenshots follow 
 the same folder, one screen each, put up by the manual viewer's own routines (23 to 26 of part 8). It has the manual's folder so that the
 same code finds both. `offer` adds the line when the file is there, so the launch menu can have eight.
 Our lines' words are in the ROM, where every part can see them. It has only run in the simulator.
+
+## Super Game Boy
+
+The menu is the original Game Boy's, with the console it goes into in the SGB's border, below the screen.
+That leaves the shelf more room: the name and time are at the top, then the shelf's name, the icons, the
+cartridge just above the console's slot, and the title. A cartridge goes down behind the border and comes up from it.
+The OS finds an SGB by itself (C2B3: 1 a Game Boy, 2 an SGB, 3 a Color).
+**Console** in the Appearance page picks the picture, SGB or SGB2: bit 1 of C135, 0 for an SGB2.
+
+- `sgb.asm` is the sixth part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 at power on (from `settings_in`) and
+  when Console is changed. The consoles' tiles are the 4 sectors after it. Without the file there is no border.
+- The pictures are `consoles/*.png`. After changing one, run `sgb_art.py`, which makes `sgb_art.bin`. The two
+  share their tiles and have 14 colours, each a pair of one from either.
+- `sgb_screen.py` is the shelf's layout. There is no room left in the menu's file for a second one, so `patch_screen.py`
+  puts it in a part of its own (`sgb_shelf.asm`) as a list of changes, made at power on to the running menu, in the
+  cartridge's memory, over code only a Color uses. Where that memory can't be written, the shelf is an original
+  Game Boy's. A change says what it expects to replace, so the build stops if the code there is not the same.
+- The text buffer (C145) keeps its usual order. `sgb_flush` puts its rows in the shelf's while FFFE is 1, and
+  every cleared screen sets it back to 0, so menus and messages are as they are everywhere.
+- **Colours:** the art is in `CARTS/SGB`, not `CARTS/X7`: `x7_sgb.py` makes it, and says what is in the file. A card
+  without that folder shows X7's greys, but a card with it needs every game's file there. The text and the
+  neighbours have one of an SGB's four palettes, and the cartridge the other three. White is in all of them.
+  The same picture is the one in greys while the shelf moves.
+- The colours are six commands, one every 5 frames while the menu waits for a button (`sgb_frame`), starting 8
+  frames after the shelf stops. The one that says which square has which palette is four long, and is always sent
+  whole, so a button can wait up to 20 frames for it. One more command turns all of it grey before anything moves
+  (`sgb_grey`). A game that starts goes down in its shell's palette: the squares stay where they are on the screen.
+- **Standard** is light on dark, as on a Color. The other themes are the original Game Boy's.
+- The border round the screen and the console is the theme's paper. It is the last of the border's 15 colours, black in
+  `consoles/*.png`, and `sgb.asm` sets it, so a change of theme sends the border again, as a change of console does.
+- The cartridge slot is 82 pixels wide, for the 80 of the cartridge.
+- The border is sent as pictures of tiles, over the letters and the map, while the SGB holds the old picture
+  (`MASK_EN`). The letters are made again afterwards.
+- `sgb_sim.py` is the simulated SGB for `check_screen.py`; its `tv` is the whole television picture.
+- **A game starts with the SGB's own border and colours.** An SGB looks at a game's name for its colours, and puts its
+  own border up, only when the console starts, and here that was for the menu. It is why the stock OS needs the console's
+  Reset for them. So `sgb_game.asm`, the last part of `GBCSYS/AMOLEOOS.BIN`, does both:
+  - `sgb_loading` reads it into CE00 at "Loading..." (197d), while the OS still reads the card. `sgb_start` runs it at 1a89,
+    when the game is in place and the OS is about to hand over (0453). It takes three quarters of a second.
+  - It sends 69 bytes of SNES code (`STOCK_BORDER`, by `DATA_SND`), which the SGB's system runs from a call it makes in every
+    frame (0818). They have it fade our border out and its first one in, by its own routines. That goes on for about five
+    seconds while the game starts. A game's own border can come at any point in it: the records of one are cleared
+    before the fades, or one sent during the first would be lost.
+  - Then the colours: the SGB's own for the 27 titles it knows (`TITLES`; the OS keeps the game's at C03D), and its usual
+    ones for the rest.
+  - Without that part of the file, a game starts in our border and greys.
+  - **The SGB can't be started again instead.** It looks at whether the game knows an SGB only then, and after one that
+    doesn't, it takes no commands until the console's Reset: the menu would come back with no border or colours.
+  - The addresses in the SGB's system are from the notes of nitro2k01's sgb-reset-research. They were tried in Mesen
+    with the system software of an SGB2 and three versions of the SGB, not on a console.
+  - A game started after Exit to stock OS has it too.
+- **Color games are left out**, and versions only a Color plays, as on an original Game Boy (below). An SGB can't run them.
+- Not done: the icons are in greys.
+- The menu itself has only run in the simulator.
+
+### SNES mode
+
+A shelf the SNES draws itself, modelled on the GBA version: 256x224, cartridges in 30 colours, and a console the full
+width of the shelf. **SNES mode** in the Start menu, only there on an SGB, starts it. It is not saved: the menu
+always starts as above.
+
+- `snes/shelf.asm` is the SNES's program, 4096 bytes at 7e:b000, assembled by `asm816.py`. It is sent as a picture
+  (`DATA_TRN`) and started (`JUMP`). From then on the SGB's own system no longer runs.
+- **The link** (`snes/link.asm`): the SNES says what it wants on two controllers' buttons, 16 bits, and the Game Boy shows
+  it as a picture of tiles, 17 rows, which the SNES reads and checks the sum of. The numbers are at the start of
+  `shelf.asm`.
+- **They take turns.** The SNES's turn is the shelf standing still. A button goes to the Game Boy, whose browser
+  does what it always does, and says when it waits again, or that a game starts. So folders, versions and the starting
+  of games are the same code. `snes/part.asm` is the menu's end, and `snes_part.py` what it changes in the running browser.
+- In the file it is sector 30 on: the menu's part, the SNES's program, `snes/part.asm`, the letters, two consoles and the last
+  of the program (`snes/snes_file.py`), and `snes/view_part.asm`. A part starts a multiple of 3 sectors in.
+- **The program is in five pieces**, as `DATA_TRN` only takes 4096 bytes: `panel.asm` (menus, the list of letters, stars, the
+  cartridge's shadow) comes behind the letters, `versions.asm`, `view.asm`, `pan.asm` and `box_start.asm` are a block of
+  their own, and `box.asm` and `box_zoom.asm` are two more, behind `view_part.asm`, which are only asked for when a box opens.
+- **A game's versions** are the shelf's five slots nearer to each other, with the file's second, smaller pictures. The chosen one
+  is a row higher. When one starts, its big picture comes into a free slot. They come out from behind the chosen one, a
+  column of tiles a frame, and go back in on B (`split.asm`). Until all three have arrived the big cartridge stays. With
+  Animation off they are just there.
+- **Box art, manuals and screenshots** (`view.asm`) have all of the SNES: 512 by 224 in high resolution, 8 palettes of 15
+  colours, made by `x7_snes_view.py`. The top 14 rows and the bottom 14 have 1024 tiles each, changed over by HDMA. A
+  picture is up to 12 blocks, about a second in Mesen. Nothing of the shelf runs meanwhile, and leaving starts both programs again.
+- **A zoomed picture moves by the dot** (`pan.asm`): what comes into sight is asked for as it moves, the way it goes first.
+- **The box in 3D** (`box.asm`): `x7_snes_box.py` makes its textures, and says what is in the file. While it moves, the SNES
+  draws it in 88 by 88 dots and mode 7 makes them larger, 12 to 30 pictures a second in Mesen, or 6 to 10 tilted or close up. When it stops it is drawn
+  again in 192 by 192, which a button interrupts. A box without that file has its sides as flat pictures, one after another.
+  Nearer is not larger dots: both are drawn anew for the zoom (`box_zoom.asm`), in the same 192 by 192.
+- **About this game** is its text as wide pages in the theme's colours, then the screenshots, made by `make_about.py`. A game
+  whose files were made before that shows the Game Boy's narrow pages.
+- The art is in `CARTS/SNES`: `x7_snes.py` makes it, and says what is in a file. A game without one has the plain cartridge.
+- **Starting a game** restarts the SGB, as above, but from `shelf.asm`: it plays the insertion, and waits for the first packet
+  of the Game Boy's own start.
+- The badges are drawn into the picture by the converter, not by `x7_icons.py` alone: convert a game again when its tags change.
+- Controls: as the GBA menus, and Y for the other console. SNES mode in the Start menu again goes back to the usual menu. A
+  box: the arrows turn and tilt it, R or A goes nearer and L away, up to 2.5 times. Up close the arrows move over it, or turn it with
+  Select, and R or A held at the nearest shows the side in front by itself: L goes back from there, and Select with an arrow is another side.
+  L and R together put it straight. B is the whole box, and then the shelf.
+  A manual: Left and Right turn the page, R or A zooms in and L or A out, and Select with Left or Right turns a zoomed page. B goes back a step.
+- **Color games are left out** here too, and so are versions only a Color plays, unless **Color games** is on: the list is the
+  same as the border's menu above, and as on an original Game Boy (below).
+- An SGB only takes commands when it saw a game made for it as it started. The restart shows it the game that starts, so
+  after one that isn't, there is no SNES mode, and no border, until the console's Reset. The menu then stays as it was.
+- `shelf.asm` has run in Mesen with both SGBs' system ROMs, with `snes/test_cart.asm` in place of the menu, as Mesen has no
+  EverDrive. The menu's end has run in `check_screen.py` with `snes/link_sim.py` in place of the SNES. The two have never
+  run together, and neither on hardware. With those ROMs the restart works with `$FE` or `$FF`.
 
 ## Original Game Boy
 

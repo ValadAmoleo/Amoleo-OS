@@ -246,7 +246,7 @@ class Cpu:
                     self.write(buf + i, byte)
                 pc = self.pop()
                 continue
-            if pc == KEY_WAIT:
+            if pc == KEY_WAIT and not self.has_pads():
                 self.screens.append((self.text(), {k: self.word(a) for k, a in
                                                    (('selected', 0xbc84), ('depth', 0xbc86), ('count', 0xbc8c))}))
                 if not self.keys:
@@ -256,6 +256,9 @@ class Cpu:
                 continue
             pc = self.step(pc)
         raise AssertionError(f'did not finish, at {pc:04x}')
+
+    def has_pads(self):                         # so that the OS's own wait for a button is run
+        return False
 
     def cond(self, i):
         return (not self.z, self.z, not self.cy, self.cy)[i]

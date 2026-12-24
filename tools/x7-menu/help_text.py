@@ -34,6 +34,7 @@ START = [
     "The EverDrive's main menu: clock, cheats, recent games and tests.",
     GBA['Exit to EverDrive menu'].replace("own menu", "own OS"),
     'An Analogue Pocket at the foot of the shelf.',
+    'Uses the SNES for the shelf, until you restart.',
 ]
 # Select's menu, which has no help on the GBA: the stock lines, then ours
 SELECT = [
