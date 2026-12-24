@@ -57,6 +57,14 @@ static unsigned fake(unsigned char *out,int width,int height,int depth,unsigned 
     }
     return at;
 }
+static void save_frame(const char *name)
+{
+    char path[1400];unsigned i;FILE *f;
+    snprintf(path,sizeof(path),"%s/../%s.ppm",card_root,name);f=fopen(path,"wb");
+    fprintf(f,"P6 240 160 255\n");
+    for(i=0;i<240*160;i++){unsigned p=slot_frame[i];fputc((p&31)*255/31,f);fputc(((p>>5)&31)*255/31,f);fputc(((p>>10)&31)*255/31,f);}
+    fclose(f);
+}
 int main(int argc,char **argv)
 {
     static unsigned char data[BOX_FILE_LIMIT];
@@ -328,6 +336,49 @@ int main(int argc,char **argv)
         /* the menu offers it beside the box */
         memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
         mock_keys[2]=KEY_B;Slot_CartBack();CHECK(mock_event==3);
+    }
+
+    /* About this game: facts, then the wrapped description, a page at a time. */
+    {
+        static const char words[]="\xef\xbb\xbfTitle: Boxed\r\nYear: 1989\r\nPublisher: Nintendo\r\nDeveloper: Bullet-Proof Software and some more people\r\n"
+            "Genre: Puzzle\r\nPlayers: 1-2\r\nMultiplayer: Link cable\r\n\r\n"
+            "Caf\xc3\xa9 games: a description that has to be wrapped, as it is much longer than one line of the page.\r\n"
+            "Another paragraph, which goes on for a while as well so that there is a second page to turn to, and then a little more.\r\n";
+        static uint16_t first[240*160];char stop[64];unsigned n;
+        f_mkdir(SLOT_DIR "/ABOUT");f_mkdir(SLOT_DIR "/ABOUT/GBC");
+        slot_platform=2;Slot_Scan();CHECK(!Slot_HasInfo());
+        put_file(SLOT_DIR "/ABOUT/GBC/Boxed.txt",words,sizeof(words)-1);
+        CHECK(Slot_HasInfo() && Slot_InfoLoad() && strstr(slot_info,"Caf? games") && !strchr(slot_info,'\r'));
+        CHECK(!strncmp(slot_info,"Title: Boxed\n",13));
+        CHECK(Slot_InfoPage(0,0,0)==2);
+        slot_frame=(uint16_t*)pReadCache;
+        Slot_InfoPage(0,1,2);memcpy(first,slot_frame,sizeof(first));save_frame("info-0");
+        Slot_InfoPage(1,1,2);CHECK(memcmp(first,slot_frame,sizeof(first)));save_frame("info-1");
+        /* Right, round again, Left and close */
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_RIGHT;mock_keys[4]=KEY_RIGHT;mock_keys[6]=KEY_LEFT;mock_keys[8]=KEY_B;
+        Slot_ReadInfo();CHECK(mock_event==9);
+        /* from the menu, and back to it */
+        memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
+        mock_keys[2]=KEY_DOWN;mock_keys[4]=KEY_A;mock_keys[8]=KEY_B;mock_keys[12]=KEY_B;
+        Slot_CartBack();CHECK(mock_event==13);
+        /* text with nothing where it is expected */
+        for(n=0;n<6;n++){
+            static const char *const odd[]={"","\n\n\n","no facts here","Year:","Title: only","A very long name indeed: not a fact\n\n\nx"};
+            strcpy(slot_info,odd[n]);CHECK(Slot_InfoPage(0,1,1)==1);
+        }
+        memset(slot_info,'W',SLOT_INFO_BYTES);slot_info[SLOT_INFO_BYTES]=0; /* one endless word */
+        CHECK(Slot_InfoPage(0,0,0)==(SLOT_INFO_BYTES/SLOT_INFO_WIDTH+1+SLOT_INFO_LINES-1)/SLOT_INFO_LINES);
+        snprintf(stop,sizeof(stop),"%s","ab cd ef");CHECK(Slot_InfoFit(stop,stop+8,6)==5);
+        snprintf(stop,sizeof(stop),"%s","abcdefgh");CHECK(Slot_InfoFit(stop,stop+8,5)==5);
+        put_file(SLOT_DIR "/ABOUT/GBC/Boxed.txt","",0);CHECK(!Slot_InfoLoad());
+        /* every row a menu can have still fits on the screen */
+        {
+            const char *labels[7],*values[7];
+            for(n=0;n<7;n++){labels[n]="About this game";values[n]="A";}
+            Slot_BlankShelf();Slot_GameOptionsPanel(6,labels,values,7,0);save_frame("options-7");
+            Slot_GameOptionsPanel(6,labels,values,7,"Rev A");save_frame("options-7v");
+        }
     }
 
     /* The version split reads each cart's art at its stored size. */

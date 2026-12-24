@@ -14,7 +14,7 @@ table** — including the ones it has not reached yet.
 | Folder shelves and other versions of a game | Yes | Yes | Yes |
 | Favourites, letter jumping, start shelf | Yes | Yes | Yes |
 | Themes, custom backgrounds, help, titles | Yes | Yes | Yes |
-| View box art and Read manual | Yes | Yes | Yes |
+| View box art, Read manual and About this game | Yes | Yes | Yes |
 | Write a game to NOR | Yes | No | No |
 | Per-game in-game features | Yes | Yes | No |
 | Save type in a game's options | Yes | Yes | No |
