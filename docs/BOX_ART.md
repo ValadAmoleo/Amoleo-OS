@@ -1,6 +1,6 @@
 # View box art
 
-An optional row in a game's **B** menu that shows its retail box as an object you
+An optional row in a game's options (**Select**) that shows its retail box as an object you
 can turn. It appears only for games that have a box file. On the Omega
 Definitive Edition, GBA Pro and X5; not yet tried on a Pro.
 

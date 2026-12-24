@@ -1,4 +1,4 @@
-; "About this game" in a game's Select menu: the last part of GBCSYS/AMOLEOOS.BIN, in work RAM like
+; "About this game" in a game's Select menu: the fourth part of GBCSYS/AMOLEOOS.BIN, in work RAM like
 ; menu.asm. It shows the text file that tools/make_about.py made,
 ; /SYSTEM/SLOT/MANUALS/X7/<hash>/GAMEINFO.TXT, from the card: 512 bytes for each page, which are how many
 ; pages there are (one digit) and a new line, then its lines, the title first, and a 0. The OS can't skip through a

@@ -1,13 +1,13 @@
 # Read manual
 
-A row in a game's **B** menu, shown only for games that have a manual file.
+A row in a game's options (**Select**), shown only for games that have a manual file.
 
 The controls match the box viewer: **R** or **A** zooms in, **L** zooms out,
 **B** steps back and the **D-pad** moves.
 
 - A page opens whole. **Left** and **Right** turn pages; **B** goes to the menu.
-- Zoomed in, the **D-pad** scrolls from the top left, and **L** or **B** shows the
-  whole page again.
+- Zoomed in, the **D-pad** scrolls from the top left, and **A**, **L** or **B** shows
+  the whole page again.
 - **Select with Left/Right** turns the page and stays zoomed in.
 
 ## Making one

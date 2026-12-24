@@ -1283,7 +1283,24 @@ def box_ring(colour):
 
 
 def holding(colour):
-    go(tree(SHELF), [SELECT, see(['Favourites', 'None yet'])], colour, [4] * 80 + [0] * 4)
+    """Select held for a second opens a menu: the game on or off the favourites, and the list of them."""
+    held = [4] * 60
+    card = Card(tree(SHELF, {'Zelda': ['Rev A']}))
+    adds, removes = see(['Favourites', 'Add to favourites', 'Go to Favourites'], 'Remove'), see(['Favourites', 'Remove favourite', 'Go to Favourites'], 'Add to')
+    go(card, [see('Tetris'), SELECT, adds, B, see('Tetris'), SELECT, adds, DOWN, A, see('None yet'), B, see('Tetris'),
+              RIGHT, SELECT, adds, A, see('Wario Land'), SELECT, removes, B, RIGHT, SELECT, adds, B, see('Zelda')], colour, held * 5)
+    # it is on the card; and among a game's versions it is the game that is meant
+    go(card, [SELECT, adds, DOWN, A, see(['Favourites', 'Wario Land'], 'Zelda'), A, see('Wario Land'), SELECT, removes, A, see('Wario Land'),
+              RIGHT, A, see('Original'), SELECT, adds, A, B, see('Zelda'), SELECT, removes, DOWN, A, see('Zelda', 'Wario Land'), B, see('Zelda')], colour, held * 4)
+
+
+def held_or_not(colour):
+    """Let go sooner Select is a tap; and held with no game to add, or without the menu's file."""
+    go(tree(SHELF), [SELECT, see(['Game Menu', 'Favourite'], 'Go to')], colour, [4] * 59 + [0])
+    go(tree({'GB': {'Backups': []}}), [SELECT, see(['Favourites', 'Go to Favourites'], 'Add to'), A, see('None yet')], colour, [4] * 60)
+    data = tree(SHELF)
+    del data['GBCSYS']['AMOLEOOS.BIN']
+    go(data, [SELECT, see(['Favourites', 'None yet'], 'Go to')], colour, [4] * 60)
 
 
 def starting(colour):
@@ -1405,7 +1422,7 @@ def messages(colour):
 
 
 SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, about_pictures_end, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
-             sorting, cached, ring, box_ring, holding, starting, letter_list, letter_columns, letter_single, letters_missing, messages]
+             sorting, cached, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 

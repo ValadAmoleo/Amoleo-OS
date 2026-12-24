@@ -265,10 +265,10 @@ The Omega DE, GBA Pro and GBA Mini / X5 menus have **built-in help**: open **Set
 | Left / Right | Choose a game |
 | L / R | Previous or next letter; hold to change system |
 | Select + L / R | Change system |
-| Up / Down | Change shelf |
+| Up / Down | Change shelf, going on into the next system after the last |
 | A | Play, or open a game's versions |
 | B | Back; hold for a second for the list of letters |
-| Select | Game options; hold for Favourites |
+| Select | Game options; hold for a second to add or remove a favourite, or go to Favourites |
 | Start | Settings |
 | Start + Select, in a game | In-game menu |
 | Hold Select, in a game | Return to the shelf |
@@ -277,17 +277,17 @@ In-game shortcuts can be changed under **In-game hotkeys** (Omega DE and GBA Pro
 
 The **list of letters** slides in from the left with the letters that shelf has games for (**#** is numbers and symbols). **A** goes to the first game with that letter, and **B** closes the list.
 
-In the box and manual viewers, the D-pad moves, **R** or **A** zooms in, **L** zooms out and **B** goes back.
+In the box and manual viewers, the D-pad moves, **R** or **A** zooms in, **L** zooms out and **B** goes back. In a manual, **A** also zooms back out.
 
 ### GB X7
 
 | Button | Action |
 | --- | --- |
 | Left / Right | Choose a game |
-| Up / Down | Change shelf |
+| Up / Down | Change shelf, going on into the next system after the last |
 | A | Play, or open a game's versions |
 | B | Back, inside a game; hold for a second on a shelf for the list of letters |
-| Select | Launch menu, favourite, box art, manual and about the game; hold for Favourites |
+| Select | Launch menu, favourite, box art, manual and about the game; hold for a second to add or remove a favourite, or go to Favourites |
 | Select + Start | Line colours off and on (Game Boy Color); a small magenta square in the top right corner shows they are off |
 | Start | Settings, favourites, help and the EverDrive's settings |
 

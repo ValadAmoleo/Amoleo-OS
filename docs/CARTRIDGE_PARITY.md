@@ -9,8 +9,8 @@ The two front ends have the same features. The only thing one has and the other 
 | Feature | Omega / Omega DE | EverDrive Pro |
 | --- | --- | --- |
 | GBA, GB and GBC carousels; skip empty shelves | Yes | Yes |
-| Folder shelves: a shelf per folder inside `Games/<system>` (up to 16); Up/Down | Yes | Yes |
-| Other versions of a game in sub-folders (up to 16), chosen in the B menu | Yes | Yes |
+| Folder shelves: a shelf per folder inside `Games/<system>` (up to 16); Up/Down, going on into the next system | Yes | Yes |
+| Other versions of a game in sub-folders (up to 16), chosen with A | Yes | Yes |
 | Cartridge labels, shell colours, realistic/simple design | Same converted artwork | Same converted artwork |
 | Wood, Dark, Light and Custom themes; UI sounds | Yes | Yes |
 | Theme Studio and shared `SYSTEM/SLOT/THEME.BIN` | Yes | Yes |
@@ -22,7 +22,7 @@ The two front ends have the same features. The only thing one has and the other 
 | Remember last system shelf and position; choose a start shelf | Yes | Yes |
 | L/R jumps by letter; hold L/R, or Select+L/R, changes system | Yes | Yes |
 | Hold B for a list of the shelf's letters | Yes | Yes |
-| Favourites: tap Select to add, hold Select to open the shelf; star on the cartridge | Yes | Yes |
+| Favourites: hold Select to add or remove a game, or open the shelf; star on the cartridge | Yes | Yes |
 | Region flag and feature symbols from the game folder's tag files | Yes | Yes |
 | Hold Select to return; Start+Select for menu; rebinding | GBA Addon, GB/GBC | GBA with native IRQ patches, GB/GBC |
 | GB/GBC border behaviour | Borders disabled | Off at boot; manual session opt-in |

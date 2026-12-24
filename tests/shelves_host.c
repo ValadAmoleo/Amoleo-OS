@@ -194,7 +194,16 @@ int main(int argc,char **argv)
     slot_vblanks=slot_title_start+SLOT_TITLE_PAUSE+2*Slot_TitleOverflow()+5;CHECK(Slot_TitleScroll()==Slot_TitleOverflow());
     Slot_DrawTitle();shot("long-end");
     Slot_Play();memcpy(slot_frame,loading_frame,sizeof(loading_frame));shot("loading-long");Slot_Scan();
-    CHECK(Slot_ChangeFolder(1));CHECK(slot_shelf[0]==0);
+    /* Past the last folder, the next system with games: GB has none. */
+    CHECK(Slot_ChangeFolder(1));CHECK(slot_platform==2 && slot_last_platform==2 && !strcmp(pFilename_buffer[0].filename,"Flat.gbc"));
+    /* Then round to the first of GBA, not the one it was left on, and back to its last. */
+    CHECK(slot_shelf[0]==2 && Slot_ChangeFolder(1));CHECK(slot_platform==0 && slot_shelf[0]==0 && !strcmp(slot_label,"GBA"));
+    CHECK(Slot_ChangeFolder(1));CHECK(slot_shelf[0]==1);slot_index[0]=1;
+    CHECK(Slot_ChangeFolder(-1) && slot_shelf[0]==0 && Slot_ChangeFolder(-1));CHECK(slot_platform==2);
+    CHECK(Slot_ChangeFolder(-1));CHECK(slot_platform==0 && slot_shelf[0]==2 && slot_shelf_index[0][1]==1);
+    CHECK(Slot_ChangeFolder(-1));CHECK(slot_shelf[0]==1 && slot_index[0]==1); /* each keeps its place */
+    /* L and R still go to the folder a system was left on. */
+    CHECK(Slot_ChangeShelf(-1) && Slot_ChangeShelf(1));CHECK(slot_platform==0 && slot_shelf[0]==1);
     make("/Games/GBA/Backups/Broken/other.gba");
     slot_shelf[0]=1;slot_index[0]=1;Slot_Scan();CHECK(!strcmp(pFilename_buffer[1].filename,"Broken.gba"));
     boots=mock_boots;mock_waits=0;Slot_Play();CHECK(mock_boots==boots && mock_waits==1);
