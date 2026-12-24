@@ -2360,8 +2360,10 @@ loading:                    ; in place of the first "Loading...": keep the game'
     ld d,[hl]
     ld c,4
     call far7
-loading_again:              ; both print the name under the stock line
-    call $175b
+loading_again:              ; both print the name: the stock line, the ring under it, and then the name
+    call $217a
+    ld a,3                  ; the line's row less one: the stock one is where the ring goes
+    call $1760
     ld c,3
     call far7
     jp $09cc
@@ -7276,9 +7278,9 @@ load_keep:
 load_kept:
     ld [hl],0
     ret
-load_words:                 ; 3: under the stock "Loading..."
+load_words:                 ; 3: under the ring, which is under the stock "Loading..."
     ld hl,title
-    ld de,$c145+200
+    ld de,$c145+220
 load_line:                  ; a line's worth, centred, broken at a space where there is one
     ld a,[hl]
     or a

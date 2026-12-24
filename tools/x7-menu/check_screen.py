@@ -773,7 +773,7 @@ class Loaded(Exception):
     """Far enough: a game is starting."""
 
 
-def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A)):
+def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A), title='', part=True, shelf=None, loading=False):
     """The console as the OS leaves it to the game. From where it has loaded it: the game here is too small for that."""
     kind = 'ShownSgb' if sgb else 'Shown'
     whole = globals()[kind]
@@ -781,7 +781,22 @@ def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A)):
 
     class Started(whole):
         def step(self, pc):
-            if pc == 0x09cc and any('Loading' in line for line in self.text()):
+            if pc == 0x09cc and not left and any('Loading' in line for line in self.text()):
+                if loading and len([line for line in self.text() if line.strip()]) == 1:
+                    return super().step(pc)     # the name comes next
+                if loading:
+                    left.append(self)
+                    raise Loaded
+                if not sgb:
+                    return 0x1a89
+                self.after, self.sp = self.sp, self.sp - 2          # the call at 197d, and what it goes to
+                self.write(self.sp, 0x89)
+                self.write(self.sp + 1, 0x1a)
+                for n, letter in enumerate(title.encode().ljust(16, b'\0')):
+                    self.mem[0xc03d + n] = letter
+                return self.word(0x197e) if part else 0x0ebb
+            if pc == 0x0ebb and sgb and hasattr(self, 'after'):
+                self.sp = self.after
                 return 0x1a89
             if pc == 0x047e:                        # it waits there for the cartridge to reset the console
                 left.append(self)
@@ -789,7 +804,7 @@ def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A)):
             return super().step(pc)
     globals()[kind] = Started
     try:
-        go(tree(SHELF, sgb=sgb), list(first), colour, sgb=sgb)
+        go(tree(shelf or SHELF, sgb=sgb), list(first), colour, sgb=sgb)
     except Loaded:
         pass
     finally:
@@ -799,24 +814,30 @@ def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A)):
 
 
 def super_game_boy_starts(colour):
-    """A game starts with the SGB started again, so that it has its own colours and border; or as it did, if that can't be."""
-    c = game_started(False, sgb=True)
-    _same(c.wrong, [])
-    _same(c.commands[-6:], [0x0f] * 5 + [0x12])
-    code = bytes(c.snes[at] for at in sorted(c.snes))
-    _same((min(c.snes), code), (sgb_screen.RESTART_AT, sgb_screen.RESTART))
-    _same(c.jumped[0], sgb_screen.RESTART_AT)
-    assert c.frames - c.jumped[1] <= 2, f'the game has the cartridge {c.frames - c.jumped[1]} frames after'
-    _same([line for line in c.text() if line], [])
+    """A game starts with the SGB's own border back and the colours it would have had there, with no restart. Without
+    the part of the menu's file that does it, it starts as things are."""
+    names = {'TETRIS': None, 'KIRBY DREAM LAND': None, 'SOLARSTRIKER': None, 'X': None, 'ZELDA': None, 'TETRIS2': 'others', 'SOMETHING ELSE': 'others'}
+    for name, others in names.items():
+        c = game_started(False, sgb=True, title=name)
+        _same(c.wrong, [])
+        _same(c.commands[-11:], [0x0f] * 8 + [0, 1, 4])
+        code = bytes(c.snes[at] for at in sorted(c.snes) if at >= sgb_screen.STOCK_AT)
+        _same(code, sgb_screen.STOCK_BORDER)
+        four = [int(word, 16) for word in (sgb_screen.OTHERS if others else sgb_screen.TITLES[name]).split()]
+        _same((c.greys, set(c.places)), ([four] * 4, {0}))
+        assert c.frames - c.stamp >= 4, 'the last command is not given its time'
+        _same([line for line in c.text() if line], [])
     snes = sgb_sim.Snes(c.snes)
-    _same(snes.run(c.jumped[0]), 'reset')
-    _same(snes.wrote, [(0x2140, 0xfe), (0x4200, 0), (0x420c, 0), (0x1700, 0), (0x2100, 0x8f)])
-    assert 15 <= snes.cycles / 357368 <= 17, f'{snes.cycles / 357368} frames'
-    snes = sgb_sim.Snes(c.snes, sound=False)
-    _same((snes.run(c.jumped[0]), snes.wrote), ('back', [(0x2140, 0xfe)]))
+    _same(snes.run(3), [])                          # not its turn
+    _same(snes.run(4), [(0x818, 0x60), (0xc03, 1), (0xc47, 1), (0xf0c, 0), (0xf4b, 0), (0xf4c, 0), (0xc0, 0x8200), (0xc2, 2), '00fed8',
+                        '018068', (0xc0, 0x8210), (0xc2, 2), '00fedc'])
+    _same(snes.run(4), [])                          # and only once
+    c = game_started(False, sgb=True, title='TETRIS', part=False)
+    _same((c.wrong, c.snes), ([], {}))
     for colour in (True, False):                    # nothing of it anywhere else
         c = game_started(colour)
         _same(bytes(c.mem[0x1a89:0x1a92]).hex(), 'cd7a21cdcc09cdc109')
+        _same(bytes(c.mem[0x197d:0x1980]).hex(), 'cdbb0e')
 
 
 def super_game_boy_snes(colour):
@@ -902,7 +923,8 @@ def super_game_boy_snes(colour):
 
     class Started(link_sim.Snes, ShownSgb):
         def step(self, pc):
-            if done and pc == 0x09cc and any('Loading' in line for line in self.text()):
+            if len(done) == 1 and pc == 0x09cc and any('Loading' in line for line in self.text()):
+                done.append(True)
                 return 0x1a89                           # as in `game_started`
             if pc == 0x047e:
                 raise Loaded
@@ -1939,6 +1961,27 @@ def held_or_not(colour):
     go(data, [SELECT, see(['Favourites', 'None yet'], 'Go to')], colour, [4] * 60)
 
 
+def loading(colour):
+    """The ring is clear of the words on the loading screen, also of a long name, and so on an SGB."""
+    long = 'The Quite Extraordinarily Long Adventures of Somebody'
+    for sgb in (False, True)[:1 if colour else 2]:
+        for game in ('Wario Land', long):
+            c = game_started(colour, sgb=sgb, first=(see(game[:12]), A), shelf={'GB': {'A': [game]}}, loading=True)
+            _same(' '.join(line.strip() for line in c.text() if line.strip()), 'Loading... ' + game)
+            assert c.run(0x09cc)
+            screen = lambda: [bytes(c.vram[0][0x1800 + n * 32:][:20]) for n in range(18)]      # not the buffer: an SGB's differs
+            before = screen()
+            rows = [n for n, line in enumerate(c.text()) if line.strip()]
+            c.mem[0xd690] = 1
+            for _ in range(8):
+                c.r['c'] = 1
+                assert c.run(SYM['far9'])
+            after = screen()
+            ring = [n for n in range(18) if after[n] != before[n]]
+            _same(ring, list(range(ring[0], ring[0] + 4)))
+            assert rows[0] < ring[0] and ring[-1] < rows[1], f'words on {rows}, the ring on {ring}'
+
+
 def starting(colour):
     """A starts the game: the cartridge goes, and the loading screen names it."""
     class Loaded(Exception):
@@ -2193,7 +2236,7 @@ def recent_games(colour):
 
 
 SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
-             sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game, back_to_menu, recent_games, about_pictures_end]
+             sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, loading, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game, back_to_menu, recent_games, about_pictures_end]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 

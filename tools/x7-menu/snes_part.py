@@ -135,4 +135,5 @@ def changes(patched, symbols, at_of, sectors):
     assert len(code) <= 97 and code[0] == 0xd5, f'{len(code)} bytes'
     there.append((4, symbols['store_first'], code))
     there.append((4, 0x1a89, assemble('call snes_go\n nop\n nop\n nop\n nop\n nop\n nop', 0x1a89, found)[0]))      # as sgb_screen.py's
+    there.append((4, 0x197d, assemble('call $0ebb', 0x197d)[0]))      # sgb_screen.py's is where `snes_flush` goes
     return there, back

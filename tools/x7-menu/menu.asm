@@ -75,8 +75,8 @@ go_on:
 open:
     sub 2
     jr nz,open_page
-    ld a,6                  ; snes/part.asm
-    ld b,30
+    ld a,6                  ; snes/part_start.asm
+    ld b,33
     ret
 open_page:
     ld hl,$d5b1

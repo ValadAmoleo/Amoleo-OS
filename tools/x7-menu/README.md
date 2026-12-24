@@ -180,7 +180,8 @@ card reads too, so nothing may leave live data below the stack pointer. Four sto
 interrupts are on, so any other code like that fails in the checks.
 
 A ring of dots turns while the card is read: after a button on a list, and at power on
-under "Amoleo OS", which stays up until the first shelf is drawn. It also turns on the black screen while a
+under "Amoleo OS", which stays up until the first shelf is drawn. As a game loads it is between "Loading..." and
+the game's name. It also turns on the black screen while a
 box's files are read (`load_ring`; not on an original Game Boy, whose screen is all black then), and from
 leaving the box or manual viewer until the shelf is up. It is driven by the OS's
 sector read (0x28E1), so it moves as data arrives and stops if nothing is being read. Its
@@ -457,7 +458,7 @@ The OS finds an SGB by itself (C2B3: 1 a Game Boy, 2 an SGB, 3 a Color).
 - The pictures are `consoles/*.png`. After changing one, run `sgb_art.py`, which makes `sgb_art.bin`. The two
   share their tiles and have 14 colours, each a pair of one from either.
 - `sgb_screen.py` is the shelf's layout. There is no room left in the menu's file for a second one, so `patch_screen.py`
-  puts it in a seventh part (`sgb_shelf.asm`) as a list of changes, made at power on to the running menu, in the
+  puts it in a part of its own (`sgb_shelf.asm`) as a list of changes, made at power on to the running menu, in the
   cartridge's memory, over code only a Color uses. Where that memory can't be written, the shelf is an original
   Game Boy's. A change says what it expects to replace, so the build stops if the code there is not the same.
 - The text buffer (C145) keeps its usual order. `sgb_flush` puts its rows in the shelf's while FFFE is 1, and
@@ -477,20 +478,25 @@ The OS finds an SGB by itself (C2B3: 1 a Game Boy, 2 an SGB, 3 a Color).
 - The border is sent as pictures of tiles, over the letters and the map, while the SGB holds the old picture
   (`MASK_EN`). The letters are made again afterwards.
 - `sgb_sim.py` is the simulated SGB for `check_screen.py`; its `tv` is the whole television picture.
-- **A game starts with the SGB started again**, or it would keep our border and greys: an SGB looks at a game's name for
-  its colours, and puts its own border up, only when it starts itself. It is why the stock OS needs the console's
-  Reset for them. The OS ends at 0453: it gives the cartridge to the game and waits for that to reset the
-  Game Boy. Just before (1a89), `sgb_start` sends 55 bytes of SNES code (`RESTART`, by `DATA_SND`) and has it run
-  (`JUMP`). It waits 16 frames, in which the Game Boy is still in its boot ROM, and then goes to the SNES's reset
-  vector, whose code holds the Game Boy and starts it once more. So the SGB's logo is seen before every game.
-  - The sound chip isn't reset by that jump, so it is sent back to its boot ROM first (`$FE` to 2140, from Pan Docs).
-    If it does not say it is there, the SGB is left alone, and the game starts in our border as it would have.
-  - The byte cleared at 1700 is one of the marks by which an SGB knows a reset from a power on. After a reset it
-    doesn't look for colours again when the cartridge has not changed. It and the free memory at 1800 are from the
-    notes of nitro2k01's sgb-reset-research, which are from emulators.
-  - A game started after Exit to stock OS does it too.
+- **A game starts with the SGB's own border and colours.** An SGB looks at a game's name for its colours, and puts its
+  own border up, only when the console starts, and here that was for the menu. It is why the stock OS needs the console's
+  Reset for them. So `sgb_game.asm`, the last part of `GBCSYS/AMOLEOOS.BIN`, does both:
+  - `sgb_loading` reads it into CE00 at "Loading..." (197d), while the OS still reads the card. `sgb_start` runs it at 1a89,
+    when the game is in place and the OS is about to hand over (0453). It takes three quarters of a second.
+  - It sends 69 bytes of SNES code (`STOCK_BORDER`, by `DATA_SND`), which the SGB's system runs from a call it makes in every
+    frame (0818). They have it fade our border out and its first one in, by its own routines. That goes on for about five
+    seconds while the game starts. A game's own border can come at any point in it: the records of one are cleared
+    before the fades, or one sent during the first would be lost.
+  - Then the colours: the SGB's own for the 27 titles it knows (`TITLES`; the OS keeps the game's at C03D), and its usual
+    ones for the rest.
+  - Without that part of the file, a game starts in our border and greys.
+  - **The SGB can't be started again instead.** It looks at whether the game knows an SGB only then, and after one that
+    doesn't, it takes no commands until the console's Reset: the menu would come back with no border or colours.
+  - The addresses in the SGB's system are from the notes of nitro2k01's sgb-reset-research. They were tried in Mesen
+    with the system software of an SGB2 and three versions of the SGB, not on a console.
+  - A game started after Exit to stock OS has it too.
 - Not done: the icons are in greys.
-- It has only run in the simulator.
+- The menu itself has only run in the simulator.
 
 ### SNES mode
 
