@@ -31,7 +31,7 @@ ROM, ROM_END = 0x73e1, 0x7d00           # blank in the OS's own ROM, mapped at a
 # needs after its code (the favourites, the loading screen's title)
 TAILS = 6, 7, 9                         # and from BC20, past the stock code's own variables there
 # part 8's own variables end at BC19 and part 5's before BC40
-LATER = (8, 0xbc20, 0xbd00), (5, 0xbb95, ROUTES), (5, 0xbc40, 0xbd00), (8, 0x6c69, 0x6d4c), (8, 0x3c40, 0x3d1c), (8, 0x6e6b, 0x6f48), (8, 0x6d8c, 0x6dca), (8, 0x2e9c, 0x2efa), (4, 0xb81e, 0xb8b5), (5, 0xba83, 0xbad3), (9, 0x05a0, 0x05b5), (8, 0x70fb, 0x7161), (5, 0x7038, 0x70fb), (5, 0xba56, 0xba83), (5, 0xbb13, 0xbb51), (5, 0x6f48, 0x6f8b), (4, 0x5729, 0x57a9), (8, 0x6e0e, 0x6e35)
+LATER = (8, 0xbc20, 0xbd00), (5, 0xbb95, ROUTES), (5, 0xbc40, 0xbd00), (8, 0x6c69, 0x6d4c), (8, 0x3c40, 0x3d1c), (8, 0x6e6b, 0x6f48), (8, 0x6d8c, 0x6dca), (8, 0x2e9c, 0x2efa), (4, 0xb81e, 0xb8b5), (5, 0xba83, 0xbad3), (9, 0x05a0, 0x05b5), (8, 0x70fb, 0x7161), (5, 0x7038, 0x70fb), (5, 0xba56, 0xba83), (5, 0xbb13, 0xbb51), (5, 0x6f48, 0x6f8b), (4, 0x5729, 0x57a9), (8, 0x6e0e, 0x6e35), (8, 0x20c6, 0x20ef)
 # those of parts 4 and 9 and the first of part 5 past the variables hold stock library routines that nothing calls: their SHA-256
 UNUSED = {0xb81e: '1227a8dc587beb32fdc99eecfcfe19ecd9cad29b12ebb46e1c908f7e68a23a10', 0xba83: '4a85b5fcecc55d71d52a0da11ed519005baddba11d2b241c0668a3b635d8d755', 0x05a0: '7dacc216aa2fb05a51241202517d1f00b23dabed55e2e83da5b43ca70da052fc'}
 # and so do these, routines too; the help line's words fill what its code leaves
@@ -39,6 +39,7 @@ UNUSED.update({
     0x7038: '33d80ba9525c89c47ee990f351ea98ee5db65e6aae818becb99b7954bdaf030e', 0x70fb: '617dfb5d1d1ec4877e4e8523decb0fd8caf4239bc2f8902d61b9949fd4b34c61', 0xba56: 'b7959be79cba3e00aa19d34e6ae6bf215362ad55b70dc779cc0efb8e2889857c',
     0x5729: '41c2214149a1d9b89948d4c3c0716e196dbfc22ee1b7594fa0f9a042147184f4', 0x6e0e: '62ee0fed13ea5a18f9c5f15113f5a70cb008ab1392edf74b0b3b55ca19094746',
     0xbb13: 'd51c88780845d7408990eda71acdc87aea1f2dded48308e2b450edf017adc24e', 0x6f48: 'c26edb6db6b626e7eb46c3bda8740daa3405fec248cb68c239014d7292c094ac',
+    0x20c6: '79b393dcdbb3cb3e9c8cb64b4a3dd06ffa218c5f8a9638282dedda9e65b75de8',
 })
 # addresses in part 4 that other parts only hand on: it is mapped by the time they are used
 FOR_PART_4 = 'picked', 'title_text', 'help_text', 'help_pairs'
@@ -153,6 +154,46 @@ fill:
     ret
 """),
 }
+# The OS keeps the list of recent games in part 8 while it reads or adds to it, at every launch: 4 KB at AC00,
+# where our code is. A power cycle put that right and Back to menu didn't. So it goes to work RAM, past the longest
+# shelf (CBA3) and short of the card's state (D693). 11 games of 229 bytes are 5 sectors; the file stays at 8.
+RECENT = 0xcba4
+UNSAFE.update({
+    0x10035: ('2100ac', f'    ld hl,${RECENT:04x}'),
+    0x10067: ('cd7ba0', '    call recent_shown'),
+    0x10078: ('e805c9', '    jp recent_over'),
+    0x1014d: ('210800', '    ld hl,5                 ; sectors to show'),
+    0x10560: ('210010', '    ld hl,$0a00             ; a new list: bytes to clear'),
+    0x10670: ('210700', '    ld hl,5                 ; sectors to move up by a game'),
+    # A on one: the launch opens the last game's save first, which can list a big folder over the list, so it
+    # gets a copy on the stack, where opening the file had its entry
+    0x10374: ('2116bc2a5e21f5003922732b5e23561a2b22131a770600cb21cb102100bc094d4459501a4f131a47aff533c521f800392a666fcd67a7e8037b', """
+    ld b,0
+    sla c
+    ld hl,$bc00
+    add hl,bc
+    ld c,[hl]
+    inc hl
+    ld b,[hl]
+    ld hl,229
+    push hl
+    ld hl,sp+3
+    push hl
+    push bc
+    call $09ef
+    add sp,6
+    ld a,[$bc1a]            ; the launch saves the settings
+    ld [$c135],a
+    ld hl,sp+1
+    xor a
+    push af
+    inc sp
+    push hl
+    call $1784
+    add sp,3
+    jp $a3ac
+"""),
+})
 
 # The stock routine for a message that waits for a button, with its number on the stack, takes
 # twice the room it needs.

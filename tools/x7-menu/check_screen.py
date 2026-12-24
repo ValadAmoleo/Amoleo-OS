@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 from emulate import A, B, DISK_WRITE, DOWN, LEFT, MOUNT, RIGHT, SELECT, START, UP, Card, Console    # noqa: E402,F401
+import patch_screen
 from patch_screen import OS_ENTRIES, SHELF_GAMES, build, companion, filled, restoring, spin                              # noqa: E402
 import about_pictures                                                                           # noqa: E402
 import make_about                                                                               # noqa: E402
@@ -1628,8 +1629,111 @@ def in_game(colour):
     assert len(stock) == 3 and stock[0] != stock[1] != stock[2], 'the stock menu does not move'
     for seed in range(12):
         assert play(ROM, seed) == stock, f'not as the stock menu, with memory {seed}'
+def back_to_menu(colour):
+    """"Back to menu" over a game restarts the console, but the cartridge keeps its memory: the OS runs again as the
+    game's launch left it. The shelf must be the one that switching on brings, settings and all."""
+    import random
+
+    def start(before, seed):
+        seen, take = [], lambda c: seen.append((c.text(), c.picture().tobytes(), c.mem[0xc135], bytes(c.mem[0xc136:0xc139])))
+        c, noise = Shown(ROM, Card(tree(SHELF)), [A, take, RIGHT, take, LEFT, take], colour), random.Random(seed)     # A: no settings of the OS's
+        if before:
+            c.mem[:0x8000], c.mem[0xa000:0xbd00], c.mem[0xbd08] = before.mem[:0x8000], before.mem[0xa000:0xbd00], before.mem[0xbd08]
+            c.banks = {n: bytearray(b) for n, b in before.banks.items()}
+            assert c.mem[0xbd08] == 4 and c.mem[0xbc8f] == 0, 'the browser was not left to go on'
+            c.mem[0xbc86], c.mem[0xbc9a], c.mem[0x01f0] = 4, 4, 1       # in the game's folder, its launch menu gone, a game started
+        for at in (*range(0xc000, 0xde00), *range(0xff80, 0xffff)):
+            c.mem[at] = noise.randrange(256)
+        c.mem[0xbfe0:0xbff0], c.mem[0xd7d6], c.pad, c.sp = bytes(range(16)), 0xff, [], 0xdfff
+        c.run(0x0a43)
+        assert not c.keys, f'{len(c.keys)} buttons were never asked for'
+        return seen, c
+    usual, c = start(None, 0)
+    for seed in range(1, 4):
+        seen, c = start(c, seed)
+        for n, (was, now) in enumerate(zip(usual, seen)):
+            _same(now[2:], was[2:])
+            _same(now[0], was[0])
+            assert now[1] == was[1], f'picture {n} is not the same'
+
+
+def recent_games(colour):
+    """The OS's list of recent games, which it reads and adds to at every launch. It is as it was, and our code beside it
+    in part 8 is too: that is still there after "Back to menu", which doesn't load the OS again."""
+    names = [f'Recent game {n:02}.gb' for n in range(14)]
+    entries = [(name.encode() + bytes(1)).ljust(224, bytes([n + 1])) + (4096 + n).to_bytes(4, 'little') + bytes([n]) for n, name in enumerate(names)]
+    at, size = patch_screen.RECENT, 11 * 229
+    # what our code looks for in every frame of a wait, where the last two games are: line colours, a picture to show
+    entries = [entry[:106] + b'\x53' + entry[107:139] + b'\x5a' + entry[140:] for entry in entries]
+    assert at + 10 * 229 + 106 == 0xd500 and at + 9 * 229 + 139 == 0xd43c
+    launched = []
+
+    def part8(c, what, entry, keys):
+        """As the ROM calls part 8: 1 the list on the screen, 2 a launched game to add."""
+        kept, c.keys, settings, part = c.keys, keys, c.mem[SETTINGS], c.mem[0xbd08]
+        assert settings, 'our code is not running'
+        sp, regs = c.sp, dict(c.r)
+        c.sp -= 300
+        where = c.sp + 8
+        c.mem[where:where + 229] = entry
+        c.mem[where - 4:where - 1] = bytes([what]) + where.to_bytes(2, 'little')
+        c.push(where - 4)
+        c.sp -= 1
+        c.mem[c.sp] = 8
+        assert c.run(0x048f, 0xfff4), 'the list was not left'
+        assert not c.keys, f'{len(c.keys)} buttons were never asked for'
+        _same(c.mem[0xbd08], part)
+        _same((c.mem[SETTINGS], c.mem[0xd500], c.mem[0xd43c]), (settings, 0, 0))
+        error, c.keys, c.sp, c.r = c.r['e'], kept, sp, regs
+        return error
+
+    def code(c):
+        parts = {**{n: c.image[n * 0x2000:n * 0x2000 + 0x1d00] for n in range(4, 10)}, **c.banks, c.mem[0xbd08]: c.mem[0xa000:0xbd00]}
+        return [bytes(parts[n][:0x1c00]) for n in range(4, 10)]
+
+    def step(self, pc):
+        if pc == 0x1784 and self.mem[0xbd08] == 8:
+            self.mem[at:0xd690] = b'\xff' * (0xd690 - at)      # a big folder of saves, listed before the game is read
+            entry = self.word(self.sp + 2)
+            launched.append((bytes(self.mem[entry:entry + 229]), self.mem[self.sp + 4], self.mem[SETTINGS]))
+            self.r['e'] = 0
+            return self.pop()
+        if pc == 0x1959 and self.mem[0xbd08] == 8:              # and then it starts
+            launched.append('started')
+            self.r['e'] = 0
+            return self.pop()
+        return usual(self, pc)
+
+    def check(c):
+        before = code(c)
+        for entry in entries:
+            _same(part8(c, 2, entry, []), 0)
+        want = entries[:2:-1]                                   # the last 11, newest first
+        held = lambda c: _same((bytes(c.mem[at:at + size]), c.mem[SETTINGS]), (b''.join(want), 0))
+        rows = lambda c: _same([line[:17] for line in c.text() if line.startswith('Recent game')][:11], [name[:17] for name in names[:2:-1]])
+        _same(part8(c, 1, bytes(229), [held, rows, B]), 0)
+        for down in (0, 2, 10):
+            _same(part8(c, 1, bytes(229), [held, rows, *[DOWN] * down, held, A]), 0)
+            _same(launched, [(want[down], 0, c.mem[SETTINGS]), 'started'])
+            launched.clear()
+        assert code(c) == before, 'parts whose code changed: ' + str([n for n, (a, b) in enumerate(zip(code(c), before), 4) if a != b])
+
+    card = tree(SHELF)
+    card['GBCSYS']['recentlist.bin'] = bytes(4096)
+    for data in (card, tree(SHELF)):                            # and with no list yet
+        pictures = []
+        look = lambda c: pictures.append(c.picture().tobytes())
+        usual, Shown.step = Shown.step, step
+        try:
+            go(data, [look, *menu('EverDrive', colour), *[DOWN] * 5, see('Clock and tools'), A, see(['Main Menu', 'Recently Played']), check, DOWN, A,
+                      see(['Recently Played', 'Recent game 13']), B, see('Main Menu'), B, see('Tetris'), look, RIGHT, LEFT, look], colour)
+        finally:
+            Shown.step = usual
+        assert pictures[0] == pictures[1] == pictures[2], 'the shelf is not the same'
+
+
 SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
-             sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game, about_pictures_end]
+             sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game, back_to_menu, recent_games, about_pictures_end]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 
