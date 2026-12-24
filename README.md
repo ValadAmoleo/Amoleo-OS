@@ -198,7 +198,7 @@ Artwork is matched by file name, so convert a renamed game again.
 
 ## Box Art
 
-The retail box shown under **View box art**. No box scans are included. Add your games to the card first.
+The retail box shown under **View box art**, on every cartridge. The option appears only for games that have a box file on the card. No box scans are included. Add your games to the card first.
 
 ### Omega DE, GBA Pro and GBA Mini / X5
 
@@ -219,7 +219,7 @@ Box files made before 23 December 2026 have no tilt, and no 3D box on an origina
 
 ## Manuals
 
-No manuals are included. Put each booklet's pages in a folder, named in reading order (`01.jpg`, `02.jpg` and so on).
+The booklet shown under **Read manual**, on every cartridge. The option appears only for games that have a manual file on the card. No manuals are included. Put each booklet's pages in a folder, named in reading order (`01.jpg`, `02.jpg` and so on).
 
 ### Omega DE, GBA Pro and GBA Mini / X5
 
