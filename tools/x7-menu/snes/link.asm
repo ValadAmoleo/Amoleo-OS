@@ -49,12 +49,12 @@ our_turn:
     xor a
     ret
 wants_what:
-    ld a,b                      ; the same on both pads: the buttons themselves, held on from a screen of text. But 0101 is a
-    cp c                        ; game, and 8080 starts one
+    ld a,b                      ; the same on both pads: the buttons themselves, held on from a screen of text. But 0 and 0101 are
+    cp c                        ; games, and 8080 starts one
     jr nz,wants_more
-    dec a
-    jr z,wants_more
-    cp $7f
+    cp 2
+    jr c,wants_more
+    cp $80
     jr nz,serve
 wants_more:
     ld a,b

@@ -8,7 +8,8 @@ CHANGES = (
     ('waited', 'push de\n ld c,6\n call far9\n pop de', 'ld c,19\n call far6\n ret'),        # and an A of its own
     ('about_game', 'ld b,12', 'ld b,PART_SECTORS'),
     ('help_placed', 'ld de,$c299\n ld a,20', 'jp tilt_show'),
-    ('view_run', 'cp 2\n jr c,to_view', 'cp 2\n ret c\n nop'),    # the box and manual are not for this yet
+    ('to_view', 'call hash_game', 'ret'),                          # the box and manual are not for this yet
+    ('wait_frame', 'ld a,[$c135]', 'jp $09c1'),                   # no colours, title or dot to keep up
     ('way', 'db "X7  "', 'db "SNES"'),
     ('way_here', 'call dir_look', 'call dir_look'),                # sgb_screen.py has it look elsewhere too
     ('on_way', 'db 0,2,0,0,0', 'db 0,2,0,0,0'),                    # so it finds the folder again
@@ -72,6 +73,16 @@ snes_letter:
     cp e
     jr nz,snes_letter
     jp $09cc
+snes_go:                        ; the game is in place: 255 letters of help stand for that
+    ld a,$ff
+    ldh [$c1],a
+    call $09cc
+    ld b,12
+snes_seen:
+    call $09c1
+    dec b
+    jr nz,snes_seen
+    ret
 snes_head:
     ld l,4
     ld d,b
@@ -123,4 +134,5 @@ def changes(patched, symbols, at_of, sectors):
     code = assemble(FLUSH, symbols['store_first'], {**symbols, **found})[0]
     assert len(code) <= 97 and code[0] == 0xd5, f'{len(code)} bytes'
     there.append((4, symbols['store_first'], code))
+    there.append((4, 0x1a89, assemble('call snes_go\n nop\n nop\n nop\n nop\n nop\n nop', 0x1a89, found)[0]))      # as sgb_screen.py's
     return there, back

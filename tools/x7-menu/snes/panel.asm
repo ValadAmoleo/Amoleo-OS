@@ -44,6 +44,7 @@ chosen_was = $d2
 lines = $d4
 repeat = $d6
 closing = $d8
+blink = $da                     ; another panel comes where one is: not seen until it is all there
 
 org $7e8000
 more:
@@ -85,6 +86,16 @@ may_have_text:
     bne no_text
     lda.l $7f0006,x
     sta.b text_seq
+    cmp #$ff00
+    bcc is_text
+    inc.b panel_shut            ; a game chosen there starts
+    lda #$ffff
+    sta $6004
+    stz.b speed
+    lda #2
+    sta.b mode
+    bra no_text
+is_text:
     ldy #TEXT-$7e0000
     lda #511
     phb
@@ -426,6 +437,8 @@ same_line:
     bra lay_it
 all_new:
     inc.b whole_new
+    lda.b panel_on
+    sta.b blink
     lda #0
     sta.b y_at
     lda.b down
@@ -1232,6 +1245,7 @@ send_map:
     .a16
     .i16
     stz.b panel_up
+    stz.b blink
     lda #$6c00
     sta $2116
     ldx #BGMAP
@@ -1557,27 +1571,7 @@ text_lit:
     rts
 still_ours:
     lda.b pad
-    and #$0f00                  ; the four ways, again and again after a while
-    beq no_way
-    inc.b repeat
-    lda.b repeat
-    cmp #24
-    bcc ways_down
-    and #7
-    cmp #4
-    bcs ways_down
-no_way:
-    lda.b pad
-    and #$0f00
-    bne ways_up
-    stz.b repeat
-ways_up:
-    lda #0
-    bra ways_are
-ways_down:
-    lda.b pad
-    and #$0f00
-ways_are:
+    and #$0f00                  ; the four ways
     xba                         ; right, left, down, up: the Game Boy's last two are the other way round
     tax
     lda.l gb_ways,x

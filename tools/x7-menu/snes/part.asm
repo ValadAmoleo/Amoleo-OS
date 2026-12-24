@@ -33,10 +33,16 @@ running:
     call browser
     ld a,[$bc9a]
     ld b,a
+    ld a,[$bcbf]
+    ld c,a
     call browser_out
+    ld e,1
     ld a,b
     cp 4
-    jr z,going
+    jr nz,again
+    dec c
+    ret z                       ; on the way to the launch menu: `snes_go` says when that starts one
+    jr going
 again:
     xor a
     ld [button],a

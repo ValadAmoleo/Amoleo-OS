@@ -1,6 +1,6 @@
 """The SNES's end of the SNES version's link, for check_screen.py's simulator: what shelf.asm asks for, and checks of what
 comes. shelf.asm itself only runs in a SNES emulator (see the README)."""
-HELLO, SHELF, GOING, LET_GO = 0x5aa5, 0x7012, 0x7013, 0xffff
+HELLO, SHELF, GOING, TEXT, LEAVE, LET_GO = 0x5aa5, 0x7012, 0x7013, 0x7015, 0x701a, 0xffff
 
 
 class Snes:                                 # goes before sgb_sim's Sgb
@@ -23,6 +23,9 @@ class Snes:                                 # goes before sgb_sim's Sgb
             port = self.mem_port
             return 0xf0 | (0xf - self.pad_at if port == 0x30 else pad & 15 if port == 0x20 else pad >> 4)
         return super().read(a)
+
+    def has_pads(self):
+        return self.pads is not None
 
     mem_port = 0x30
 
@@ -75,6 +78,36 @@ class Snes:                                 # goes before sgb_sim's Sgb
         """Ask for something the menu does, let go, and wait for what it says then."""
         yield from self.ask(wanted)
         return (yield from self.expect(then, LET_GO))
+
+
+    def screen(self, seen, frames=600, after=None):
+        """Until there is a screen of text with these words in it: (its 18 rows, the rows that are lit, the help line)."""
+        self.pads, words = LET_GO, None
+        for _ in range(frames):
+            yield
+            block = bytes(self.vram[0][:512])       # tiles 0 to 31, the first 32 of the map
+            if block[6] != after and block[:4] == b'AO' + TEXT.to_bytes(2, 'little') and int.from_bytes(block[4:6], 'little') == sum(block[6:11]) + sum(block[16:376]):
+                assert (self.rows_sent() or b'')[:512] == block, 'it is not on the screen'
+                rows = [block[16 + n * 20:36 + n * 20] for n in range(18)]
+                words = [bytes(c & 127 for c in row).decode('latin-1') for row in rows]
+                help_line = block[384:384 + block[7]].decode()
+                if all(any(part in row for row in words) for part in seen):
+                    return words, [n for n, row in enumerate(rows) if row[1] & 128], help_line
+        raise AssertionError(f'no {seen}, but {words}')
+
+    def press(self, button, *seen):
+        """A button (as the OS has them: 1 A, 2 B, 4 Select, 8 Start, 16 right, left, up, down) on both pads, for some frames."""
+        raw = (button & 15) << 4 | button >> 4
+        for _ in range(6):                          # the OS waits for all to be let go first
+            yield
+        self.pads, before = 0xffff ^ raw * 0x101, self.vram[0][6]
+        for _ in range(6):
+            yield
+        self.pads = LET_GO
+        for _ in range(6):
+            yield
+        if seen:
+            return (yield from self.screen(seen, after=before))
 
 
 class Finished(Exception):

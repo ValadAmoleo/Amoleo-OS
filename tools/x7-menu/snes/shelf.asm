@@ -97,6 +97,7 @@ up_row = $9a                    ; those lines, eight at a time
 up_end = $9c
 panel_shut = $9e                ; it is to go
 settings_was = $a0              ; c136 and c137 as they last came
+is_up = $dc                     ; the game has started
 look = $a2                      ; the theme's colours are to be sent
 GAP = 14                        ; columns from a cartridge to the next
 STORE = $2000                   ; the slots' blocks in bank 7f: here and each $2000 after
@@ -853,18 +854,24 @@ nmi:
     sta $2110
     xba
     sta $2110
-    lda.b mode                  ; only the picked one while it goes in
-    beq all_seen
-    lda #2
-all_seen:
-    sta $212e
-    lda.b mode                  ; and no title
-    beq with_words
-    lda #$03
-    bra seen
-with_words:
-    lda #$07
+    ldx #$0700                  ; all is seen
+    lda.b panel_up
+    beq panel_whole
+    lda.b blink
+    beq panel_whole
+    ldx #$0300
+panel_whole:
+    lda.b mode
+    beq seen
+    cmp #8
+    bcs seen
+    ldx #$0302                  ; but only the picked one while it goes in, and no title
 seen:
+    rep #$20
+    txa
+    sep #$20
+    sta $212e
+    xba
     sta $212c
     lda.b console
     asl
@@ -1588,6 +1595,8 @@ nothing:
 sink_mode:
     .a16
     .i16
+    jsr game_there
+    .a16
     inc.b speed
     lda.b speed
     lsr
@@ -1610,14 +1619,10 @@ wait_mode:                      ; for the Game Boy to start: the first of the si
     .a16
     .i16
     inc.b speed
-    lda $6002
-    lsr
-    bcc no_packet
-    lda $7000
-    and #$00ff
-    cmp #$00f1
-    beq game_is_up
-no_packet:
+    jsr game_there
+    .a16
+    lda.b is_up
+    bne game_is_up
     lda.b speed                 ; or it can't be started, and B goes back to the start
     cmp #300
     bcc still_waiting
@@ -1627,6 +1632,18 @@ game_is_up:
     ldx #6
     stx.b mode
 still_waiting:
+    rts
+game_there:                     ; it can start before its cartridge is in
+    .a16
+    lda $6002
+    lsr
+    bcc no_packet
+    lda $7000
+    and #$00ff
+    cmp #$00f1
+    bne no_packet
+    inc.b is_up
+no_packet:
     rts
 leave_mode:                     ; dark, then as if the SNES's Reset had been pressed
     .a16
