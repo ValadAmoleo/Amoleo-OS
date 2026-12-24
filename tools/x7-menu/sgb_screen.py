@@ -520,6 +520,7 @@ CHANGES = (
     ('rise', 'call stop_greys', None, 'call sgb_rise'), ('grey_move', 'call flush', None, 'call sgb_move'),
     ('grey_put', 0, 'ldh [$47],a\n ret', 'jp sgb_paper'),
     ('way', 24, 'db "X7 "', 'db "SGB"'), ('way_here', 'call dir_look', None, 'call sgb_folder'),
+    ('loading_again', 'ld a,3', None, 'ld a,6'), ('load_words', 'ld de,$c145+220', None, 'ld de,$c145+280'),    # as the ring
     ('plain_centre', 'ld hl,$9825', None, 'ld hl,$9885'),
     ('start_look', 'ldh a,[$47]', None, 'ld a,$23'),         # Standard, whatever sgb.asm has set
 )

@@ -770,7 +770,7 @@ class Loaded(Exception):
     """Far enough: a game is starting."""
 
 
-def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A), title='', part=True):
+def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A), title='', part=True, shelf=None, loading=False):
     """The console as the OS leaves it to the game. From where it has loaded it: the game here is too small for that."""
     kind = 'ShownSgb' if sgb else 'Shown'
     whole = globals()[kind]
@@ -778,7 +778,12 @@ def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A), title='
 
     class Started(whole):
         def step(self, pc):
-            if pc == 0x09cc and any('Loading' in line for line in self.text()):
+            if pc == 0x09cc and not left and any('Loading' in line for line in self.text()):
+                if loading and len([line for line in self.text() if line.strip()]) == 1:
+                    return super().step(pc)     # the name comes next
+                if loading:
+                    left.append(self)
+                    raise Loaded
                 if not sgb:
                     return 0x1a89
                 self.after, self.sp = self.sp, self.sp - 2          # the call at 197d, and what it goes to
@@ -796,7 +801,7 @@ def game_started(colour, sgb=False, first=(RIGHT, see('Wario Land'), A), title='
             return super().step(pc)
     globals()[kind] = Started
     try:
-        go(tree(SHELF, sgb=sgb), list(first), colour, sgb=sgb)
+        go(tree(shelf or SHELF, sgb=sgb), list(first), colour, sgb=sgb)
     except Loaded:
         pass
     finally:
@@ -1849,6 +1854,27 @@ def held_or_not(colour):
     go(data, [SELECT, see(['Favourites', 'None yet'], 'Go to')], colour, [4] * 60)
 
 
+def loading(colour):
+    """The ring is clear of the words on the loading screen, also of a long name, and so on an SGB."""
+    long = 'The Quite Extraordinarily Long Adventures of Somebody'
+    for sgb in (False, True)[:1 if colour else 2]:
+        for game in ('Wario Land', long):
+            c = game_started(colour, sgb=sgb, first=(see(game[:12]), A), shelf={'GB': {'A': [game]}}, loading=True)
+            _same(' '.join(line.strip() for line in c.text() if line.strip()), 'Loading... ' + game)
+            assert c.run(0x09cc)
+            screen = lambda: [bytes(c.vram[0][0x1800 + n * 32:][:20]) for n in range(18)]      # not the buffer: an SGB's differs
+            before = screen()
+            rows = [n for n, line in enumerate(c.text()) if line.strip()]
+            c.mem[0xd690] = 1
+            for _ in range(8):
+                c.r['c'] = 1
+                assert c.run(SYM['far9'])
+            after = screen()
+            ring = [n for n in range(18) if after[n] != before[n]]
+            _same(ring, list(range(ring[0], ring[0] + 4)))
+            assert rows[0] < ring[0] and ring[-1] < rows[1], f'words on {rows}, the ring on {ring}'
+
+
 def starting(colour):
     """A starts the game: the cartridge goes, and the loading screen names it."""
     class Loaded(Exception):
@@ -2000,7 +2026,7 @@ def in_game(colour):
     for seed in range(12):
         assert play(ROM, seed) == stock, f'not as the stock menu, with memory {seed}'
 SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
-             sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game, about_pictures_end]
+             sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, loading, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game, about_pictures_end]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'
 
