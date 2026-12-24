@@ -307,9 +307,13 @@ def label_mask(size):
     return mask
 
 
-def compose(platform: str, title: str, label: Image.Image | None, shell: Shell, fit='cover', *, skeuomorphic=True) -> tuple[Image.Image, Image.Image]:
+def compose(platform: str, title: str, label: Image.Image | None, shell: Shell, fit='cover', *, skeuomorphic=True, width=None) -> tuple[Image.Image, Image.Image]:
     shape = shape_for(platform, shell)
     native, panel, small = SPECS[shape]
+    part = 1 / 3                                # of the drawing's size; `width`: another, for a bigger screen
+    if width:
+        part = width / native[0]
+        small = width, round(native[1] * part)
     clear = shell.finish != 'solid'
     # Colour the plastic beneath the entire label too. Slot's rectangular grey
     # well was exposed when our sticker mask rounded its corners.
@@ -329,14 +333,14 @@ def compose(platform: str, title: str, label: Image.Image | None, shell: Shell, 
         back.alpha_composite(face)
         face = back
     face = face.resize(small, Image.Resampling.LANCZOS)
-    final_size=(round(panel[2]/3),round(panel[3]/3))
+    final_size=(round(panel[2]*part),round(panel[3]*part))
     if label is None or str(label.info.get('slot-label','')).startswith('text '):
         label = generated_label(title, final_size)
     else:
         label = ImageOps.exif_transpose(label).convert('RGBA')
         # Discard about one final GBA pixel of scan edge before fitting.
-        border_x=max(1,round(label.width/(panel[2]/3)))
-        border_y=max(1,round(label.height/(panel[3]/3)))
+        border_x=max(1,round(label.width/(panel[2]*part)))
+        border_y=max(1,round(label.height/(panel[3]*part)))
         if label.width>2*border_x and label.height>2*border_y:
             label=label.crop((border_x,border_y,label.width-border_x,label.height-border_y))
         if needs_own_label(shape, label):
@@ -351,7 +355,7 @@ def compose(platform: str, title: str, label: Image.Image | None, shell: Shell, 
     paper = Image.new('RGBA', final_size, '#e9e4d8')
     paper.alpha_composite(label)
     paper.putalpha(label_mask(final_size))
-    face.alpha_composite(paper, (round(panel[0]/3),round(panel[1]/3)))
+    face.alpha_composite(paper, (round(panel[0]*part),round(panel[1]*part)))
     return face, paper
 
 

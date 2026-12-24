@@ -1,0 +1,1417 @@
+; The shelf, drawn by the SNES itself: 65816 code for a Super Game Boy, sent there by the menu (DATA_TRN to
+; 7e:b000, then JUMP) in place of the SGB's own program. It has the whole screen, its colours and all of the pad.
+; The Game Boy stays the one with the card. The two talk like this:
+;   SNES to Game Boy: 16 bits, what is wanted, as the buttons of pads 1 and 2 (6004, 6005), until it has it.
+;   Game Boy to SNES: 5120 bytes, as the first 16 rows of tiles of its picture, for as long as nothing else is wanted:
+;     0 "AO", 2 what this is, 4 a word that makes all the words add up to 0, 6 how many games, 8 which one is picked,
+;     16 sixteen colours, 48 words (64 bytes, 0 after the last), 112 zeros, 128 156 tiles, 12 across and 13 down.
+; What is wanted: 0 and up a game of the shelf, $8000 more to start it; the rest below.
+; `nmi` does everything seen, in the time between frames. The rest of the time is for taking rows (`take`), which
+; the SGB's chip keeps for three rows' time only; a missed one is taken from the next frame.
+WANT_ONE = $7000                ; the two consoles, 26 tiles by 6, and the letters
+WANT_TWO = $7001
+WANT_LETTERS = $7002
+WANT_BEFORE = $7010             ; the shelf before or after, and its first game's place
+WANT_AFTER = $7011
+WANT_SHELF = $7012              ; the shelf it is on
+WANT_NOTHING = $7fff
+HELLO = $5aa5
+
+; the direct page, at 1e00
+last = $00                      ; what 6000 said
+expect = $01                    ; the row to come
+dest = $02                      ; where the block goes, in bank 7f
+asked = $04
+got = $06                       ; where a block is that is whole, and 1 more; nmi puts it back to 0
+source = $08                    ; words to draw, bank 7f
+strip = $0a                     ; where, bank 7e
+x_at = $0c
+column = $0e
+factor = $10
+t0 = $12
+t1 = $14
+t2 = $16
+title_for = $18                 ; the game the title is of
+title_state = $1a               ; 0 nothing to do, 1 to be drawn, 2 to be sent
+name_state = $1c
+; nmi's own
+slot_want = $20                 ; five words each
+slot_state = $2a                ; 0 wanted, 1 here, 2 half sent, 3 sent, 4 on the shelf
+slot_column = $34
+slot_clear = $3e                ; the column to be cleared, or -1
+games = $48
+game = $4a
+slot = $4c                      ; twice its number
+at_column = $4e
+offset = $50                    ; how far there is to go, in pixels
+asking = $52                    ; the slot asked for, -1 none, -2 a shelf
+shelf_wanted = $54
+clear_all = $56
+pad = $58
+pad_new = $5a
+held_for = $5c
+mode = $5e                      ; 0 the shelf, 2 going in, 4 waiting, 6 coming out, 8 off to the Game Boy
+sunk = $60
+speed = $62
+bright = $64
+theme = $66
+console = $68
+n0 = $6a
+n1 = $6c
+n2 = $6e
+frames = $70
+n3 = $72                         ; not nmi's: where the block being added up is
+GAP = 14                        ; columns from a cartridge to the next
+FIRST_COLOURS = $2100           ; the slots' palettes, 2 to 6
+STORE = $2000                   ; the slots' blocks in bank 7f: here and each $2000 after
+LETTERS = $d000                 ; bank 7f
+TITLE = $c000                   ; bank 7e
+NAME = $c400
+
+    .a8
+    .i16
+start:
+    sei
+    clc
+    xce
+    rep #$38
+    ldx #$1dff
+    txs
+    lda #$1e00
+    tcd
+    sep #$20
+    lda #0
+    pha
+    plb
+    stz $4200
+    stz $420c
+    lda #$80
+    sta $2100
+    lda #$91                    ; two pads, the Game Boy running at its usual speed
+    sta $6003
+    lda #<HELLO
+    sta $6004
+    lda #>HELLO
+    sta $6005
+    ldx #$fe                    ; the direct page
+wipe:
+    stz.b 0,x
+    dex
+    bpl wipe
+    ldx #0                      ; the picture's registers: 0, twice over for those that take two
+wipe_registers:
+    stz $2101,x
+    stz $2101,x
+    inx
+    cpx #$33
+    bne wipe_registers
+    ldx #0
+registers:
+    rep #$20
+    lda.l settings,x            ; which, and what
+    inx
+    inx
+    tay
+    and #$00ff
+    beq registers_set
+    phx
+    tax
+    tya
+    xba
+    sep #$20
+    sta $2100,x
+    plx
+    bra registers
+registers_set:
+    sep #$20
+    ldx #0                      ; all of video memory 0
+    stx $2116
+    lda #$80
+    sta $2115
+    ldx #$1809                  ; words, and always the same one
+    stx $4300
+    ldx #zero-$7e0000
+    stx $4302
+    lda #^zero
+    sta $4304
+    ldx #0
+    stx $4305
+    lda #1
+    sta $420b
+    stz $2121
+    ldx #512
+wipe_colours:
+    stz $2122
+    dex
+    bne wipe_colours
+    lda #1                      ; the letters' colour
+    jsr set_theme
+    ldx #8                      ; long enough for the Game Boy to see the hello
+hello:
+    jsr next_frame
+    dex
+    bne hello
+    rep #$20
+    lda #WANT_LETTERS
+    ldx #0
+    jsr fetch
+    .a16
+    ldx #128                    ; out of the way of the rest
+    ldy #LETTERS
+    lda #1151
+    phb
+    mvn $7f,$7f
+    plb
+    lda #WANT_ONE
+    jsr fetch
+    .a16
+    lda #$4000
+    ldx #$7100                  ; the first one's palette is 7
+    jsr put_console
+    .a16
+    lda #WANT_TWO
+    jsr fetch
+    .a16
+    lda #$4a00
+    ldx #$1100
+    jsr put_console
+    .a16
+    lda #$6000                  ; the consoles' maps
+    ldx #$1c01
+    jsr console_map
+    .a16
+    lda #$6400
+    ldx #$04a1
+    jsr console_map
+    .a16
+    lda #$6800                  ; the words' layer: a clear tile all over
+    sta $2116
+    lda #$2100
+    ldy #1024
+no_words:
+    sta $2118
+    dey
+    bne no_words
+    lda #$6a40                  ; the title's 64 tiles, then the shelf's name's
+    ldx #$2080
+    jsr words_map
+    .a16
+    lda #$6820
+    ldx #$20c0
+    jsr words_map
+    .a16
+    lda #WANT_SHELF
+    jsr fetch
+    .a16
+    jsr new_shelf
+    .a16
+    lda #WANT_NOTHING
+    sta.b asked
+    stz.b got
+    sep #$20
+    lda $4210
+    lda #$81
+    sta $4200
+
+take:                           ; for ever: the rows of the Game Boy's picture as they come
+    .a8
+    .i16
+    ldx.b got
+    bne no_row
+    lda $6000
+    cmp $6000
+    bne take
+    cmp.b last
+    beq no_row
+    jsr row
+    bra take
+no_row:
+    lda.b title_state
+    cmp #1
+    beq draw_title
+    lda.b name_state
+    cmp #1
+    bne take
+    rep #$20
+    lda #$0030                  ; the shelf's name is still where it came
+    sta.b source
+    lda #NAME
+    jsr words
+    .a8
+    lda #2
+    sta.b name_state
+    bra take
+draw_title:
+    rep #$20
+    lda.b slot
+    xba
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc #STORE+48
+    sta.b source
+    lda #TITLE
+    jsr words
+    .a8
+    lda #2
+    sta.b title_state
+    bra take
+
+row:                            ; a = what 6000 says now: the row before is whole
+    .a8
+    .i16
+    xba
+    lda.b last
+    xba
+    sta.b last
+    xba
+    pha
+    and #3
+    sta $6001
+    pla
+    lsr
+    lsr
+    lsr
+    beq first_row
+    cmp.b expect
+    beq wanted_row
+    stz.b expect
+    rts
+first_row:
+    stz.b expect
+wanted_row:
+    rep #$20
+    and #$00ff
+    asl
+    tax
+    lda.l row_at,x
+    clc
+    adc.b dest
+    sta $2181
+    lda #$8008                  ; from one place to 2180
+    sta $4310
+    lda #$7800
+    sta $4312
+    lda #320
+    sta $4315
+    sep #$20
+    lda #1
+    sta $2183
+    stz $4314
+    lda #2
+    sta $420b
+    lda.b expect
+    inc
+    sta.b expect
+    cmp #16
+    beq whole
+    rts
+whole:
+    stz.b expect
+    ldx.b dest
+    stx.b n3
+    rep #$20
+    lda.l $7f0000,x
+    cmp #$4f41                  ; "AO"
+    bne not_it
+    lda.l $7f0002,x
+    cmp.b asked
+    bne not_it
+    phb
+    pea $7f7f
+    plb
+    plb
+    lda #0
+    ldy #320
+add_up:                         ; eight words at a time
+    clc
+    adc 0,x
+    clc
+    adc 2,x
+    clc
+    adc 4,x
+    clc
+    adc 6,x
+    clc
+    adc 8,x
+    clc
+    adc 10,x
+    clc
+    adc 12,x
+    clc
+    adc 14,x
+    pha
+    txa
+    clc
+    adc #16
+    tax
+    pla
+    dey
+    bne add_up
+    plb
+    cmp #0
+    bne not_it
+    ldx.b n3
+    inx
+    stx.b got
+not_it:
+    sep #$20
+    lda $6000                   ; that took a while
+    sta.b last
+    rts
+row_at:
+    dw 0,320,640,960,1280,1600,1920,2240,2560,2880,3200,3520,3840,4160,4480,4800
+
+ask:                            ; for a
+    .a16
+    .i16
+    sta.b asked
+    sep #$20
+    sta $6004
+    xba
+    sta $6005
+    rep #$20
+    rts
+
+fetch:                          ; a, to 7f:0000, and wait for it: only while nothing else runs
+    .a16
+    .i16
+    stz.b dest
+    stz.b got
+    jsr ask
+    .a16
+    sep #$20
+fetching:
+    lda $6000
+    cmp $6000
+    bne fetching
+    cmp.b last
+    beq fetching
+    jsr row
+    .a8
+    lda.b got
+    beq fetching
+    rep #$20
+    rts
+
+next_frame:
+    .a8
+    lda $4212
+    bmi next_frame
+in_picture:
+    lda $4212
+    bpl in_picture
+    rts
+
+put_console:                    ; from 7f:0000: a = its tiles, x = $100 times its first colour
+    .a16
+    .i16
+    clc
+    adc #16                     ; tile 0 is clear
+    sta $2116
+    phx
+    lda #128
+    ldy #4992
+    jsr to_tiles
+    .a16
+    pla
+    sep #$20
+    xba
+    sta $2121
+    rep #$20
+    ldx #16
+    jmp to_colours
+
+to_tiles:                       ; y bytes from a in bank 7f to video memory
+    .a16
+    .i16
+    sta $4302
+    sty $4305
+    lda #$1801
+    sta $4300
+    sep #$20
+    lda #$7f
+    sta $4304
+    lda #$80
+    sta $2115
+    lda #1
+    sta $420b
+    rep #$20
+    rts
+to_colours:                     ; 32 bytes from x in bank 7f
+    .a16
+    .i16
+    stx $4302
+    lda #32
+    sta $4305
+    lda #$2200
+    sta $4300
+    sep #$20
+    lda #$7f
+    sta $4304
+    lda #1
+    sta $420b
+    rep #$20
+    rts
+
+console_map:                    ; a = the map, x = the first tile
+    .a16
+    .i16
+    clc
+    adc #$02c3                  ; row 22, column 3
+    sta.b n0
+    ldy #6
+console_row:
+    lda.b n0
+    sta $2116
+    clc
+    adc #32
+    sta.b n0
+    lda #26
+    sta.b n1
+console_cell:
+    stx $2118
+    inx
+    dec.b n1
+    bne console_cell
+    dey
+    bne console_row
+    rts
+words_map:                      ; a = where, x = the first of 64 tiles
+    .a16
+    .i16
+    sta $2116
+    ldy #64
+words_cell:
+    stx $2118
+    inx
+    dey
+    bne words_cell
+    rts
+
+new_shelf:                      ; its block is at 7f:0000
+    .a16
+    .i16
+    lda.l $7f0006
+    sta.b games
+    lda.l $7f0008
+    sta.b game
+    stz.b slot
+    stz.b at_column
+    stz.b offset
+    lda #1
+    sta.b clear_all
+    sta.b name_state
+    lda #-1
+    sta.b title_for
+    sta.b asking
+    ldx #8
+new_slot:
+    lda #-1
+    sta.b slot_clear,x
+    lda.l steps,x
+    jsr assign
+    .a16
+    dex
+    dex
+    bpl new_slot
+    rts
+steps:                          ; from the one picked, for slots 0 to 4
+    dw 0,1,2,-2,-1
+
+assign:                         ; slot x is for the game a from the one picked, which is at at_column
+    .a16
+    .i16
+    sta.b n0
+    stz.b slot_state,x
+    asl                         ; 14 times
+    sta.b n1
+    asl
+    asl
+    asl
+    sec
+    sbc.b n1
+    clc
+    adc.b at_column
+    and #63
+    sta.b slot_column,x
+    lda.b games
+    beq no_game
+    cmp #2
+    bcs two_games
+    lda.b n0
+    bne no_game
+two_games:
+    lda.b game
+    clc
+    adc.b n0
+game_low:
+    bpl game_high
+    clc
+    adc.b games
+    bra game_low
+game_high:
+    cmp.b games
+    bcc has_game
+    sbc.b games
+    bra game_high
+has_game:
+    sta.b slot_want,x
+    rts
+no_game:
+    lda #-1
+    sta.b slot_want,x
+    lda #5
+    sta.b slot_state,x
+    rts
+
+; ---- the words, six pixels a letter, in the middle of 256
+words:                          ; at 7f:source, to 7e:a; back with a of 8 bits
+    .a16
+    .i16
+    sta.b strip
+    tax
+    ldy #512
+    lda #0
+wipe_words:
+    sta.l $7e0000,x
+    inx
+    inx
+    dey
+    bne wipe_words
+    phb
+    pea $7f7f
+    plb
+    plb
+    ldy #0
+    sep #$20
+how_long:
+    lda (source),y
+    beq end_of_words
+    iny
+    cpy #42
+    bne how_long
+end_of_words:
+    rep #$20
+    tya                         ; 128 less 3 for each
+    asl
+    clc
+    sty.b t0
+    adc.b t0
+    eor #$ffff
+    adc #129
+    sta.b x_at
+    ldy #0
+letter:
+    lda (source),y
+    and #$00ff
+    beq words_done
+    cpy #42
+    beq words_done
+    phy
+    sec
+    sbc #32
+    asl                         ; 12 bytes a letter
+    asl
+    sta.b t0
+    asl
+    adc.b t0
+    adc #LETTERS
+    tay
+    lda.b x_at                  ; 16 bytes a tile
+    and #$01f8
+    asl
+    adc.b strip
+    tax
+    lda.b x_at
+    and #7
+    sta.b t1
+    lda.b x_at
+    adc #6
+    sta.b x_at
+    phx
+    ldx.b t1
+    lda.l powers,x
+    plx
+    sep #$20
+    sta.l $004202
+    lda #2                      ; from the third line of the first row of tiles
+    sta.b t0
+    inx
+    inx
+    inx
+    inx
+    lda #12
+    sta.b t2
+letter_line:
+    lda 0,y
+    iny
+    asl
+    sta.l $004203
+    inc.b t0
+    nop
+    nop
+    lda.l $004217
+    ora.l $7e0000,x
+    sta.l $7e0000,x
+    lda.l $004216
+    ora.l $7e0010,x
+    sta.l $7e0010,x
+    inx
+    inx
+    lda.b t0
+    cmp #8
+    bne same_tiles
+    rep #$20                    ; on to the row below
+    txa
+    clc
+    adc #496
+    tax
+    sep #$20
+same_tiles:
+    dec.b t2
+    bne letter_line
+    rep #$20
+    ply
+    iny
+    bra letter
+words_done:
+    plb
+    sep #$20
+    rts
+powers:
+    db 128,64,32,16,8,4,2,1
+
+set_theme:                      ; a = which, 8 bits: the letters' colour
+    .a8
+    .i16
+    rep #$20
+    and #$00ff
+    asl
+    tax
+    lda.l theme_ink,x
+    sep #$20
+    pha
+    lda #1
+    sta $2121
+    pla
+    sta $2122
+    xba
+    sta $2122
+    rts
+theme_ink:                      ; none, then Dark, Amber, Blue and Pink as in screen.asm
+    dw 0,$7fff,$1adf,$7ecd,$6a7f
+
+; ---- between frames
+nmi:
+    rep #$30
+    .a16
+    .i16
+    pha
+    phx
+    phy
+    phb
+    phd
+    lda #$1e00
+    tcd
+    sep #$20
+    lda #0
+    pha
+    plb
+    lda $4210
+    rep #$20                    ; where the shelf is: the picked one is at column 10
+    lda.b at_column
+    asl
+    asl
+    asl
+    clc
+    adc.b offset
+    sec
+    sbc #80
+    sep #$20
+    sta $210f
+    xba
+    sta $210f
+    rep #$20
+    lda #0
+    sec
+    sbc.b sunk
+    sep #$20
+    sta $2110
+    xba
+    sta $2110
+    lda.b mode                  ; only the picked one while it goes in
+    beq all_seen
+    lda #2
+all_seen:
+    sta $212e
+    lda.b console
+    beq is_one
+    lda #4
+is_one:
+    ora #$60
+    sta $2107
+    lda.b bright
+    sta $2100
+    rep #$20
+    jsr job
+    .a16
+    jsr answers
+    .a16
+    jsr think
+    .a16
+    inc.b frames
+    rep #$30
+    pld
+    plb
+    ply
+    plx
+    pla
+    rti
+
+job:                            ; one thing for video memory a frame, the most seen first
+    .a16
+    .i16
+    lda.b clear_all
+    beq no_clear_all
+    stz.b clear_all
+    lda #$7000
+    sta $2116
+    lda #$1809
+    sta $4300
+    lda #zero-$7e0000
+    sta $4302
+    lda #4096
+    sta $4305
+    sep #$20
+    lda #^zero
+    sta $4304
+    lda #$80
+    sta $2115
+    lda #1
+    sta $420b
+    rep #$20
+    rts
+no_clear_all:
+    ldx #8
+any_clear:
+    lda.b slot_clear,x
+    bmi not_clear
+    pha
+    lda #-1
+    sta.b slot_clear,x
+    pla
+    ldx #0
+    ldy #0
+    jmp put_map
+not_clear:
+    dex
+    dex
+    bpl any_clear
+    lda.b title_state
+    cmp #2
+    bne no_title
+    stz.b title_state
+    lda #TITLE
+    ldx #$5400
+    bra send_words
+no_title:
+    lda.b name_state
+    cmp #2
+    bne no_name
+    stz.b name_state
+    lda #NAME
+    ldx #$5600
+send_words:
+    stx $2116
+    sta $4302
+    lda #1024
+    sta $4305
+    lda #$1801
+    sta $4300
+    sep #$20
+    lda #$7e
+    sta $4304
+    lda #$80
+    sta $2115
+    lda #1
+    sta $420b
+    rep #$20
+    rts
+no_name:
+    ldy #0                      ; the picked one first
+any_slot:
+    jsr slot_near
+    .a16
+    lda.b slot_state,x
+    beq not_this
+    cmp #4
+    bcs not_this
+    cmp #3
+    bne half
+    cpy #6                      ; only the three in the middle
+    bcs not_this
+    jmp to_shelf
+half:
+    pha                         ; half its tiles
+    inc.b slot_state,x
+    lda.l slot_tiles,x
+    sta.b n0
+    txa
+    xba
+    asl
+    asl
+    asl
+    asl
+    adc #STORE+128
+    sta.b n1
+    pla
+    dec
+    beq first_half
+    lda.b n0
+    clc
+    adc #1248
+    sta.b n0
+    lda.b n1
+    adc #2496
+    sta.b n1
+first_half:
+    lda.b n0
+    sta $2116
+    lda.b n1
+    ldy #2496
+    jmp to_tiles
+not_this:
+    iny
+    iny
+    cpy #10
+    bne any_slot
+    rts
+to_shelf:
+    inc.b slot_state,x
+    phx
+    txa                         ; its colours
+    asl
+    asl
+    asl
+    adc #32
+    sep #$20
+    sta $2121
+    rep #$20
+    txa
+    xba
+    asl
+    asl
+    asl
+    asl
+    adc #STORE+16
+    tax
+    jsr to_colours
+    .a16
+    plx
+    lda.b slot_column,x
+    pha
+    lda.l slot_first,x
+    ldy #1
+    tax
+    pla
+put_map:                        ; tiles from x, y apart, or clear ones: at column a
+    .a16
+    .i16
+    sta.b n0
+    sty.b n2
+    sep #$20
+    lda #$81                    ; down the columns
+    sta $2115
+    rep #$20
+    lda #12
+    sta.b n1
+map_column:
+    lda.b n0
+    and #31
+    ora #$7080                  ; from row 4
+    pha
+    lda.b n0
+    and #32
+    beq near_half
+    pla
+    clc
+    adc #$400
+    bra far_half
+near_half:
+    pla
+far_half:
+    sta $2116
+    inc.b n0
+    txa
+    cpy #0
+    beq clear_column
+    ldy #13
+map_cell:
+    sta $2118
+    clc
+    adc #12
+    dey
+    bne map_cell
+    ldy #1
+    inx
+next_column:
+    dec.b n1
+    bne map_column
+    rts
+clear_column:
+    ldy #13
+clear_cell:
+    stz $2118
+    dey
+    bne clear_cell
+    bra next_column
+
+slot_near:                      ; x = the slot y/2 from the middle: here, right, left, 2 right, 2 left
+    .a16
+    .i16
+    tyx
+    lda.l nearest,x
+    clc
+    adc.b slot
+    cmp #10
+    bcc slot_in
+    sbc #10
+slot_in:
+    tax
+    rts
+nearest:
+    dw 0,2,8,4,6
+slot_tiles:                     ; words of video memory: 16 tiles are left clear, then 156 each
+    dw $0100,$0ac0,$1480,$1e40,$2800
+slot_first:                     ; and as the map has them, with their colours
+    dw $0810,$0cac,$1148,$15e4,$1a80
+
+answers:                        ; what came, and what to ask for next
+    .a16
+    .i16
+    ldx.b got
+    beq ask_more
+    dex                         ; what was asked for may have changed as it was being added up
+    cpx.b dest
+    bne taken
+    lda.l $7f0002,x
+    cmp.b asked
+    bne taken
+    lda.b asking
+    cmp #-2
+    bne not_shelf
+    jsr new_shelf
+    .a16
+    stz.b shelf_wanted
+    bra taken
+not_shelf:
+    tax
+    bmi taken
+    lda.b slot_state,x
+    bne taken
+    inc.b slot_state,x
+taken:
+    lda #-1
+    sta.b asking
+    stz.b got
+ask_more:
+    lda.b name_state            ; that is drawn from where the next shelf would come
+    bne no_shelf
+    lda.b shelf_wanted
+    beq no_shelf
+    ldx #-2
+    cpx.b asking
+    beq asked_already
+    stx.b asking
+    stz.b dest
+    jmp ask
+no_shelf:
+    lda.b asking
+    bpl asked_already
+    ldy #0
+ask_slot:
+    jsr slot_near
+    .a16
+    lda.b slot_state,x
+    bne here_already
+    stx.b asking
+    txa
+    xba
+    asl
+    asl
+    asl
+    asl
+    adc #STORE
+    sta.b dest
+    lda.b slot_want,x
+    jmp ask
+here_already:
+    iny
+    iny
+    cpy #10
+    bne ask_slot
+asked_already:
+    rts
+
+think:                          ; the pad, and what moves
+    .a16
+    .i16
+    sep #$20
+pad_busy:
+    lda $4212
+    lsr
+    bcs pad_busy
+    rep #$20
+    lda.b pad
+    eor #$ffff
+    and $4218
+    sta.b pad_new
+    lda $4218
+    sta.b pad
+    ldx.b slot                  ; the title, once its game is here
+    lda.b slot_state,x
+    beq no_new_title
+    lda.b slot_want,x
+    cmp.b title_for
+    beq no_new_title
+    sta.b title_for
+    lda #1
+    sta.b title_state
+no_new_title:
+    ldx.b mode
+    jmp (modes,x)
+modes:
+    dw shelf_mode,sink_mode,wait_mode,rise_mode,leave_mode
+
+shelf_mode:
+    .a16
+    .i16
+    lda.b bright
+    cmp #15
+    bcs lit
+    ldx.b slot                  ; dark until there is something to see
+    ldy.b slot_state,x
+    cpy #4
+    bcc lit
+    inc.b bright
+lit:
+    lda.b offset                ; a sixth of the way that is left, and at least 1
+    beq still
+    bpl move_left
+    lsr
+    lsr
+    ora #$c000
+    cmp #-13
+    bcs slow_right
+    lda #-13
+slow_right:
+    eor #$ffff
+    adc.b offset
+    bmi moved
+    lda #0
+    bra moved
+move_left:
+    lsr
+    lsr
+    inc
+    cmp #14
+    bcc slow_left
+    lda #13
+slow_left:
+    eor #$ffff
+    sec
+    adc.b offset
+    bpl moved
+    lda #0
+moved:
+    sta.b offset
+still:
+    lda.b pad_new
+    bit #$1000                  ; Start: back to the Game Boy's
+    beq not_leaving
+    ldx #8
+    stx.b mode
+    rts
+not_leaving:
+    bit #$0040                  ; X: the theme
+    beq not_theme
+    inc.b theme
+    lda.b theme
+    and #3
+    sta.b theme
+    sep #$20
+    inc
+    jsr set_theme
+    .a8
+    rep #$20
+not_theme:
+    lda.b pad_new
+    bit #$4000                  ; Y: the console
+    beq not_console
+    lda.b console
+    eor #1
+    sta.b console
+not_console:
+    lda.b pad_new
+    bit #$0020                  ; L and R: the shelf
+    beq not_before
+    ldx #WANT_BEFORE
+    bra shelf_turn
+not_before:
+    bit #$0010
+    beq not_after
+    ldx #WANT_AFTER
+shelf_turn:
+    lda.b shelf_wanted
+    bne not_after
+    stx.b shelf_wanted
+    rts
+not_after:
+    lda.b shelf_wanted
+    bne nothing
+    ldx.b slot
+    lda.b pad_new
+    and #$8080                  ; A or B
+    beq not_in
+    lda.b offset
+    bne not_in
+    lda.b slot_state,x
+    cmp #4
+    bne not_in
+    ldx #2
+    stx.b mode
+    stz.b speed
+    rts
+not_in:
+    lda.b pad
+    and #$0300
+    beq let_go
+    inc.b held_for
+    lda.b games
+    cmp #2
+    bcc nothing
+    lda.b pad_new
+    and #$0300
+    bne step_now
+    lda.b held_for
+    cmp #18
+    bcc nothing
+    lda.b offset                ; held: on as soon as it is nearly there
+    clc
+    adc #24
+    cmp #49
+    bcs nothing
+step_now:
+    lda.b offset
+    clc
+    adc #72
+    cmp #145
+    bcs nothing
+    lda.b pad
+    bit #$0100
+    beq step_left
+    lda #1
+    ldx #4
+    bra step
+step_left:
+    lda #-1
+    ldx #6
+step:                           ; a = 1 or -1, x = the slot that comes round, from the old middle
+    sta.b n2
+    clc
+    adc.b game
+    bpl step_low
+    lda.b games
+    dec
+step_low:
+    cmp.b games
+    bcc step_high
+    lda #0
+step_high:
+    sta.b game
+    ldy #112                    ; what is seen stays where it is for now
+    lda #14
+    bit.b n2
+    bpl step_right
+    ldy #-112
+    lda #-14
+step_right:
+    clc
+    adc.b at_column
+    and #63
+    sta.b at_column
+    tya
+    eor #$ffff
+    sec
+    adc.b offset
+    sta.b offset
+    lda.b n2
+    asl
+    clc
+    adc.b slot
+    bpl slot_low
+    lda #8
+slot_low:
+    cmp #10
+    bcc slot_high
+    lda #0
+slot_high:
+    sta.b slot
+    lda.b n2                    ; the one two along from the new middle was the one behind
+    asl
+    pha
+    asl
+    clc
+    adc.b slot
+    bpl round_low
+    clc
+    adc #10
+round_low:
+    cmp #10
+    bcc round_high
+    sbc #10
+round_high:
+    tax
+    lda.b slot_column,x
+    sta.b slot_clear,x
+
+    cpx.b asking
+    bne not_asked
+    lda #-1
+    sta.b asking
+not_asked:
+    pla
+    jsr assign
+    .a16
+    lda.b n2                    ; the map is 64 across, which is room for four: the next one along is put there now
+    asl
+    clc
+    adc.b slot
+    bpl next_low
+    lda #8
+next_low:
+    cmp #10
+    bcc next_high
+    lda #0
+next_high:
+    tax
+    lda.b slot_state,x
+    cmp #4
+    bne nothing
+    dec.b slot_state,x
+    rts
+let_go:
+    stz.b held_for
+nothing:
+    rts
+
+sink_mode:
+    .a16
+    .i16
+    inc.b speed
+    lda.b speed
+    lsr
+    cmp #8
+    bcc sink_on
+    lda #8
+sink_on:
+    clc
+    adc.b sunk
+    sta.b sunk
+    cmp #176
+    bcc nothing
+    lda #176
+    sta.b sunk
+    ldx #4
+    stx.b mode
+    stz.b speed
+    rts
+wait_mode:                      ; for now nothing is started: it comes out again
+    .a16
+    .i16
+    inc.b speed
+    lda.b speed
+    cmp #50
+    bcc nothing
+    ldx #6
+    stx.b mode
+    rts
+rise_mode:
+    .a16
+    .i16
+    lda.b sunk
+    lsr
+    lsr
+    lsr
+    inc
+    eor #$ffff
+    sec
+    adc.b sunk
+    sta.b sunk
+    bne nothing
+    stz.b mode
+    rts
+leave_mode:                     ; dark, then as if the SNES's Reset had been pressed
+    .a16
+    .i16
+    dec.b bright
+    bpl nothing
+    sep #$20
+    sei
+    stz $4200
+    stz $420c
+    stz $420b
+    lda #$80
+    sta $2100
+    lda #$ff                    ; the SGB's sound program goes back to the sound chip's own at this. Reset would
+    sta $2140                   ; do that, but a jump can't, and the SGB waits for it for good
+    ldx #0
+no_sound_yet:
+    dex
+    beq sound_stopped           ; long enough
+    lda #20
+sound_wait:
+    dec
+    bne sound_wait
+    lda $2140
+    cmp #$aa
+    bne no_sound_yet
+    lda $2141
+    cmp #$bb
+    bne no_sound_yet
+sound_stopped:
+    ldx #6                      ; the jump is through the first bank, so it has to be from there
+restart_byte:
+    lda.l restart,x
+    sta $1000,x
+    dex
+    bpl restart_byte
+    lda #0
+    pha
+    plb
+    rep #$20
+    lda #0
+    tcd
+    jml $001000
+restart:
+    sep #$30
+    sec
+    xce
+    jmp ($fffc)
+    nop
+zero:
+    dw 0
+settings:                       ; registers from 2100, and what is in them
+    db $05,$09                  ; three layers, the letters on top
+    db $08,$73                  ; the shelf's map, 64 by 64
+    db $07,$60
+    db $09,$68                  ; the words'
+    db $0b,$04                  ; tiles: the consoles at 4000, the shelf at 0
+    db $0c,$05
+    db $23,$30                  ; only the middle of the shelf is seen while its window is used
+    db $26,80,$27,175
+    db $2c,$07
+    db 0
