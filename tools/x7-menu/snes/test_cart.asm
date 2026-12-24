@@ -360,7 +360,7 @@ a_game:
     ld a,[shelf_first]
     add c
     push af
-    ld e,a                      ; 20 sectors each, from sector 58
+    ld e,a                      ; 20 sectors each, from sector 68
     ld d,0
     ld h,d
     ld l,e
@@ -369,14 +369,14 @@ a_game:
     add hl,de
     add hl,hl
     add hl,hl
-    ld de,58
+    ld de,68
     ld a,[shelf_versions]
     or a
     jr z,big_one
     ld a,[shelf_big]
     or a
     jr nz,big_one
-    ld de,68
+    ld de,78
 big_one:
     add hl,de
     ld de,$8000

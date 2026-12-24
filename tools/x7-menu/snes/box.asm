@@ -1,5 +1,5 @@
-; A game's box in 3D, as the GBA menus' (common/slot_box.h): left and right turn it, up and down tilt it, A shows the side that is
-; toward you up close (pan.asm), B leaves. A block of its own (WANT_BOX), only sent for a box; its pictures are x7_snes_box.py's.
+; A game's box in 3D, as the GBA menus' (common/slot_box.h): left and right turn it, up and down tilt it, R or A and L go
+; nearer and away (box_zoom.asm) as far as the side in front by itself (pan.asm), B leaves. A block of its own (WANT_BOX), only sent for a box; its pictures are x7_snes_box.py's.
 ; It draws in work RAM. While it moves that is 88 dots by 88, shown by mode 7 as 192 by 192. At rest it is all 192 by 192, eight
 ; columns at a time, made into tiles for mode 3 in the other half of video memory; any button stops that.
 ; Both are drawn by `draw_slot`, column by column: a program of a load and a store for each row (`ROWCODE`) has where on the picture
@@ -144,23 +144,27 @@ box_ready:                      ; box_start.asm goes on here, with everything in
     .i16
     jsr exchange
     .a16
+    stz RESETS
     lda STARTED
     bne box_back
     inc STARTED
     lda #24                     ; a little turned, so it reads as a box
     sta.b b_angle
     stz.b b_pitch
-    bra box_starts
-box_back:                       ; square on to the side it was
+    bra box_whole
+box_back:                       ; as it was, or square on to the side that came after
     lda $1e00+w_page
-    cmp #6
-    bcs box_starts
+    cmp B_CLOSE
+    beq box_starts
     asl
     tax
     lda.l angles,x
     sta.b b_angle
     lda.l pitches,x
     sta.b b_pitch
+box_whole:
+    jsr all_of_it
+    .a16
 box_starts:
     stz.b b_speed
     stz.b b_tilt
@@ -187,31 +191,15 @@ box_loop:
     lda.b b_new
     bit #$8000
     beq not_leaving
+    lda ZOOM
+    cmp #256
+    bne not_leaving
     jsr exchange
     .a16
     lda #$1e00
     tcd
     jmp view_over
 not_leaving:
-    bit #$0080
-    beq not_closer
-    jsr facing
-    .a16
-    lda INFO+4                  ; has it a picture of its own?
-    and.l bits,x
-    beq not_closer
-    jmp closer
-not_closer:
-    lda.b b_held
-    and #$0030
-    cmp #$0030                  ; L and R
-    bne not_reset
-    lda #24
-    sta.b b_angle
-    stz.b b_pitch
-    stz.b b_speed
-    stz.b b_tilt
-not_reset:
     lda.b b_frames
     beq some_frames
     cmp #7
@@ -223,7 +211,12 @@ some_frames:
 frames_fit:
     sta.b t_3
     stz.b b_frames
-    lda.b b_held                ; right and left; upside down the near side still goes the way of the button
+    jsr zooms
+    .a16
+    bcc not_closer
+    jmp closer
+not_closer:
+    lda TURNS                   ; right and left; upside down the near side still goes the way of the button
     xba
     and #3
     asl
@@ -240,7 +233,7 @@ not_over:
     ldx #b_speed
     jsr ease
     .a16
-    lda.b b_held
+    lda TURNS
     xba
     lsr
     and #6
@@ -286,6 +279,7 @@ not_level:
     bne moved
     lda.b b_speed
     ora.b b_tilt
+    ora MOVED
     bne moved
     lda.b b_sharp
     bne at_rest
@@ -303,33 +297,11 @@ moved:
     .a16
     jmp box_loop
 
-closer:                         ; x = twice the side. It grows a little, and then the picture of it comes
+closer:                         ; x = twice the side: the picture of it
     .a16
     txa
     lsr
     sta B_CLOSE
-    lda.b b_sharp
-    beq grows
-    jsr foot
-    .a16
-    jsr matrix7                 ; the last from draw_moving is there yet
-    .a16
-    sep #$20
-    lda #7
-    sta $2105
-    rep #$20
-grows:
-    lda MODE7
-    sec
-    sbc #5
-    sta MODE7
-    jsr foot
-    .a16
-    jsr matrix7
-    .a16
-    lda MODE7
-    cmp #64
-    bcs grows
     jsr exchange
     .a16
     lda B_CLOSE
@@ -445,6 +417,8 @@ box_pads:
     stz PRESSED
     lda.b b_held
     sta.b b_was
+    lda.b b_new                 ; let go again already: it counts once
+    tsb.b b_held
     rts
 
 exchange:                       ; the shelf's program, 8000 to bfff, and that part of the back's picture
@@ -786,10 +760,14 @@ corner:
     ldx #0
     jsr corner_at
     .a16
+    clc
+    adc MIDDLE_8
     pha
     ldx #6
     jsr corner_at
     .a16
+    clc
+    adc MIDDLE_8+2
     pha
     lda.b t_2
     asl
@@ -885,6 +863,8 @@ sides:                          ; those that are to be seen, to RECORDS
     stz.b b_slot
     stz.b b_face
 side:
+    jsr ticks
+    .a16
     ldx.b b_face
     lda.l side_out,x
     sta W_SIGN
@@ -970,16 +950,22 @@ side_scaled:
     jsr side_way
     .a16
     sta.b b_kq
+    jsr shrinks
+    .a16
     ldx #0                      ; from the middle of the screen to its first dot
 to_corner:
     phx
     lda.b b_columns
+    clc
+    adc MIDDLE
     ldy #b_hx-b_e
     jsr less_e
     .a16
     plx
     phx
     lda.b b_rows
+    clc
+    adc MIDDLE+2
     ldy #b_hy-b_e
     jsr less_e
     .a16
@@ -1049,7 +1035,7 @@ put_e:                          ; the 32 bits of v_0 to x of b_e
 less_e:                         ; a less 1 of what is at y more, off the one at x
     .a16
     dec
-    sta.b v_n
+    pha
     stx.b t_1
     sty.b t_0
     txa
@@ -1060,7 +1046,8 @@ less_e:                         ; a less 1 of what is at y more, off the one at 
     sta.b v_0
     lda.b b_e+2,x
     sta.b v_2
-    jsr mul8
+    pla
+    jsr times
     .a16
     ldx.b t_1
     lda.b b_e,x
@@ -1290,6 +1277,8 @@ edge_first:
     adc #7
     jsr sixteenth
     .a16
+    cmp #0                      ; it is all to the left
+    bmi edge_none
     cmp.b b_columns
     bcc edge_last
     beq edge_last
@@ -1299,6 +1288,7 @@ edge_last:
     lda.b t_2
     cmp.b t_3
     bcc edge_some
+edge_none:
     rts
 edge_some:
     cmp.b b_xl
@@ -1357,8 +1347,7 @@ edge_sixteenth:
     adc #8
     sec
     sbc E_XL
-    sta.b v_n
-    jsr mul8
+    jsr times
     .a16
     lda E_YL                    ; the row there, and just under a half
     stz.b t_0
@@ -1692,11 +1681,8 @@ slot_some:
     jsr add_three
     .a16
 group:
-    lda $4210                   ; frames that have gone by
-    and #$0080
-    beq group_same
-    inc.b b_frames
-group_same:
+    jsr ticks
+    .a16
     lda $4212
     lsr
     bcs group_pads
@@ -2222,6 +2208,8 @@ up_shift:
     adc #0
     sec
     sbc.b b_rows
+    sec
+    sbc MIDDLE+2
     sta.b m_b
     jsr smul
     .a16
@@ -2394,6 +2382,8 @@ draw_moving:
     .a16
     jsr sides
     .a16
+    jsr ticks
+    .a16
     lda #7744
     jsr clear
     .a16
@@ -2434,7 +2424,7 @@ of_size:                        ; a dots each way; x = 0 moving, 2 at rest
     sta STRIPE
     lda.l sizes+28,x
     sta.b b_step
-    rts
+    jmp of_zoom
 sizes:                          ; how far the screen is, 220 dots or 480, in several ways
     dw 11,13,8,7,2,1,3,1,55,15,7040,15360,1,0,7,3
 
@@ -2470,7 +2460,7 @@ foot_wait:
     lda #1
     sta $4200
     rep #$20
-    rts
+    jmp ticks
 
 show:                           ; what draw_moving made, and its colours
     .a16
@@ -2659,6 +2649,16 @@ to_tiles_8:                     ; the strip's tiles, b_least to b_most, to video
     sbc.b t_1
     inc
     sta.b t_3                   ; how many
+    clc
+    adc.b b_tile
+    cmp #481                    ; the map is there, and there is more room behind the moving one's picture
+    bcc tiles_fit
+    lda.b b_tile
+    cmp #768
+    bcs tiles_fit
+    lda #768
+    sta.b b_tile
+tiles_fit:
     lda.b b_tile
     sta.b t_2
     lda.b t_1
@@ -2675,10 +2675,7 @@ to_tiles_8:                     ; the strip's tiles, b_least to b_most, to video
     ldy.b t_3
 places:
     lda.b b_tile
-    cmp #480
-    bcs too_many
     sta.l PLACES,x
-too_many:
     inc.b b_tile
     txa
     clc
@@ -2761,7 +2758,8 @@ tiles_done:
     asl
     asl
     asl
-    ora #$4000
+    clc
+    adc #$4000
     sta $2116
     lda.b t_3
     xba

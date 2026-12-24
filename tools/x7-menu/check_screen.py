@@ -1009,8 +1009,9 @@ def super_game_boy_snes_pictures(colour):
             yield
         _same([int.from_bytes(block[at:at + 2], 'little') for at in (6, 8, 10)], [kind, first, start])
         if not kind:
-            block = yield from c.ask(0x7004)
-            assert block[128:5120] == whole[48 * 512 + 128:58 * 512], 'box.asm'
+            for n, name in ((4, 'box.asm'), (5, 'box_zoom.asm')):
+                block = yield from c.ask(0x7000 + n)
+                assert block[128:5120] == whole[(8 + 10 * n) * 512 + 128:(18 + 10 * n) * 512], name
         for wanted, there in files:
             block = yield from c.ask(wanted)
             _same((f'{wanted:04x}', bytes(block[128:5120])), (f'{wanted:04x}', bytes([*there] * 2496) if there else bytes(4992)))

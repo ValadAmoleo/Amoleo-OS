@@ -515,9 +515,9 @@ always starts as above.
   of games are the same code. `snes/part.asm` is the menu's end, and `snes_part.py` what it changes in the running browser.
 - In the file it is sector 30 on: the menu's part, the SNES's program, `snes/part.asm`, the letters, two consoles and the last
   of the program (`snes/snes_file.py`), and `snes/view_part.asm`. A part starts a multiple of 3 sectors in.
-- **The program is in four pieces**, as `DATA_TRN` only takes 4096 bytes: `panel.asm` (menus, the list of letters, stars, the
+- **The program is in five pieces**, as `DATA_TRN` only takes 4096 bytes: `panel.asm` (menus, the list of letters, stars, the
   cartridge's shadow) comes behind the letters, `versions.asm`, `view.asm`, `pan.asm` and `box_start.asm` are a block of
-  their own, and `box.asm` is another, behind `view_part.asm`, which is only asked for when a box opens.
+  their own, and `box.asm` and `box_zoom.asm` are two more, behind `view_part.asm`, which are only asked for when a box opens.
 - **A game's versions** are the shelf's five slots nearer to each other, with the file's second, smaller pictures. The chosen one
   is a row higher. When one starts, its big picture comes into a free slot. They come out from behind the chosen one, a
   column of tiles a frame, and go back in on B (`split.asm`). Until all three have arrived the big cartridge stays. With
@@ -527,8 +527,9 @@ always starts as above.
   picture is up to 12 blocks, about a second in Mesen. Nothing of the shelf runs meanwhile, and leaving starts both programs again.
 - **A zoomed picture moves by the dot** (`pan.asm`): what comes into sight is asked for as it moves, the way it goes first.
 - **The box in 3D** (`box.asm`): `x7_snes_box.py` makes its textures, and says what is in the file. While it moves, the SNES
-  draws it in 88 by 88 dots and mode 7 makes them larger, 12 to 30 pictures a second in Mesen, or 6 to 10 tilted. When it stops it is drawn
+  draws it in 88 by 88 dots and mode 7 makes them larger, 12 to 30 pictures a second in Mesen, or 6 to 10 tilted or close up. When it stops it is drawn
   again in 192 by 192, which a button interrupts. A box without that file has its sides as flat pictures, one after another.
+  Nearer is not larger dots: both are drawn anew for the zoom (`box_zoom.asm`), in the same 192 by 192.
 - **About this game** is its text as wide pages in the theme's colours, then the screenshots, made by `make_about.py`. A game
   whose files were made before that shows the Game Boy's narrow pages.
 - The art is in `CARTS/SNES`: `x7_snes.py` makes it, and says what is in a file. A game without one has the plain cartridge.
@@ -536,8 +537,10 @@ always starts as above.
   of the Game Boy's own start.
 - The badges are drawn into the picture by the converter, not by `x7_icons.py` alone: convert a game again when its tags change.
 - Controls: as the GBA menus, and Y for the other console. SNES mode in the Start menu again goes back to the usual menu. A
-  box: the arrows turn and tilt it, A goes close to the side in front, L and R together put it straight, and B goes back.
-  A manual or About page: A zooms, Left and Right or L and R turn the page, and B goes back.
+  box: the arrows turn and tilt it, R or A goes nearer and L away, up to 2.5 times. Up close the arrows move over it, or turn it with
+  Select, and R or A held at the nearest shows the side in front by itself: L goes back from there, and Select with an arrow is another side.
+  L and R together put it straight. B is the whole box, and then the shelf.
+  A manual: Left and Right turn the page, R or A zooms in and L or A out, and Select with Left or Right turns a zoomed page. B goes back a step.
 - **Color games are left out** here too, and so are versions only a Color plays, unless **Color games** is on: the list is the
   same as the border's menu above, and as on an original Game Boy (below).
 - An SGB only takes commands when it saw a game made for it as it started. The restart shows it the game that starts, so

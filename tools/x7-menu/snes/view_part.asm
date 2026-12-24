@@ -49,7 +49,7 @@ digit:
     ld [de],a
     inc de
     ret
-from_file:                      ; only box.asm, which is behind this, before any picture
+from_file:                      ; only box.asm and then box_zoom.asm, which are behind this, before any picture
     jp next_sector
 
 supply:

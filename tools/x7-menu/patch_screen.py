@@ -476,7 +476,7 @@ def snes_blob(symbols, there):
         assert MENU + len(code) <= SNES_RAM['view_path' if names[0] == 'view_part.asm' else 'head'], f'{names[0]} is too big: {len(code)}'
         codes.append(code.ljust(MENU_SIZE, b'\0'))
     program = file[:snes_file.PROGRAM].ljust((SNES_PART - SNES_AT - 3) * 512, b'\0')
-    rest, box = file[snes_file.PROGRAM:-snes_file.BLOCK], file[-snes_file.BLOCK:]       # view_part.asm goes on to box.asm
+    rest, box = file[snes_file.PROGRAM:-2 * snes_file.BLOCK], file[-2 * snes_file.BLOCK:]       # view_part.asm goes on to box.asm and box_zoom.asm
     return codes[0] + program + codes[1] + rest.ljust((SNES_VIEW - SNES_PART - 3) * 512, b'\0') + codes[2] + box
 
 

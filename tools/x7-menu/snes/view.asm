@@ -50,6 +50,15 @@ view:                           ; 7f:0000 has WANT_VIEW
     phb
     mvn $7f,$7e
     plb
+    lda #WANT_ZOOM
+    jsr fetch
+    .a16
+    ldx #128
+    ldy #box_zoom-$7e0000
+    lda #ZOOM_ROOM-1
+    phb
+    mvn $7f,$7e
+    plb
     jmp box
 
 view_set:
@@ -221,7 +230,7 @@ has_half:
     jsr view_buttons            ; something else already?
     .a16
     lda.b w_new
-    and #$8fb0
+    and #$8f90
     beq view_next
     jmp view_pressed
 view_next:
@@ -299,27 +308,23 @@ view_pressed:                   ; a = what was: B Y Select Start, up down left r
     .a16
     ldx.b w_screen
     beq view_whole
-    bit #$8080                  ; zoomed: A and B show all of it, and the rest turns the page
-    beq view_turns
+    bit #$80a0                  ; zoomed: L, A and B show all of it, and the arrows with Select turn the page
+    beq view_sideways
     jmp view_to_whole
 view_whole:
     bit #$8000
     bne view_over
-    bit #$0080
-    beq view_turns
+    bit #$0090                  ; R and A
+    beq view_sideways
     lda.b w_zooms
     beq view_nothing               ; this has none
     lda #1
     sta.b w_screen
     jmp view_load
-view_turns:                     ; the page before, or the next: with L and R too
-    bit #$0030
-    bne view_which
-view_sideways:
+view_sideways:                  ; the page before, or the next
     bit #$0300
     beq view_ends               ; up and down are a box's
-view_which:
-    bit #$0110
+    bit #$0100
     beq view_before
     ldx.b w_page
     lda.b w_kind

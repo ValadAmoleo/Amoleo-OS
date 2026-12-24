@@ -198,7 +198,7 @@ first_rows:
     jsr view_buttons            ; something else already?
     .a16
     lda.b w_new
-    and #$8080
+    and #$80a0
     beq first_rows
     stz.b w_screen
     jmp view_load
@@ -884,16 +884,16 @@ pan_bright:
     lda.b q_over
     bne pan_frame_over
     lda.b w_new
-    bit #$80b0                  ; A, B, L and R are for view.asm
+    bit #$80a0                  ; A, B and L are for view.asm
     beq no_pan_over
     sta.b q_over
     bra pan_frame_over
 no_pan_over:
-    lda.b w_pad                 ; and Left and Right with Select
+    lda.b w_pad                 ; and the arrows with Select
     bit #$2000
     beq pan_moves
     lda.b w_new
-    and #$0300
+    and #$0f00
     sta.b q_over
     bra pan_frame_over
 pan_moves:
