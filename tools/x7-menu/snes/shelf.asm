@@ -2,18 +2,26 @@
 ; 7e:b000, then JUMP) in place of the SGB's own program. It has the whole screen, its colours and all of the pad.
 ; The Game Boy stays the one with the card. The two talk like this:
 ;   SNES to Game Boy: 16 bits, what is wanted, as the buttons of pads 1 and 2 (6004, 6005), until it has it.
-;   Game Boy to SNES: 5120 bytes, as the first 16 rows of tiles of its picture, for as long as nothing else is wanted:
+;   Game Boy to SNES: 5440 bytes, as the first 17 rows of tiles of its picture, for as long as nothing else is wanted:
 ;     0 "AO", 2 what this is, 4 a word that makes all the words add up to 0, 6 how many games, 8 which one is picked,
-;     16 sixteen colours, 48 words (64 bytes, 0 after the last), 112 zeros, 128 156 tiles, 12 across and 13 down.
-; What is wanted: 0 and up a game of the shelf, $8000 more to start it; the rest below.
+;     10 1 when it is a game's versions, 16 two palettes of sixteen colours, 80 a word for each column of tiles: a bit for
+;     each of them from the top, 1 for the second palette. 128 156 tiles, 12 across and 13 down. 5120 words, 64 bytes, 0
+;     after the last, and with a shelf two more in the next 64: the player's name and the time. The rest zeros.
+; What is wanted: 0 and up a game of the shelf, $8000 more to start it; the rest below. After a shelf before or after, a
+; start or a B the block that comes is only an answer. The SNES then lets go of everything ($ffff), and it is the Game Boy's
+; turn: it has the same menu as ever behind this one, does with that what the button does there, and when it next waits
+; for a button it sends the shelf it is on (WANT_SHELF). Or WANT_GOING when a game starts: that needs an answer, for a few
+; frames, and then the SNES waits for what a Game Boy sends as it starts and restarts the SGB, which knows the game then.
 ; `nmi` does everything seen, in the time between frames. The rest of the time is for taking rows (`take`), which
 ; the SGB's chip keeps for three rows' time only; a missed one is taken from the next frame.
-WANT_ONE = $7000                ; the two consoles, 26 tiles by 6, and the letters
-WANT_TWO = $7001
-WANT_LETTERS = $7002
+WANT_LETTERS = $7000
+WANT_ONE = $7001                ; the two consoles, 26 tiles by 6
+WANT_TWO = $7002
 WANT_BEFORE = $7010             ; the shelf before or after, and its first game's place
 WANT_AFTER = $7011
 WANT_SHELF = $7012              ; the shelf it is on
+WANT_GOING = $7013              ; a game starts
+WANT_BACK = $7014               ; B
 WANT_NOTHING = $7fff
 HELLO = $5aa5
 
@@ -36,7 +44,7 @@ title_state = $1a               ; 0 nothing to do, 1 to be drawn, 2 to be sent
 name_state = $1c
 ; nmi's own
 slot_want = $20                 ; five words each
-slot_state = $2a                ; 0 wanted, 1 here, 2 half sent, 3 sent, 4 on the shelf
+slot_state = $2a                ; 0 wanted, 1 here, 2 half sent, 3 sent, 4 on the shelf, 5 no game
 slot_column = $34
 slot_clear = $3e                ; the column to be cleared, or -1
 games = $48
@@ -50,7 +58,7 @@ clear_all = $56
 pad = $58
 pad_new = $5a
 held_for = $5c
-mode = $5e                      ; 0 the shelf, 2 going in, 4 waiting, 6 coming out, 8 off to the Game Boy
+mode = $5e                      ; 0 the shelf, 2 going in, 4 waiting for the game, 6 off to the Game Boy
 sunk = $60
 speed = $62
 bright = $64
@@ -60,13 +68,24 @@ n0 = $6a
 n1 = $6c
 n2 = $6e
 frames = $70
+in_versions = $74
+turn = $78                      ; the picked one's place, 0 to 2: any three next to each other have palettes of their own
+slot_turn = $7a                 ; five words
+built = $84                     ; 2 and twice the slot whose part of the map is ready at MAP
+to_build = $86
+recolour = $88                  ; the console's palette is to be sent
+at_x = $8c                      ; for `words_more`, and how many letters there were
+at_y = $8e
+letting_go = $76                ; frames until all is let go after WANT_GOING
 n3 = $72                         ; not nmi's: where the block being added up is
 GAP = 14                        ; columns from a cartridge to the next
-FIRST_COLOURS = $2100           ; the slots' palettes, 2 to 6
 STORE = $2000                   ; the slots' blocks in bank 7f: here and each $2000 after
 LETTERS = $d000                 ; bank 7f
 TITLE = $c000                   ; bank 7e
 NAME = $c400
+MAP = $cc00                     ; 12 columns of 13 words
+CONSOLES = $d800                ; bank 7f: their palettes
+WORDS = 5120                    ; in a block
 
     .a8
     .i16
@@ -124,6 +143,9 @@ registers:
     bra registers
 registers_set:
     sep #$20
+    lda #$ff                    ; the picture starts a line down: the console's last is on the last
+    sta $210e
+    sta $210e
     ldx #0                      ; all of video memory 0
     stx $2116
     lda #$80
@@ -166,24 +188,25 @@ hello:
     jsr fetch
     .a16
     lda #$4000
-    ldx #$7100                  ; the first one's palette is 7
+    ldx #CONSOLES
     jsr put_console
     .a16
     lda #WANT_TWO
     jsr fetch
     .a16
     lda #$4a00
-    ldx #$1100
+    ldx #CONSOLES+32
     jsr put_console
     .a16
-    lda #$6000                  ; the consoles' maps
-    ldx #$1c01
+    lda #$6000                  ; the consoles' maps, in palette 1
+    ldx #$0401
     jsr console_map
     .a16
     lda #$6400
     ldx #$04a1
     jsr console_map
     .a16
+    inc.b recolour
     lda #$6800                  ; the words' layer: a clear tile all over
     sta $2116
     lda #$2100
@@ -200,14 +223,28 @@ no_words:
     ldx #$20c0
     jsr words_map
     .a16
-    lda #WANT_SHELF
-    jsr fetch
-    .a16
-    jsr new_shelf
-    .a16
-    lda #WANT_NOTHING
-    sta.b asked
+    lda #-1                     ; no shelf yet: there is one to come
+    sta.b title_for
+    ldx #8
+no_slots:
+    sta.b slot_want,x
+    sta.b slot_clear,x
+    dex
+    dex
+    bpl no_slots
+    ldx #5
+    stx.b slot_state
+    stx.b slot_state+2
+    stx.b slot_state+4
+    stx.b slot_state+6
+    stx.b slot_state+8
+    lda #-2
+    sta.b asking
+    sta.b shelf_wanted
+    stz.b dest
     stz.b got
+    jsr our_part
+    .a16
     sep #$20
     lda $4210
     lda #$81
@@ -233,14 +270,32 @@ no_row:
     cmp #1
     bne take
     rep #$20
-    lda #$0030                  ; the shelf's name is still where it came
+    lda #WORDS                  ; the shelf's name is still where it came
     sta.b source
     lda #NAME
     jsr words
     .a8
+    rep #$20                    ; the player's name on the left, and the time on the right
+    lda #WORDS+64
+    sta.b source
+    lda #4
+    sta.b at_x
+    lda #NAME
+    jsr words_more
+    .a8
+    rep #$20
+    lda.b source                ; the time is behind the name's 0
+    sec
+    adc.b at_y
+    sta.b source
+    lda #222
+    sta.b at_x
+    lda #NAME
+    jsr words_more
+    .a8
     lda #2
     sta.b name_state
-    bra take
+    jmp take
 draw_title:
     rep #$20
     lda.b slot
@@ -250,14 +305,14 @@ draw_title:
     asl
     asl
     clc
-    adc #STORE+48
+    adc #STORE+WORDS
     sta.b source
     lda #TITLE
     jsr words
     .a8
     lda #2
     sta.b title_state
-    bra take
+    jmp take
 
 row:                            ; a = what 6000 says now: the row before is whole
     .a8
@@ -305,7 +360,7 @@ wanted_row:
     lda.b expect
     inc
     sta.b expect
-    cmp #16
+    cmp #17
     beq whole
     rts
 whole:
@@ -318,13 +373,19 @@ whole:
     bne not_it
     lda.l $7f0002,x
     cmp.b asked
+    beq is_it
+    cmp #WANT_GOING             ; can come in place of a shelf
     bne not_it
+    lda.b asked
+    cmp #WANT_SHELF
+    bne not_it
+is_it:
     phb
     pea $7f7f
     plb
     plb
     lda #0
-    ldy #320
+    ldy #340
 add_up:                         ; eight words at a time
     clc
     adc 0,x
@@ -362,7 +423,7 @@ not_it:
     sta.b last
     rts
 row_at:
-    dw 0,320,640,960,1280,1600,1920,2240,2560,2880,3200,3520,3840,4160,4480,4800
+    dw 0,320,640,960,1280,1600,1920,2240,2560,2880,3200,3520,3840,4160,4480,4800,5120
 
 ask:                            ; for a
     .a16
@@ -373,6 +434,15 @@ ask:                            ; for a
     xba
     sta $6005
     rep #$20
+    rts
+
+our_part:                       ; it is the Game Boy's turn
+    .a16
+    .i16
+    lda #WANT_SHELF
+    sta.b asked
+    lda #$ffff
+    sta $6004
     rts
 
 fetch:                          ; a, to 7f:0000, and wait for it: only while nothing else runs
@@ -405,7 +475,7 @@ in_picture:
     bpl in_picture
     rts
 
-put_console:                    ; from 7f:0000: a = its tiles, x = $100 times its first colour
+put_console:                    ; from 7f:0000: a = its tiles, x = where its colours are kept, in bank 7f
     .a16
     .i16
     clc
@@ -416,13 +486,13 @@ put_console:                    ; from 7f:0000: a = its tiles, x = $100 times it
     ldy #4992
     jsr to_tiles
     .a16
-    pla
-    sep #$20
-    xba
-    sta $2121
-    rep #$20
+    ply
     ldx #16
-    jmp to_colours
+    lda #31
+    phb
+    mvn $7f,$7f
+    plb
+    rts
 
 to_tiles:                       ; y bytes from a in bank 7f to video memory
     .a16
@@ -440,12 +510,11 @@ to_tiles:                       ; y bytes from a in bank 7f to video memory
     sta $420b
     rep #$20
     rts
-to_colours:                     ; 32 bytes from x in bank 7f
+to_colours:                     ; y bytes from x in bank 7f
     .a16
     .i16
     stx $4302
-    lda #32
-    sta $4305
+    sty $4305
     lda #$2200
     sta $4300
     sep #$20
@@ -498,9 +567,13 @@ new_shelf:                      ; its block is at 7f:0000
     sta.b games
     lda.l $7f0008
     sta.b game
+    lda.l $7f000a
+    sta.b in_versions
     stz.b slot
     stz.b at_column
     stz.b offset
+    stz.b turn
+    stz.b to_build
     lda #1
     sta.b clear_all
     sta.b name_state
@@ -526,6 +599,22 @@ assign:                         ; slot x is for the game a from the one picked, 
     .i16
     sta.b n0
     stz.b slot_state,x
+    stz.b built
+    clc                         ; its place, of three
+    adc.b turn
+place_low:
+    bpl place_high
+    clc
+    adc #3
+    bra place_low
+place_high:
+    cmp #3
+    bcc place_is
+    sbc #3
+    bra place_high
+place_is:
+    sta.b slot_turn,x
+    lda.b n0
     asl                         ; 14 times
     sta.b n1
     asl
@@ -568,9 +657,11 @@ no_game:
     rts
 
 ; ---- the words, six pixels a letter, in the middle of 256
-words:                          ; at 7f:source, to 7e:a; back with a of 8 bits
+words:                          ; at 7f:source, to 7e:a, in the middle; back with a of 8 bits
     .a16
     .i16
+    ldx #-1
+    stx.b at_x
     sta.b strip
     tax
     ldy #512
@@ -581,6 +672,11 @@ wipe_words:
     inx
     dey
     bne wipe_words
+    lda.b strip
+words_more:                     ; from at_x, with what is there
+    .a16
+    .i16
+    sta.b strip
     phb
     pea $7f7f
     plb
@@ -595,13 +691,16 @@ how_long:
     bne how_long
 end_of_words:
     rep #$20
+    sty.b at_y
+    lda.b at_x
+    bpl has_x
     tya                         ; 128 less 3 for each
     asl
     clc
-    sty.b t0
-    adc.b t0
+    adc.b at_y
     eor #$ffff
     adc #129
+has_x:
     sta.b x_at
     ldy #0
 letter:
@@ -747,6 +846,14 @@ nmi:
     lda #2
 all_seen:
     sta $212e
+    lda.b mode                  ; and no title
+    beq with_words
+    lda #$03
+    bra seen
+with_words:
+    lda #$07
+seen:
+    sta $212c
     lda.b console
     beq is_one
     lda #4
@@ -762,6 +869,8 @@ is_one:
     .a16
     jsr think
     .a16
+    jsr build
+    .a16
     inc.b frames
     rep #$30
     pld
@@ -774,6 +883,23 @@ is_one:
 job:                            ; one thing for video memory a frame, the most seen first
     .a16
     .i16
+    lda.b recolour
+    beq no_recolour
+    stz.b recolour
+    lda.b console
+    beq first_colours
+    lda #32
+first_colours:
+    clc
+    adc #CONSOLES
+    tax
+    sep #$20
+    lda #16
+    sta $2121
+    rep #$20
+    ldy #32
+    jmp to_colours
+no_recolour:
     lda.b clear_all
     beq no_clear_all
     stz.b clear_all
@@ -795,6 +921,11 @@ job:                            ; one thing for video memory a frame, the most s
     rep #$20
     rts
 no_clear_all:
+    lda.b offset                ; one that leaves is still seen, and its colours are for the one that comes
+    clc
+    adc #48
+    cmp #97
+    bcs not_clear_yet
     ldx #8
 any_clear:
     lda.b slot_clear,x
@@ -803,13 +934,14 @@ any_clear:
     lda #-1
     sta.b slot_clear,x
     pla
-    ldx #0
-    ldy #0
+    ldx #zero-$7e0000
+    ldy #$1809                  ; the same word all the time
     jmp put_map
 not_clear:
     dex
     dex
     bpl any_clear
+not_clear_yet:
     lda.b title_state
     cmp #2
     bne no_title
@@ -853,6 +985,14 @@ any_slot:
     bne half
     cpy #6                      ; only the three in the middle
     bcs not_this
+    cpy #0
+    beq place_it
+    lda.b offset
+    clc
+    adc #48
+    cmp #97
+    bcs not_this
+place_it:
     jmp to_shelf
 half:
     pha                         ; half its tiles
@@ -890,9 +1030,20 @@ not_this:
     bne any_slot
     rts
 to_shelf:
+    txa
+    inc
+    inc
+    cmp.b built
+    beq is_built
+    sta.b to_build              ; `build` makes it once the picture is under way
+    rts
+is_built:
+    stz.b built
     inc.b slot_state,x
     phx
-    txa                         ; its colours
+    lda.b slot_turn,x           ; its colours
+    asl
+    asl
     asl
     asl
     asl
@@ -908,26 +1059,26 @@ to_shelf:
     asl
     adc #STORE+16
     tax
+    ldy #64
     jsr to_colours
     .a16
     plx
     lda.b slot_column,x
-    pha
-    lda.l slot_first,x
-    ldy #1
-    tax
-    pla
-put_map:                        ; tiles from x, y apart, or clear ones: at column a
+    ldx #MAP
+    ldy #$1801
+put_map:                        ; 12 columns from x in bank 7e, y how: at column a
     .a16
     .i16
     sta.b n0
-    sty.b n2
+    sty $4300
+    stx $4302
     sep #$20
+    lda #$7e
+    sta $4304
     lda #$81                    ; down the columns
     sta $2115
     rep #$20
-    lda #12
-    sta.b n1
+    ldx #12
 map_column:
     lda.b n0
     and #31
@@ -945,29 +1096,73 @@ near_half:
 far_half:
     sta $2116
     inc.b n0
+    lda #26
+    sta $4305
+    sep #$20
+    lda #1
+    sta $420b
+    rep #$20
+    dex
+    bne map_column
+    rts
+
+build:                          ; out of the time between frames: the map's part for a slot
+    .a16
+    .i16
+    ldx.b to_build
+    beq nothing_to_build
+    stz.b to_build
+    stx.b built
+    dex
+    dex
+    lda.b slot_turn,x           ; palettes 2 and 3, 4 and 5 or 6 and 7
+    asl
+    xba
+    asl
+    asl
+    adc #$0800
+    adc.l slot_first,x
+    sta.b n0
     txa
-    cpy #0
-    beq clear_column
+    xba
+    asl
+    asl
+    asl
+    asl
+    adc #STORE+80
+    sta.b n2                    ; the columns' words
+    ldy #0
+build_column:
+    tyx
+    phx
+    ldx.b n2
+    lda.l $7f0000,x
+    inx
+    inx
+    stx.b n2
+    plx
+    sta.b n1
+    lda.b n0
     ldy #13
-map_cell:
-    sta $2118
+build_cell:
+    lsr.b n1
+    bcc first_palette
+    ora #$0400
+first_palette:
+    sta.l $7e0000+MAP,x
+    inx
+    inx
+    and #$fbff
     clc
     adc #12
     dey
-    bne map_cell
-    ldy #1
-    inx
-next_column:
-    dec.b n1
-    bne map_column
+    bne build_cell
+    txy
+    inc.b n0
+    cpx #312
+    bne build_column
+nothing_to_build:
     rts
-clear_column:
-    ldy #13
-clear_cell:
-    stz $2118
-    dey
-    bne clear_cell
-    bra next_column
 
 slot_near:                      ; x = the slot y/2 from the middle: here, right, left, 2 right, 2 left
     .a16
@@ -986,8 +1181,8 @@ nearest:
     dw 0,2,8,4,6
 slot_tiles:                     ; words of video memory: 16 tiles are left clear, then 156 each
     dw $0100,$0ac0,$1480,$1e40,$2800
-slot_first:                     ; and as the map has them, with their colours
-    dw $0810,$0cac,$1148,$15e4,$1a80
+slot_first:                     ; and as the map has them
+    dw $0010,$00ac,$0148,$01e4,$0280
 
 answers:                        ; what came, and what to ask for next
     .a16
@@ -997,12 +1192,32 @@ answers:                        ; what came, and what to ask for next
     dex                         ; what was asked for may have changed as it was being added up
     cpx.b dest
     bne taken
-    lda.l $7f0002,x
-    cmp.b asked
-    bne taken
     lda.b asking
     cmp #-2
     bne not_shelf
+    lda.l $7f0002,x
+    cmp #WANT_SHELF
+    beq is_shelf
+    stz.b got
+    cmp #WANT_GOING
+    beq going
+    cmp.b asked
+    bne answers_done
+    jmp our_part
+going:
+    lda.b mode                  ; the same block goes on coming
+    bne answers_done
+    lda #WANT_NOTHING-1
+    sta $6004
+    lda #12
+    sta.b letting_go
+    stz.b shelf_wanted
+    ldx #2
+    stx.b mode
+    stz.b speed
+answers_done:
+    rts
+is_shelf:
     jsr new_shelf
     .a16
     stz.b shelf_wanted
@@ -1010,6 +1225,12 @@ answers:                        ; what came, and what to ask for next
 not_shelf:
     tax
     bmi taken
+    txy
+    ldx.b dest
+    lda.l $7f0002,x
+    cmp.b asked
+    bne taken
+    tyx
     lda.b slot_state,x
     bne taken
     inc.b slot_state,x
@@ -1018,6 +1239,8 @@ taken:
     sta.b asking
     stz.b got
 ask_more:
+    lda.b mode                  ; a game starts: nothing more
+    bne answers_done
     lda.b name_state            ; that is drawn from where the next shelf would come
     bne no_shelf
     lda.b shelf_wanted
@@ -1081,10 +1304,17 @@ pad_busy:
     lda #1
     sta.b title_state
 no_new_title:
+    lda.b letting_go
+    beq all_let_go
+    dec.b letting_go
+    bne all_let_go
+    lda #$ffff
+    sta $6004
+all_let_go:
     ldx.b mode
     jmp (modes,x)
 modes:
-    dw shelf_mode,sink_mode,wait_mode,rise_mode,leave_mode
+    dw shelf_mode,sink_mode,wait_mode,leave_mode
 
 shelf_mode:
     .a16
@@ -1132,7 +1362,7 @@ still:
     lda.b pad_new
     bit #$1000                  ; Start: back to the Game Boy's
     beq not_leaving
-    ldx #8
+    ldx #6
     stx.b mode
     rts
 not_leaving:
@@ -1154,14 +1384,15 @@ not_theme:
     lda.b console
     eor #1
     sta.b console
+    inc.b recolour
 not_console:
     lda.b pad_new
-    bit #$0020                  ; L and R: the shelf
+    bit #$0820                  ; L and R, or up and down: the shelf
     beq not_before
     ldx #WANT_BEFORE
     bra shelf_turn
 not_before:
-    bit #$0010
+    bit #$0410
     beq not_after
     ldx #WANT_AFTER
 shelf_turn:
@@ -1174,16 +1405,23 @@ not_after:
     bne nothing
     ldx.b slot
     lda.b pad_new
-    and #$8080                  ; A or B
+    bpl not_b
+    lda.b in_versions           ; B
+    beq not_in
+    lda #WANT_BACK
+    sta.b shelf_wanted
+    rts
+not_b:
+    and #$0080                  ; A
     beq not_in
     lda.b offset
     bne not_in
     lda.b slot_state,x
     cmp #4
     bne not_in
-    ldx #2
-    stx.b mode
-    stz.b speed
+    lda.b game
+    ora #$8000
+    sta.b shelf_wanted
     rts
 not_in:
     lda.b pad
@@ -1205,10 +1443,10 @@ not_in:
     cmp #49
     bcs nothing
 step_now:
-    lda.b offset
+    lda.b offset                ; the one that left last has to be gone
     clc
-    adc #72
-    cmp #145
+    adc #40
+    cmp #81
     bcs nothing
     lda.b pad
     bit #$0100
@@ -1243,6 +1481,17 @@ step_right:
     adc.b at_column
     and #63
     sta.b at_column
+    lda.b n2                    ; 1 or -1
+    clc
+    adc.b turn
+    bpl turn_low
+    lda #2
+turn_low:
+    cmp #3
+    bcc turn_high
+    lda #0
+turn_high:
+    sta.b turn
     tya
     eor #$ffff
     sec
@@ -1329,30 +1578,27 @@ sink_on:
     stx.b mode
     stz.b speed
     rts
-wait_mode:                      ; for now nothing is started: it comes out again
+wait_mode:                      ; for the Game Boy to start: the first of the six packets it sends then begins with f1
     .a16
     .i16
     inc.b speed
-    lda.b speed
-    cmp #50
-    bcc nothing
+    lda $6002
+    lsr
+    bcc no_packet
+    lda $7000
+    and #$00ff
+    cmp #$00f1
+    beq game_is_up
+no_packet:
+    lda.b speed                 ; or it can't be started, and B goes back to the start
+    cmp #300
+    bcc still_waiting
+    lda.b pad_new
+    bpl still_waiting
+game_is_up:
     ldx #6
     stx.b mode
-    rts
-rise_mode:
-    .a16
-    .i16
-    lda.b sunk
-    lsr
-    lsr
-    lsr
-    inc
-    eor #$ffff
-    sec
-    adc.b sunk
-    sta.b sunk
-    bne nothing
-    stz.b mode
+still_waiting:
     rts
 leave_mode:                     ; dark, then as if the SNES's Reset had been pressed
     .a16

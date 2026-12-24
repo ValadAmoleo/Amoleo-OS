@@ -23,6 +23,7 @@ from special_cartridge import special_face
 import gbc_art
 import x7_icons
 import x7_sgb
+import x7_snes
 
 ROOT = Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parents[1]))
 ASSETS = ROOT / 'assets' / 'slot'
@@ -527,12 +528,15 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
 
     One SYSTEM/SLOT/CARTS/X7/<digit>/<name hash>.ART per GB or GBC ROM found anywhere under rom_root,
     one for the folder of a ROM that shares its name, and one for each version folder. And beside each
-    its picture in Super Game Boy colours, SYSTEM/SLOT/CARTS/SGB/<digit>/<name hash>.ART."""
+    its picture in Super Game Boy colours, SYSTEM/SLOT/CARTS/SGB/<digit>/<name hash>.ART, and as the SNES
+    itself draws it, bigger: CARTS/SNES/<digit>/<name hash>.ART, with 00000000.ART for games that have none."""
     carts = output / 'SYSTEM' / 'SLOT' / 'CARTS'
 
-    def save(name, data):
+    def save(name, data, large):
         atomic(carts / 'X7' / name[0] / name, data)
         atomic(carts / 'SGB' / name[0] / name, x7_sgb.encode(data)[0])
+        atomic(carts / 'SNES' / name[0] / name, large)
+    atomic(carts / 'SNES/0/00000000.ART', x7_snes.encode(compose('GB', '', None, Shell('notched', '9a978f', 'solid'), width=x7_snes.WIDTH)[0])[0])
     incoming = Input(source.resolve())
     try:
         labels = incoming.labels()
@@ -562,21 +566,22 @@ def convert_x7(source: Path, output: Path, rom_root: Path, fit='cover', previews
                 warnings.append(f'{stem}: {OWN_LABEL}')
             flat, _ = compose(platform, stem, label, shell, fit, skeuomorphic=False)
             data, picture = gbc_art.encode(flat)
+            large = x7_snes.encode(compose(platform, stem, label, shell, fit, width=x7_snes.WIDTH)[0])[0]
             own = x7_icons.own_game(rom)
             tags = x7_icons.tags_of(rom.parent, rom.stem, rom.parent.name) if own else x7_icons.tags_of(rom.parent, rom.stem)
             # Versions often share the game's file name: the game's own picture is the one to keep.
             if own or art_name not in owned:
-                save(art_name, x7_icons.add(data, *tags))
+                save(art_name, x7_icons.add(data, *tags), large)
             if own:
                 owned.add(art_name)
             # A folder named after its game (<Game>/<Game>.gb) shows the same cartridge.
             if own:
-                save(gbc_art.file_name(rom.parent.name), x7_icons.add(data, *tags))
+                save(gbc_art.file_name(rom.parent.name), x7_icons.add(data, *tags), large)
             # A version's folder (<Game>/<Version>/<rom>) is looked up as "<Game>/<Version>".
             if not own:
                 version = gbc_art.file_name(f'{rom.parent.parent.name}/{rom.parent.name}')
                 tags = x7_icons.tags_of(rom.parent.parent, rom.parent.parent.name, rom.parent.name)
-                save(version, x7_icons.add(data, *tags))
+                save(version, x7_icons.add(data, *tags), large)
             if previews:
                 (output / 'PREVIEWS').mkdir(parents=True, exist_ok=True)
                 picture.save(output / 'PREVIEWS' / (rom.stem + '.png'))

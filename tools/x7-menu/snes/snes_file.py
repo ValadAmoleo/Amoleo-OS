@@ -1,17 +1,18 @@
 """The SNES version's file for the card, and a cartridge of it for emulators.
 
-usage: build.py <test cartridge.gb> <picture.ART>...       two shelves of them, after x7_snes.py's encode"""
+usage: snes_file.py <test cartridge.gb> <picture.ART>...       two shelves of them, after x7_snes.py's encode"""
 import re
 import sys
+from functools import cache
 from pathlib import Path
 
 HERE = Path(__file__).parent
-sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parent.parent)]
+sys.path += [str(HERE), str(HERE.parent), str(HERE.parent.parent)]
 import x7_snes                      # noqa: E402
 from asm import assemble            # noqa: E402
 from asm816 import assemble as assemble_snes    # noqa: E402
 
-RAM = {'link_now': 0xd800, 'head': 0xd810, 'head_words': 0xd816, 'shelf_games': 0xd880, 'shelf_picked': 0xd881, 'shelf_first': 0xd882}
+RAM = {'link_now': 0xd800, 'head': 0xd810, 'head_words': 0xd818, 'shelf_games': 0xd8a0, 'shelf_picked': 0xd8a1, 'shelf_first': 0xd8a2, 'shelf_start': 0xd8a3}
 
 
 def program():
@@ -28,12 +29,13 @@ def letters():
     return x7_snes.balanced((b'AO'.ljust(128, b'\0') + glyphs).ljust(x7_snes.SIZE, b'\0'))
 
 
+@cache
 def file():
-    """(the card's file: the program, the two consoles and the letters; the program's labels)"""
+    """(the card's file: the program, the letters and the two consoles; the program's labels)"""
     from PIL import Image
     code, labels = program()
     consoles = [x7_snes.pack(Image.open(HERE.parent / 'consoles' / f'{name}-snes.png'), 26, 6)[0] for name in ('sgb', 'sgb2')]
-    return code + b''.join(consoles) + letters(), labels
+    return code + letters() + b''.join(consoles), labels
 
 
 def cartridge(shelves):

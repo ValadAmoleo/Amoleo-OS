@@ -1,10 +1,14 @@
-; The Game Boy's side of the SNES version (shelf.asm says how the two talk): it sends the program, then does as it is
-; asked for good. Used by the menu and by the test cartridge; whichever it is has these:
-;   from_file   b sectors of the SNES's file, from sector c, to de. The screen is off.
-;   supply      bc = what is wanted, below $7000 or 7010 to 7012: with the screen off, the picture's 10 sectors at 8000, or 5120
-;               zeros; at `head`, 6 bytes: 0, 0, how many games, which is picked; and at `head_words` the words.
-; It returns if there is no answer from the SNES.
+; The Game Boy's side of the SNES version (shelf.asm says how the two talk). Used by the menu (part.asm) and by the
+; test cartridge; whichever it is has these:
+;   from_file   b sectors of the SNES's file, from sector c, to de. They are asked for in order. The screen is off.
+;   supply      bc = what is wanted, but for the file's own things: with the screen off, the picture's 10 sectors at 8000, or
+;               5120 zeros; at `head`, 8 bytes: 0, 0, how many games, which is picked, `flags`; and at `head_words` the words: 64 bytes, and
+;               64 more.
+; Both `link` and `send_now` go on with what they are asked for until the SNES says it is the Game Boy's turn (all of the
+; two pads let go), and return z. `link` returns nz if there is no SNES program after all.
 link:
+    ld hl,hold_packet           ; what is seen stays, or the program would be
+    call link_send
     call link_off
     ld de,$8000
     ld bc,$0800                 ; the program is the file's first 8 sectors
@@ -38,12 +42,20 @@ not_yet:
     ld a,h
     or l
     jr nz,hello
+    inc a
     ret
 answered:
     ld a,b
     ld [link_now+1],a
     ld a,c
     ld [link_now],a
+    jr serve
+send_now:                       ; $7000 and a, without being asked
+    ld [link_now],a
+    ld a,$70
+    ld [link_now+1],a
+    call link_off
+    jr make
 serve:                          ; one frame
     ldh a,[$44]
     cp 96
@@ -67,28 +79,47 @@ serve_foot:
     jr z,serve
 wanted:
     ld a,b
-    cp $7f                      ; nothing
+    inc a
+    jr nz,wants_more
+    ld hl,link_now+1            ; our turn, unless the SNES has yet to see what was sent without being asked
+    ld a,[hl-]
+    cp $70
+    jr nz,our_turn
+    ld a,[hl]
+    and $fe
+    cp $12
     jr z,serve
+our_turn:
+    xor a
+    ret
+wants_more:
+    ld a,b
     ld [link_now+1],a
     ld a,c
     ld [link_now],a
+    ld a,b
+    cp $7f                      ; nothing
+    jr z,serve
     xor a                       ; as we are at the foot of the picture
     ldh [$40],a
+make:
+    xor a
     ld hl,head
-    ld c,70
+    ld c,136
 no_head:
     ld [hl+],a
     dec c
     jr nz,no_head
     ld a,[link_now]
     ld c,a
-    ld a,b
+    ld a,[link_now+1]
+    ld b,a
     cp $70
     jr nz,not_file
     ld a,c
     cp 3
     jr nc,not_file
-    ld de,$8000                 ; 0 and 1 the consoles, 2 the letters: 10 sectors each from 8
+    ld de,$8000                 ; the letters and the two consoles: 10 sectors each from 8
     ld b,a
     add a
     add a
@@ -103,6 +134,8 @@ not_file:
     call supply
 supplied:
     ld hl,$8000
+    ld a,[hl]
+    push af
     ld a,$41
     ld [hl+],a
     ld a,$4f
@@ -115,11 +148,23 @@ supplied:
     ld b,a                      ; bc = what is to be taken from the sum
     ld de,head+2
     ld hl,$8006
-    ld a,2
+    ld a,3
     call add_words
-    ld hl,$8030
-    ld a,32
+    ld hl,$9400                 ; the words are the last row
+    ld a,64
     call add_words
+    xor a
+no_more_words:
+    ld [hl+],a
+    ld [hl+],a
+    ld [hl+],a
+    ld [hl+],a
+    bit 6,l
+    jr z,no_more_words
+    ld a,h
+    cp $95
+    ld a,0
+    jr nz,no_more_words
     ld hl,$8004
     ld a,[hl]
     sub c
@@ -127,14 +172,9 @@ supplied:
     ld a,[hl]
     sbc b
     ld [hl],a
-    ld a,[$8002]                ; a shelf's block is all zeros, without the "AO" in its sum
-    ld c,a
-    ld a,[link_now+1]
-    cp $70
+    pop af                      ; zeros have no "AO" in their sum
+    or a
     jr nz,has_sum
-    ld a,c
-    cp $10
-    jr c,has_sum
     ld hl,$8004
     ld a,[hl]
     sub $41
@@ -294,6 +334,8 @@ link_past:
     jr nz,link_frames
     ret
 
+hold_packet:                    ; MASK_EN
+    db $b9,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 program_packet:                 ; DATA_TRN to 7e:b000
     db $81,$00,$b0,$7e,0,0,0,0,0,0,0,0,0,0,0,0
 jump_packet:                    ; JUMP there, and what is to run between frames

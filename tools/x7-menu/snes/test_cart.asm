@@ -18,7 +18,27 @@ blank_ram:
     ld [shelf_picked],a
     call link
 failed:
-    jr failed
+    jr nz,failed
+turn:                           ; ours: what was asked for last was a shelf, or a game to start
+    ld a,[shelf_start]
+    or a
+    ld a,$12
+    jr z,send
+    xor a
+    ld [shelf_start],a
+    ld a,$13
+    call send_now
+    ld b,60                     ; for the cartridge to get in. Then what a Game Boy sends when it starts
+    call link_frames
+    ld hl,header_packet
+    call link_send
+gone:
+    jr gone
+send:
+    call send_now
+    jr turn
+header_packet:
+    db $f1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 
 from_file:                      ; sectors follow each other from bank 1, 32 a bank
     ld h,0
@@ -62,10 +82,18 @@ copy_two:
 supply:
     ld a,b
     cp $70
-    jr nz,a_game
+    jr z,not_game
+    rla
+    jr nc,a_game
+    ld a,1
+    ld [shelf_start],a
+    ld a,c
+    ld [shelf_picked],a
+    jr the_shelf
+not_game:
     ld a,c
     cp $12
-    jr z,the_shelf
+    jr nc,the_shelf
     ld a,[shelf_first]          ; there are only two
     or a
     ld a,GAMES_ONE
@@ -93,6 +121,15 @@ zeros:
     ld [head+2],a
     ld a,[shelf_picked]
     ld [head+4],a
+    ld hl,foot
+    ld de,head_words+64
+    ld b,12
+foot_on:
+    ld a,[hl+]
+    ld [de],a
+    inc de
+    dec b
+    jr nz,foot_on
     ld a,[shelf_first]
     or a
     ld hl,shelf_one
@@ -137,6 +174,8 @@ word_on:
     or a
     jr nz,word_on
     ret
+foot:
+    db "Player",0,"14:32"
 shelf_one:
     db "Game Boy",0
 shelf_two:
