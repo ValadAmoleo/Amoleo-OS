@@ -42,7 +42,8 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | **Game options and playing** | | | | | |
 | View box art: the retail box in 3D, with zoom | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Read manual: the instruction booklet, with zoom | ✅ | ✅ | ✅ | ✅ | ✅ |
-| About this game: year, publisher, genre, players, a description and screenshots | ✅ | ✅ | ✅ | ✅ | ✅ |
+| About this game: year, publisher, genre, players and a description | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Screenshots in About this game: up to three for each game | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Per-game in-game features | ✅ \*2 | ✅ \*2 | ❌ | ❌ | ❌ |
 | Per-game save type | ✅ \*2 | ✅ \*2 | ❌ | ❌ | ❌ |
 | Put in NOR for Mode B | ✅ | ❌ | ❌ | ❌ | ❌ |

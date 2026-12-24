@@ -104,7 +104,7 @@ parks in bank 1 9000, out of sight. Flags D690-D692; the OS itself uses D696.
 The code is scattered over many pieces (`patch_screen.py` lists them) and almost every spare byte is used. Among them are
 BC20-BCFF of parts 6, 7, 8 and 9 and the ends of part 5, which the stock code leaves alone, and five stock
 library routines below 8000 that nothing calls (2E9C, 3C40, 6C69, 6D8C and 6E6B). Those five hold part 8's
-code, and only part 8 may call them. So does 6E0E. Another (05A0) holds part 9's `pocket_map`. The FF bytes from 060D to
+code, and only part 8 may call them. So do 6E0E and 20C6. Another (05A0) holds part 9's `pocket_map`. The FF bytes from 060D to
 066F are not spare: the in-game menu keeps the stack pointer and more there. More of them in part 4 (B81E-B8B4) and part 5 (BA83-BAD2) hold those parts' own.
 
 **The title** is under the cartridge, and scrolls when it is too long. **A game with versions** splits:
@@ -275,6 +275,20 @@ high memory must not be written. `in_game` sets C135, the settings' mark, to 0 o
 back afterwards), and `wait_frame` and `help_wait` then do only what the stock OS does. **Anything else we patch
 that this menu can reach must look at C135 first.** Before 24 Dec 2026 none did, so what it showed depended on
 the game. The `in_game` check compares it with the stock menu's.
+
+"Back to menu" there (0CCE) resets the console but not the cartridge, whose memory the OS's file was read into when it
+was switched on. So the OS starts again with our variables as the game's launch left them, and the browser would go on in
+that game's folder with no settings read: C135 at 0, and nothing drawn by `frame`. `power_on` therefore puts BC8F and
+BC9A back to what the file has. **A variable in the cartridge's memory that must start at some value has to be set there
+too.** The `back_to_menu` check restarts the menu that way.
+
+The code in the parts stays as the launch left it as well. The OS's own part 8 used AC00-BBFF of itself for the list of
+recent games, at every launch and in **Recently Played**, and our part 8 code is there: until 24 Dec 2026 "Back to menu"
+froze under the turning ring, and only switching off and on put it right. The list is now in work RAM at CBA4-D688 (`RECENT` in
+`patch_screen.py`), 5 sectors and not 8, as it only shows 11 games. While it is on the screen C135 is 0, and afterwards
+the marks it covered (D500 and D43C) are cleared: `recent_shown` and `recent_over`. **Blank space in a part is
+only free if the stock code doesn't use it as memory**: part 8 is the only one that did. The `recent_games` check compares the parts' code
+before and after.
 
 ## Icons in the art file
 

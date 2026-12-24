@@ -2285,16 +2285,18 @@ start_screen:                     ; a black screen, the name, and the ring turni
     xor a
     ret
 power_on:                   ; in place of starting the card: show the start screen first
-    ld hl,$ff80             ; our flags; nothing else uses this memory
-    ld b,126
+    ld c,$80                ; our flags; nothing else uses this memory (and no interrupts yet)
     xor a
 clear_flags:
-    ld [hl+],a
-    dec b
+    ldh [c],a
+    inc c
     jr nz,clear_flags
+    ld hl,$bc8f             ; not 0: the browser starts at the top of the card. After a game the OS runs
+    ld [hl],h               ; again without its file being read, and it would go on from where it was:
+    ld l,$9a                ; no settings, so c135 at 0 and nothing drawn by `frame`
+    ld [hl],5               ; just switched on: see `boot`
     call start_screen
-    ld hl,$0236
-    call os_flush
+    call $09cc
     jp $2657
 os_flush:
     ld a,[hl+]
@@ -10025,3 +10027,22 @@ load_ring:                  ; the box's files, with the ring turning on the blac
     xor a
     ld [$d690],a
     jp black_all            ; its tiles are about to go
+piece40:
+; ---------------------------------------------------------------- the list of recent games
+; For the stock part 8, whose list is in work RAM (RECENT in patch_screen.py), over some of our marks: any game's
+; name could look like one. In a routine of the OS's ROM that nothing calls.
+recent_shown:               ; in place of the call that shows it: c135 = 0 keeps our code out, as over a game
+    ld a,[$c135]
+    ld [$bc1a],a
+    xor a
+    ld [$c135],a
+    call $a07b
+    ld a,[$bc1a]
+    ld [$c135],a
+    ret
+recent_over:                ; in place of part 8's end; keeps e
+    add sp,5
+    xor a
+    ld [$d500],a            ; no line colours,
+    ld [$d43c],a            ; and no picture to show
+    ret
