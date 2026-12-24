@@ -18,7 +18,7 @@ import re
 from asm import assemble
 
 # which row of the text each row of the screen shows. Every row is somewhere: a message can use any
-ROWS = (17, 15, 0, 16, *range(1, 13), 13, 14)
+ROWS = (17, 15, 0, 16, *range(1, 15))     # `sgb_flush` counts on the last 14
 CART = 40                               # the first line of the picture, which is rows 1 to 11 of its map
 ICONS = 28
 TITLE = 133
@@ -39,11 +39,14 @@ flush_rows:
     ld bc,sgb_rows
 flush_row:
     ld a,[bc]
-    ld e,a
-    inc bc
-    ld a,[bc]
+    or a
+    jr z,flush_on           ; the rest are in order
     ld d,a
     inc bc
+    ld a,[bc]
+    ld e,a
+    inc bc
+flush_on:
     push bc
     ld b,20
 flush_cell:
@@ -68,7 +71,18 @@ flush_page:
     jr z,flush_row
     ret
 sgb_rows:
-    dw """ + ','.join(f'$c145+{row * 20}' for row in ROWS) + '\n'
+    db """ + ','.join(f'{0xc145 + row * 20 >> 8},{0xc145 + row * 20 & 255}' for row in ROWS[:5]) + """,0
+sgb_loading:                ; in place of a call the OS makes at "Loading...": sgb_game.asm to ce00, for `sgb_start`
+    ld a,[$bd08]
+    push af
+    ld a,6
+    ld [$bd08],a
+    ld b,30
+    call load_menu
+    pop af
+    ld [$bd08],a
+    jp $0ebb
+"""
 
 RISEN = """
 sgb_risen:                  ; the settled shelf at once, or there would be a frame with no picture
@@ -357,47 +371,92 @@ sgb_packets:
     db 1,$ff,$7f,0,0,0,0,0,0
 """
 
-# What the SNES in it is given to run when a game starts, at 00:1800, which its own system leaves alone. An SGB looks
-# at a game's name for its colours, and puts its border up, only when it starts itself: so it is started again, once
-# the cartridge has the game in place. A jump there is not the console's reset, which starts the sound chip again too,
-# and its system would wait for that for ever. It is asked to; if it does not answer, the SGB carries on as it was.
-RESTART_AT = 0x1800
-RESTART = bytes.fromhex(''.join(line.split(';')[0] for line in """
-08 e2 30            ; php, sep #$30         8 bit registers
-8b 4b ab            ; phb, phk, plb         in bank 0
-a9 fe 8d 40 21      ; lda #$fe, sta $2140   the sound chip: back to waiting for its program
-a2 10               ; ldx #16               frames. The cartridge resets the Game Boy in the first, which takes 23 more
-2c 12 42 30 fb      ; bit $4212, bmi        until the picture starts
-2c 12 42 10 fb      ; bit $4212, bpl        until it ends
-ca d0 f3            ; dex, bne
-ad 41 21 c9 bb      ; lda $2141, cmp #$bb   what it says while it waits
-d0 13               ; bne                   to the last line
-9c 00 42 9c 0c 42   ; stz $4200, stz $420c  no interrupts and no HDMA
-9c 00 17            ; stz $1700             one of the marks that tell it this is not the first start
-a9 8f 8d 00 21      ; lda #$8f, sta $2100   the picture off
-38 fb 6c fc ff      ; sec, xce, jmp ($fffc)
-ab 28 60            ; plb, plp, rts
+# What the SNES in it is given to run when a game starts. An SGB looks at a game's name for its colours, and puts its
+# own border up, only when the console starts, which here was for the menu. So this has its system do what it does when
+# its own first border is picked. It can't be started again instead: it looks then at whether the game knows an SGB,
+# and if not it takes no commands until the console's Reset, the menu's among them.
+# Its system calls 0818 in every frame, with 4 in A; there is a return there until something else is wanted.
+HOOK, STOCK_AT = 0x0818, 0x1a00
+STOCK_BORDER = bytes.fromhex(''.join(line.split(';')[0] for line in """
+c9 04 d0 40             ; cmp #4, bne       to the last line
+08 e2 30                ; php, sep #$30     8 bit registers
+a9 60 8d 18 08          ; lda #$60, sta $0818       only once
+a9 01 8d 03 0c 8d 47 0c ; lda #1, sta $0c03, sta $0c47      its first border
+9c 0c 0f 9c 4b 0f 9c 4c 0f  ; stz $0f0c, $0f4b, $0f4c      no border was sent. The game's may be, in the fades
+c2 20 a9 00 82 85 c0    ; rep #$20, lda #$8200, sta $c0     how to fade out
+e2 20 a9 02 85 c2       ; sep #$20, lda #2, sta $c2
+22 d8 fe 00             ; jsl $00fed8
+22 68 80 01             ; jsl $018068       puts it in place
+c2 20 a9 10 82 85 c0    ; rep #$20, lda #$8210, sta $c0     how to fade in
+e2 20 a9 02 85 c2       ; sep #$20, lda #2, sta $c2
+22 dc fe 00             ; jsl $00fedc
+28 60                   ; plp, rts
 """.splitlines()))
-RESTART_PACKETS = (len(RESTART) + 10) // 11
 START = """
 sgb_start:                  ; in place of the OS's last empty screen before it hands over to the game
     call $217a
     call $09cc
     call sgb_rest
-    ld hl,sgb_restart
-    ld b,""" + str(RESTART_PACKETS) + """
-sgb_start_one:
-    push bc
-    call sgb_put
-    call sgb_rest
-    pop bc
-    dec b
-    jr nz,sgb_start_one
-    jp sgb_send             ; and it runs: the OS has 16 frames
-sgb_restart:                ; DATA_SND, eleven bytes each, and JUMP
-""" + ''.join(f"""    db $79,{RESTART_AT + n & 255},{RESTART_AT + n >> 8},0,11,{','.join(map(str, RESTART[n:n + 11].ljust(11, bytes(1))))}
-""" for n in range(0, len(RESTART), 11)) + f"""    db $91,{RESTART_AT & 255},{RESTART_AT >> 8},0,0,0,0,0,0,0,0,0,0,0,0,0
+    ld hl,$ce04
+    ld a,[hl+]
+    cp $53
+    ret nz                  ; sgb_game.asm isn't there: the game starts as things are
+    ld a,[hl+]
+    cp $47
+    ret nz
+    jp hl
 """
+# The colours an SGB has for Nintendo's own older games, by the 16 bytes at 0134 (0 to the end), and for all others.
+# As four words, the lightest first.
+TITLES = {
+    'ZELDA': '5b7f 3f0f 222d 10eb',
+    'SUPER MARIOLAND': '7fbb 2a3c 0015 0900',
+    'MARIOLAND2': '5ffe 3ebc 0321 0000',
+    'SUPERMARIOLAND3': '637b 3ad9 0956 0000',
+    'KIRBY DREAM LAND': '7f1f 463d 74cf 4ca5',
+    'HOSHINOKA-BI': '7f1f 463d 74cf 4ca5',
+    "KIRBY'S PINBALL": '7f1f 2a7d 30f3 4ce7',
+    'YOSSY NO TAMAGO': '53ff 03e0 00df 2800',
+    'MARIO & YOSHI': '53ff 03e0 00df 2800',
+    'YOSSY NO COOKIE': '57ff 2618 001f 006a',
+    "YOSHI'S COOKIE": '57ff 2618 001f 006a',
+    'DR.MARIO': '637b 121c 0140 0840',
+    'TETRIS': '4f5f 630e 159f 3126',
+    'YAKUMAN': '66bc 3fff 7ee0 2c84',
+    'METROID2': '0f96 2c97 0045 3200',
+    'KAERUNOTAMENI': '533e 2638 01e5 0000',
+    'GOLF': '53fc 1f2f 0e29 0061',
+    'ALLEY WAY': '65ef 7dbf 035f 2108',
+    'BASEBALL': '1eed 215c 42fc 0060',
+    'TENNIS': '2b6c 7fff 1cd9 0007',
+    'F1RACE': '6b57 6e1b 5010 0007',
+    'KID ICARUS': '7ffa 2a5f 0014 0003',
+    'BALLôôN KID': '67bf 265b 10b5 2866',
+    'QIX': '36be 7eaf 681a 3c00',
+    'SOLARSTRIKER': '2800 7680 01ef 2fff',
+    'X': '5fff 6732 3da9 2481',
+    'GBWARS': '63ff 36dc 11f6 392a',
+}
+OTHERS = '67bf 265b 10b5 2866'
+
+
+def data_send(at, data):
+    """DATA_SND: commands that write `data` in the SNES's bank 0, eleven bytes each."""
+    return b''.join(bytes([0x79, at + n & 255, at + n >> 8, 0, len(data[n:n + 11])]) + data[n:n + 11].ljust(11, b'\0') for n in range(0, len(data), 11))
+
+
+def game_part(source, origin, symbols):
+    """sgb_game.asm with what follows it."""
+    packets = data_send(STOCK_AT, STOCK_BORDER) + data_send(HOOK, bytes([0x4c]) + STOCK_AT.to_bytes(2, 'little'))    # last: jmp
+    titles = b''.join(name.encode('latin-1').ljust(16, b'\0') for name in TITLES)
+    known = {**symbols, 'PACKETS': len(packets) // 16, 'TITLES': len(TITLES), 'packets': 0, 'titles': 0, 'colours': 0}
+    source += SEND
+    known['packets'] = origin + len(assemble(source, origin, known)[0])
+    known['titles'] = known['packets'] + len(packets)
+    known['colours'] = known['titles'] + len(titles)
+    colours = b''.join(int(word, 16).to_bytes(2, 'little') for four in (*TITLES.values(), OTHERS) for word in four.split())
+    return assemble(source, origin, known)[0] + packets + titles + colours
+
 
 LOOK = """
 sgb_paper:
@@ -469,7 +528,8 @@ ROOM = {'store_first': 100, 'pocket_map': 19, 'paint_blank': 'blank_now', 'stops
         'map_row': 170, 'turn_colour': 'draw_step', 'put_attrs': 'face_bases'}
 # and in the OS's own code: (where, what is there, what goes there)
 STOCK = ((0x09cc, 'ld bc,$9800', 'jp sgb_flush'), (0x217a, 'ld hl,$c2af', 'jp sgb_clear'),
-         (0x1a89, 'call $217a\n call $09cc\n call $09c1', 'ld e,2\n ld c,2\n call far\n nop\n nop'))     # the game is loaded
+         (0x1a89, 'call $217a\n call $09cc\n call $09c1', 'ld e,2\n ld c,2\n call far\n nop\n nop'),     # the game is loaded
+         (0x197d, 'call $0ebb', 'call sgb_loading'))
 
 
 def changes(patched, symbols, at_of):
