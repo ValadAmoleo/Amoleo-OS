@@ -87,6 +87,13 @@ async function start() {
   for (const section of document.querySelectorAll('[data-cart]')) {
     const name = section.dataset.cart, cart = manifest.carts[name];
     const input = section.querySelector('input'), status = section.querySelector('[role=status]');
+    if (cart.source) {
+      const note = document.createElement('p'), source = document.createElement('a');
+      source.href = cart.source;
+      source.textContent = 'Source code for this patch';
+      note.append(source);
+      section.append(note);
+    }
     const link = section.querySelector('a.download');
     input.disabled = false;
     input.addEventListener('change', async () => {

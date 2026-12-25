@@ -1,5 +1,7 @@
 # Notices
 
+Amoleo OS is split across several repositories; some files named below are in Amoleo-OS-GBA.
+
 This combined derivative uses GPL-3.0-or-later to accommodate the Slot artwork and adapted rendering model. Original files retain their existing notices and licences; this does not replace the Apache-2.0 notices in the DS Style/EZ-FLASH sources.
 
 - DS Style: FrankieT19. Original cartridge backends: EZ-FLASH, with SimpleLight work by Sterophonick and the contributors credited in `kernels/*/UPSTREAM_README.md`.
