@@ -6,6 +6,18 @@
 >
 > **The original EZ-FLASH Omega is no longer supported.** This is solely because no unit is available for testing. The Omega Definitive Edition is still supported, but not its newer DE B / EZODE-B revision. For the original Omega, use [slot. advance](https://github.com/FrankieT19/slot-advance/releases).
 
+## Which cartridge do you have?
+
+This is the main Amoleo · OS page. The code for each console is in its own repository:
+
+| Repository | Cartridges |
+| --- | --- |
+| [Amoleo-OS-GBA](https://github.com/ValadAmoleo/Amoleo-OS-GBA) | Omega Definitive Edition, EverDrive GBA Pro, EverDrive GBA Mini / X5 |
+| [Amoleo-OS-GB](https://github.com/ValadAmoleo/Amoleo-OS-GB) | EverDrive GB X7 |
+| [Amoleo-OS-SNES](https://github.com/ValadAmoleo/Amoleo-OS-SNES) | FX Pak Pro (only just started) |
+
+The art converters, the web patcher and what the menus share are here.
+
 Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GBA Mini / X5 and EverDrive GB X7 flash cartridges.
 
 **This is not a complete installation** for the GBA cartridges: install the official slot. advance v1.4 release first, then copy this project's file over it (see [Install](#install)). Back up your SD card and saves first.
@@ -92,7 +104,7 @@ Back up the SD card first. Then follow the section for your cartridge.
 | EverDrive GBA Mini / X5 | [GBA Mini / X5](#everdrive-gba-mini--x5) |
 | EverDrive GB X7 | [GB X7](#everdrive-gb-x7) |
 
-For the GB X7 and GBA Mini / X5, use the [web patcher](https://valadamoleo.github.io/Amoleo-OS/). For the Omega DE and GBA Pro, the [released files](https://github.com/ValadAmoleo/Amoleo-OS/releases/tag/v1.4-fork.1) are older than box art, manuals and other recent changes: [build from source](#building-from-source) to get them.
+For the GB X7 and GBA Mini / X5, use the [web patcher](https://valadamoleo.github.io/Amoleo-OS/). For the Omega DE and GBA Pro, the [released files](https://github.com/ValadAmoleo/Amoleo-OS-GBA/releases/tag/v1.4-fork.1) are older than box art, manuals and other recent changes: [build from source](#building-from-source) to get them.
 
 ### Omega DE
 
@@ -118,7 +130,7 @@ The [web patcher](https://valadamoleo.github.io/Amoleo-OS/) patches your own cop
 
 Hold **B** at start-up for the stock menu. To uninstall, restore your copy of `GBAOS.GBA`.
 
-To build it yourself instead, with [the source and devkitPro](#building-from-source), run `python tools/build_x5.py C:/devkitPro path/to/GBAOS.GBA`, then copy `work/x5/FRONTEND.BIN` to `GBASYS/SLOT/FRONTEND.BIN` and `work/x5/GBAOS.GBA` over `GBASYS/GBAOS.GBA`.
+To build it yourself instead, with [the source and devkitPro](#building-from-source), run `python tools/build_x5.py C:/devkitPro path/to/GBAOS.GBA` in [Amoleo-OS-GBA](https://github.com/ValadAmoleo/Amoleo-OS-GBA), then copy `work/x5/FRONTEND.BIN` to `GBASYS/SLOT/FRONTEND.BIN` and `work/x5/GBAOS.GBA` over `GBASYS/GBAOS.GBA`.
 
 ### EverDrive GB X7
 
@@ -130,20 +142,22 @@ The [web patcher](https://valadamoleo.github.io/Amoleo-OS/) patches your own cop
 
 To uninstall, restore your copy of `GBCOS.BIN`, and delete `AMOLEOOS.BIN` from `GBCSYS` and `TURNCODE.BIN` from `SYSTEM/SLOT/BOXES/X7`.
 
-To build it yourself instead, make a working folder outside the repository, copy the stock `GBCOS.BIN` to `out/GBCOS.BIN` inside it, run `python path/to/Amoleo-OS/tools/x7-menu/patch_screen.py` from that folder, and copy `out/GBCOS-screen.BIN` over `GBCSYS/GBCOS.BIN`, `out/AMOLEOOS.BIN` into `GBCSYS` and `out/TURNCODE.BIN` into `SYSTEM/SLOT/BOXES/X7`.
+To build it yourself instead, make a working folder outside the repository, copy the stock `GBCOS.BIN` to `out/GBCOS.BIN` inside it, run `python path/to/Amoleo-OS-GB/tools/x7-menu/patch_screen.py` from that folder, and copy `out/GBCOS-screen.BIN` over `GBCSYS/GBCOS.BIN`, `out/AMOLEOOS.BIN` into `GBCSYS` and `out/TURNCODE.BIN` into `SYSTEM/SLOT/BOXES/X7`.
 
 ### Building from source
 
-Needs Python 3.10 or newer and, for the GBA cartridges, devkitPro's `gba-dev` toolchain. See the [build instructions](docs/BUILD.md).
+Needs Python 3.10 or newer and, for the GBA cartridges, devkitPro's `gba-dev` toolchain. Clone the console's repository with `--recursive`, which brings this one in as `hub/`:
 
 ```sh
-git clone https://github.com/ValadAmoleo/Amoleo-OS.git
-cd Amoleo-OS
+git clone --recursive https://github.com/ValadAmoleo/Amoleo-OS-GBA.git
+cd Amoleo-OS-GBA
 python tools/build.py --target omega-de --devkitpro C:/devkitPro
 python tools/build_everdrive.py --firmware path/to/edgba-pro-fw-v26.1026.efu --output-dir work/pro-release
 ```
 
-The Omega DE file is `release/omega-de/ezkernelnew.bin`. The Pro file is `work/pro-release/SD_CARD/SLOTADV/FRONTEND.BIN`; its firmware input is in the upstream ZIP's `RESTORE` folder.
+The Omega DE file is `release/omega-de/ezkernelnew.bin`. The Pro file is `work/pro-release/SD_CARD/SLOTADV/FRONTEND.BIN`; its firmware input is in the upstream ZIP's `RESTORE` folder. See the [build instructions](https://github.com/ValadAmoleo/Amoleo-OS-GBA/blob/main/docs/BUILD.md). For the GB X7, see [Amoleo-OS-GB](https://github.com/ValadAmoleo/Amoleo-OS-GB).
+
+The converter commands below are run from this repository.
 
 ## Game Organisation
 
@@ -343,4 +357,4 @@ slot. design by [Brandon Kowalski and contributors](https://github.com/slot-cfw/
 
 The EverDrive port uses Krikzz's native loader and in-game menu, with hardware research informed by [EverFront](https://github.com/nelynes/everfront). GB/GBC use a modified [Satoru](https://github.com/Excalica/Satoru) build on Pro and Jagoomba on Omega. The optional Chunky font is [Unscii](https://github.com/viznut/unscii) by viznut.
 
-[Build instructions](docs/BUILD.md) · [Cartridge comparison](docs/CARTRIDGE_PARITY.md) · [Licence](LICENSE) · [Notices](NOTICE.md)
+[Build instructions](https://github.com/ValadAmoleo/Amoleo-OS-GBA/blob/main/docs/BUILD.md) · [Cartridge comparison](https://github.com/ValadAmoleo/Amoleo-OS-GBA/blob/main/docs/CARTRIDGE_PARITY.md) · [Licence](LICENSE) · [Notices](NOTICE.md)

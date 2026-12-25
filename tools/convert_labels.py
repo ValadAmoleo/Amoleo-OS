@@ -34,7 +34,7 @@ SPECS = {
     'GB': ((312, 337), (44, 95, 223, 199), (104, 112)),
     'GBC': ((312, 337), (45, 110, 223, 199), (104, 112)),
     # Carts that are another shape. The GBA menus know them by their height, and where
-    # their labels are from slot_labels in common/slot_render.h: keep the two in step.
+    # their labels are from slot_labels in common/slot_render.h (in Amoleo-OS-GBA): keep the two in step.
     'DOZER': ((360, 288), (39, 126, 282, 129), (120, 96)),
     'TWISTED': ((360, 288), (39, 126, 282, 129), (120, 96)),
     'TALL': ((360, 288), (39, 126, 282, 129), (120, 96)),

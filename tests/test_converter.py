@@ -291,11 +291,6 @@ class ConverterTests(unittest.TestCase):
             face,_=c.compose(platforms[-1],'A',None,c.Shell(shape,'8855cc','solid'))
             foot=lambda im:im.crop((0,im.height-12,im.width,im.height-6)).getchannel('A').point(lambda v:255*(v>=128)).getbbox()
             self.assertLessEqual(max(abs(a-b) for a,b in zip(foot(face),foot(usual))),1)
-        # and the menus' table of label places is the converter's
-        source=(ROOT/'common/slot_render.h').read_text(encoding='utf-8')
-        row=source.split('slot_labels[SLOT_KINDS][4] = {{')[1].split('}}')[0].split('},{')
-        for text,shape in zip(row,('GBA','GB','GBC','TALL','RUMBLE')):
-            self.assertEqual([int(v) for v in text.split(',')],[round(v/3) for v in c.SPECS[shape][1]])
         self.assertEqual({c.SPECS[s][1:] for s in ('DOZER','TWISTED','TALL')},{c.SPECS['TALL'][1:]})
     def test_square_label_is_kept_whole_on_a_wide_one(self):
         square=Image.new('RGB',(600,527),'red');square.paste('blue',(60,60,540,467))

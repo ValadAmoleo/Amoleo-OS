@@ -236,7 +236,7 @@ def shot(picture):
 
 def letters():
     """The GBA menus' letters, 6 by 12, for ASCII 32 to 126: (letters, rows, columns) of bool."""
-    text = (Path(__file__).resolve().parents[1] / 'common/slot_menu_font.inc').read_text()
+    text = (Path(__file__).resolve().parents[1] / 'shared/slot_menu_font.inc').read_text()
     rows = np.array([int(n, 16) for n in re.findall(r'0x[0-9a-f]{2}', text)][:95 * 12], np.uint8).reshape(95, 12)
     return (rows[..., None] >> np.arange(7, 1, -1) & 1).astype(bool)
 

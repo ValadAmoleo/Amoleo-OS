@@ -21,7 +21,6 @@ def main():
     tcl=Path(check.stdout.strip()).resolve()
     licenses=destination/'licenses';licenses.mkdir(exist_ok=True)
     shutil.copy2(Path(sys.base_prefix)/'LICENSE.txt',licenses/'Python.txt')
-    shutil.copy2(ROOT/'kernels/omega/LICENSE',licenses/'DS-Style-Apache-2.0.txt')
     shutil.copy2(tcl.parent/'tk8.6/license.terms',licenses/'Tcl-Tk.txt')
     import importlib.metadata
     pillow=importlib.metadata.distribution('pillow')

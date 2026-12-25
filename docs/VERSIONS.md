@@ -6,7 +6,7 @@ table** — including the ones it has not reached yet.
 - **Yes**: done. **Not yet**: it should have it. **No**: that cartridge or
   loader can't.
 - "Yes" means built and passing the PC tests, not tried on the cartridge. See
-  [the release checks](CARTRIDGE_PARITY.md#release-checks) for that.
+  [the release checks](https://github.com/ValadAmoleo/Amoleo-OS-GBA/blob/main/docs/CARTRIDGE_PARITY.md#release-checks) for that.
 
 | Feature | Omega DE | GBA Pro | X5 Mini |
 | --- | --- | --- | --- |
