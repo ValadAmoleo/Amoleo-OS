@@ -1,6 +1,11 @@
 # Plan: split Amoleo OS into one repo per console
 
-Draft, 24 December 2026. Nothing here has been done yet.
+**Done on 25 December 2026.** Differences from the plan below:
+
+- `console_strips`, `make_examples` and the asset generators stayed in GBA, as they write into its code.
+- GBA reaches the shared help text and font through one-line forwarding files in `common/`.
+- `package.py` reads the label converter from `hub/app/`. No hub release of the `.exe` has been made.
+- The other folders were not added to `additionalDirectories` in Claude's settings.
 
 ## Target
 
