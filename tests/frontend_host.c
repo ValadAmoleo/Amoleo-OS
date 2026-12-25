@@ -301,10 +301,10 @@ static void config_tests(void)
     slot_clock_visible=0;slot_theme=2;Slot_ReadConfig();
     CHECK(slot_clock_visible && slot_theme==1 && slot_platform==2);
     CHECK(slot_return_key==SLOT_DEFAULT_RETURN_KEY && slot_menu_keys==SLOT_DEFAULT_MENU_KEYS);
-    events(KEY_A,KEY_A,0,KEY_RIGHT,KEY_DOWN);
-    mock_keys[5]=KEY_RIGHT;mock_keys[6]=KEY_B;
+    events(KEY_A,KEY_A,0,KEY_DOWN,KEY_RIGHT); /* past In-game reset, on the first row */
+    mock_keys[5]=KEY_DOWN;mock_keys[6]=KEY_RIGHT;mock_keys[7]=KEY_B; /* Down steps over the heading */
     Slot_HotkeysMenu();
-    CHECK(mock_event==7 && slot_return_key==KEY_START && slot_menu_keys==(KEY_START|KEY_RIGHT));
+    CHECK(mock_event==8 && slot_return_key==KEY_START && slot_menu_keys==(KEY_START|KEY_RIGHT));
     CHECK(Slot_ReturnOptionsValid(Slot_ReturnOptions(0,KEY_START,KEY_START|KEY_RIGHT)));
     CHECK(!Slot_ReturnOptionsValid(Slot_ReturnOptions(1,KEY_START,KEY_START)));
     CHECK(!Slot_MenuKeysValid(KEY_LEFT|KEY_RIGHT) && !Slot_MenuKeysValid(KEY_UP|KEY_DOWN));

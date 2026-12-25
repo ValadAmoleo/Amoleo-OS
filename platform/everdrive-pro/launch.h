@@ -21,7 +21,15 @@ static void Cart_Launch(unsigned index,unsigned version)
         Slot_DrawShelf(slot_index[slot_platform],0,256,0);Slot_Present();
         Launcher_BeginLaunchScreen();
     }
-    Slot_ArmReturn(Slot_GameFilename(index),Slot_GamePlatform(index),gl_reset_on?SLOT_RETURN_HOLD_ENABLED:0);
+    {
+        unsigned platform=Slot_GamePlatform(index),on=slot_addon;
+        SlotGameOptions game;
+        if(Slot_GameLoad(slot_boot_path,&game) && game.features)on=game.features==1;
+        slot_launch_reset=gl_reset_on;slot_launch_on=on;
+        /* The firmware sees to a GBA game's features; a GB one only has the reset to drop. */
+        if(!on && (platform || CART_MENU_ALL_SYSTEMS))slot_launch_reset=0;
+    }
+    Slot_ArmReturn(Slot_GameFilename(index),Slot_GamePlatform(index),slot_launch_reset?SLOT_RETURN_HOLD_ENABLED:0);
 #ifdef __arm__
     Slot_SetAddonOptions(slot_theme,0,0);
 #endif

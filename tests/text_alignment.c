@@ -41,9 +41,9 @@ __declspec(dllexport) unsigned run_tests(void)
     Slot_BlankShelf();{const char *labels[]={"In-game features","Save type"},*values[]={"Default","Flash 128K"};Slot_GameOptionsPanel(0,labels,values,2,0);}
     CHECK(ink_bounds(Slot_PanelInk(),46,63,&left,&top,&right,&bottom));
     CHECK(abs(left-(239-right))<=1);
-    CHECK(ink_bounds(Slot_SelectionInk(),68,85,&left,&top,&right,&bottom));
+    CHECK(ink_bounds(Slot_SelectionInk(),63,80,&left,&top,&right,&bottom));
     CHECK(left-17>=9 && 222-right>=9 && abs((left-17)-(222-right))<=1);
-    CHECK(abs((top-70)-(83-bottom))<=1);
+    CHECK(abs((top-65)-(78-bottom))<=1);
     printf("Text alignment: %u checks, %u failed\n",checks,failed);return failed;
 }
 __declspec(dllexport) unsigned check_count(void){return checks;}

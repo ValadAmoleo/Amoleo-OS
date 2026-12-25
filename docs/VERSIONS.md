@@ -18,8 +18,8 @@ table** — including the ones it has not reached yet.
 | Write a game to NOR | Yes | No | No |
 | Per-game in-game features | Yes | Yes | No |
 | Save type in a game's options | Yes | Yes | No |
-| Hold Select to return | Yes | Yes | No |
-| In-game menu shortcuts | Yes | Yes | No |
+| Hold Select to return | Yes | Yes | Yes |
+| In-game menu shortcuts | Yes | Yes | Yes: Resume and Return to shelf |
 | Set the clock from our Settings | Yes | No: EverDrive menu | Yes |
 | Shared saves ([save sync](SAVE_SYNC.md)) | Not yet | Not yet | Not yet |
 

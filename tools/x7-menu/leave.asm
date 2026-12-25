@@ -41,8 +41,6 @@ restore:
     dec c
     jr nz,restore
     jr record
-restored:
-    ld a,4
-    ld [$bd08],a
+restored:                   ; the last record is in part 4 (`companion`), which the OS starts from
     jp $0280                ; where the OS starts
 records:

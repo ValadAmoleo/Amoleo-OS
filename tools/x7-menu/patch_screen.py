@@ -198,6 +198,8 @@ UNSAFE.update({
     add sp,6
     ld a,[$bc1a]            ; the launch saves the settings
     ld [$c135],a
+    ld a,[$c030]            ; one of these has no choice of its own for in-game features
+    ldh [$ec],a
     ld hl,sp+1
     xor a
     push af
@@ -361,6 +363,8 @@ def build(stock: bytes):
     d[0x28e1:0x28e5] = bytes([0xc3]) + symbols['on_read'].to_bytes(2, 'little') + bytes(1)
     assert d[0x0d7d:0x0d80] == bytes.fromhex('cd5726')         # call the card's start
     d[0x0d7d:0x0d80] = bytes([0xcd]) + symbols['power_on'].to_bytes(2, 'little')
+    assert d[off(0x1a92):off(0x1a92) + 3] == bytes.fromhex('fa30c0')    # the in-game menu: a game may have its own choice
+    d[off(0x1a92):off(0x1a92) + 3] = bytes.fromhex('f0ec00')             # ldh a,[$ffec]
     assert d[off(LAUNCH):off(LAUNCH) + 3] == bytes.fromhex('2103bc')
     d[off(LAUNCH):off(LAUNCH) + 3] = bytes([0xcd]) + symbols['stash'].to_bytes(2, 'little')
     for address in WIPES:
@@ -444,7 +448,7 @@ def programs(symbols, patched):
             records = labels['records']
         own = set(re.findall(r'^(\w+):', source, flags=re.M))
         for target in re.findall(r'^\s+(?:call|jp|jr)\s+(?:n?[zc],)?([a-z_]\w*)', source, flags=re.M):
-            assert target in own or target in ('c', 'z', 'nc', 'nz', 'help_placed', 'help_off') or name == 'letters.asm' and target in ('get', 'at_index') or name in ('sgb.asm', 'about.asm') and target == 'run_part' or target == 'sgb_send' or symbols[target] < 0x8000, f'{name}: {target} is not mapped'
+            assert target in own or target in ('c', 'z', 'nc', 'nz', 'help_placed', 'help_off') or name == 'letters.asm' and target in ('get', 'at_index') or name in ('sgb.asm', 'about.asm') and target == 'run_part' or target == 'sgb_send' or name == 'held.asm' and target in ('mirror_in', 'put_away', 'raw_open', 'os4', 'bring_back', 'row_add') or symbols[target] < 0x8000, f'{name}: {target} is not mapped'
         blobs.append(blob + help_text.pack()[2] if name == 'menu.asm' else blob)
     blobs.append(snes_blob(symbols, there))
     assert MENU + len(blobs[2]) <= LETTERS['shown'], 'letters.asm is too big'
@@ -558,6 +562,7 @@ def companion(stock, patched, symbols):
         record(at, length)
         copies.append((MENU_SIZE + len(out), at, length))
         out.extend(bytes(length))
+    assert symbols['shelf_limit'] < 0x8000  # last, so leave.asm ends with part 4 mapped
     record(symbols['shelf_limit'], 2)       # the stock browser lists up to 1000
     out.extend((0x10000 - OS_ENTRIES).to_bytes(2, 'little'))
     out.append(0)                           # no part is 0

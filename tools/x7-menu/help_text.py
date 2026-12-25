@@ -40,12 +40,13 @@ START = [
 SELECT = [
     'Loads the game and starts it.',
     'Loads the game but stays in the menu.',
-    "Opens the game's cheat codes.",
+    "Opens the game's cheats.",
     "Shows the game's mapper and sizes.",
     "Shows the game's box. The D-pad turns it.",
     "Shows the game's manual.",
-    'Adds the game to your favourites or takes it off.',
-    'Shows what the game is and who made it.',
+    'Adds or removes a favourite.',
+    "Shows the game's details.",
+    'In-game menu for this game.',
 ]
 LONGEST = 94                                # the buffer in help_wait, less the space after it
 

@@ -753,13 +753,13 @@ static void pro_ui_tests(void)
     unsigned i,x,y,changed;uint16_t before[240*160];
     slot_platform=0;slot_count=0;slot_chunky_font=0;slot_show_titles=0;
     memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
-    for(i=1;i<=7;i++)mock_keys[i]=KEY_DOWN;
-    mock_keys[8]=KEY_DOWN;mock_keys[9]=KEY_A;mock_keys[10]=KEY_B;Slot_SettingsMenu();
+    for(i=1;i<=9;i++)mock_keys[i]=KEY_DOWN;
+    mock_keys[i]=KEY_A;mock_keys[i+1]=KEY_B;Slot_SettingsMenu();
     CHECK(slot_chunky_font==1 && !slot_config_dirty);
     slot_chunky_font=0;CHECK(Slot_ReadConfigFile(SLOT_CONFIG));CHECK(slot_chunky_font==1);
     memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
-    for(i=1;i<=9;i++)mock_keys[i]=KEY_DOWN;
-    mock_keys[10]=KEY_A;mock_keys[11]=KEY_B;Slot_SettingsMenu();
+    for(i=1;i<=10;i++)mock_keys[i]=KEY_DOWN;
+    mock_keys[i]=KEY_A;mock_keys[i+1]=KEY_B;Slot_SettingsMenu();
     CHECK(slot_show_titles==1 && !slot_config_dirty);
     slot_show_titles=0;CHECK(Slot_ReadConfigFile(SLOT_CONFIG));CHECK(slot_show_titles==1);
     slot_chunky_font=0;slot_config_dirty=1;CHECK(Slot_SaveConfig());
@@ -769,7 +769,7 @@ static void pro_ui_tests(void)
     gl_reset_on=1;slot_return_key=4;slot_menu_keys=12;
     memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
     mock_keys[1]=KEY_A;mock_keys[2]=KEY_DOWN;mock_keys[3]=KEY_A;
-    mock_keys[4]=KEY_DOWN;mock_keys[5]=KEY_A;mock_keys[6]=KEY_B;
+    mock_keys[4]=KEY_DOWN;mock_keys[5]=KEY_A;mock_keys[6]=KEY_B; /* Down steps over the heading */
     SlotEd_HotkeysMenu();
     CHECK(!gl_reset_on && slot_return_key==8 && slot_menu_keys==24 && !slot_config_dirty);
     gl_reset_on=1;slot_return_key=4;slot_menu_keys=12;
@@ -778,12 +778,11 @@ static void pro_ui_tests(void)
 #endif
     memset(mock_keys,0,sizeof(mock_keys));mock_event=0;native_menu_calls=0;
     #ifdef SLOT_X5
-    for(i=1;i<=10;i++)mock_keys[i]=KEY_DOWN;
-    mock_keys[11]=KEY_A;mock_keys[12]=KEY_B;Slot_SettingsMenu();
+    for(i=1;i<=13;i++)mock_keys[i]=KEY_DOWN; /* the X5 has Set date too */
 #else
-    for(i=1;i<=11;i++)mock_keys[i]=KEY_DOWN;
-    mock_keys[12]=KEY_A;mock_keys[13]=KEY_B;Slot_SettingsMenu();
+    for(i=1;i<=12;i++)mock_keys[i]=KEY_DOWN;
 #endif
+    mock_keys[i]=KEY_A;mock_keys[i+1]=KEY_B;Slot_SettingsMenu();
     CHECK(native_menu_calls==1); /* Still reachable through its Settings link. */
     /* The optional font is exactly the native Unscii bitmap. */
     memset(slot_frame,0,240*160*2);Slot_Text("A",5,5,0x1234);

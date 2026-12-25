@@ -38,13 +38,28 @@ sources = [(here / 'main.c', 'main.o'), (here / 'diskio.c', 'diskio.o'), (here /
            (here / 'sdk/everdrive.c', 'everdrive.iwram.o'), (here / 'sdk/disk.c', 'disk.iwram.o'),
            (common / 'slot_blit.s', 'slot_blit.o'),
            (root / 'kernels/omega-de/source/RTC.c', 'rtc.o')]
+
+# The patcher for games, linked where return.s puts it and carried as a blob.
+hook_objects = []
+for source, name in ((here / 'hook/hook.c', 'hook.o'), (here / 'hook/payload.s', 'payload.o')):
+    extra = ['-x', 'assembler-with-cpp'] if source.suffix == '.s' else [
+        '-ffreestanding', '-fno-builtin', '-fno-tree-loop-distribute-patterns']
+    run(gcc, '-Os', *machine, '-Wall', f'-I{here / "hook"}', f'-I{common}', f'-Wa,-I{common}', *extra, '-c', source, '-o', work / name)
+    hook_objects.append(work / name)
+run(gcc, *machine, '-nostdlib', '-T', here / 'hook/hook.ld', '-Wl,--no-warn-rwx-segments',
+    *hook_objects, '-lgcc', '-o', work / 'hook.elf')
+run(binary / 'arm-none-eabi-objcopy', '-O', 'binary', work / 'hook.elf', work / 'hook.bin')
+if (work / 'hook.bin').stat().st_size > 0x2000:
+    sys.exit('hook does not fit')
+sources.append((here / 'hook/blob.s', 'blob.o'))
+
 objects = []
 for source, name in sources:
     extra = ['-w', f'-I{here / "sdk"}'] if source.parent.name == 'sdk' else []
     if source.name == 'RTC.c':
         extra = ['-w', '-Drtc_enable=rtc_gpio_enable', '-Drtc_disenable=rtc_gpio_disenable']
     if source.suffix == '.s':
-        extra += ['-x', 'assembler-with-cpp']
+        extra += ['-x', 'assembler-with-cpp', f'-Wa,-I{work}']
     run(gcc, *flags, *extra, '-c', source, '-o', work / name)
     objects.append(work / name)
 script = (sdk / 'devkitARM/arm-none-eabi/lib/gba_cart.ld').read_text()

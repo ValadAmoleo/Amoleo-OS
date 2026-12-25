@@ -1,6 +1,10 @@
 @ Put the stock menu's memory back and return into its stub with r0 = action.
 @ Runs from cartridge memory and uses no RAM until the copies are done.
-#include "handover.h"
+#include "hook/hook.h"
+#define OLD (X5_STOCK_LAUNCH-(X5_STOCK_LAUNCH_AT+4))
+#define NEW (X5_HOOK_ADDRESS-(X5_STOCK_LAUNCH_AT+4))
+#define BL1(off) (0xF000|(((off)>>12)&0x7FF))
+#define BL2(off) (0xF800|(((off)>>1)&0x7FF))
     .section .text.x5_return,"ax",%progbits
     .arm
     .align 2
@@ -38,6 +42,31 @@ SlotX5_Return:
     mov r1,#0x05000000
     ldr r2,=0x84000100
     bl copy
+    cmp r12,#X5_LAUNCH          @ a game: put the patcher in the stock menu's way
+    bne 1f
+    ldr r0,=X5_STOCK_LAUNCH_AT
+    ldrh r1,[r0]
+    ldr r2,=BL1(OLD)
+    cmp r1,r2
+    ldreqh r1,[r0,#2]
+    ldreq r2,=BL2(OLD)
+    cmpeq r1,r2
+    bne 1f                      @ not the call we know
+    ldr r1,=BL1(NEW)
+    strh r1,[r0]
+    ldr r1,=BL2(NEW)
+    strh r1,[r0,#2]
+    ldr r0,=x5_hook_blob
+    ldr r1,=X5_HOOK_ADDRESS
+    ldr r2,=x5_hook_words
+    ldr r2,[r2]
+    orr r2,r2,#0x84000000
+    bl copy
+    ldr r0,=X5_NOTE
+    ldr r1,=X5_HOOK_NOTE
+    ldr r2,=(0x84000000+X5_NOTE_SIZE/4)
+    bl copy
+1:
     ldr r0,=X5_SNAP_STATE
     mov r3,#0x04000000
     ldr r1,[r0,#16]             @ waitcnt

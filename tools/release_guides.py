@@ -94,7 +94,7 @@ before safely ejecting the card. You do not need to eject it between
 using Cart Studio and running the converter.'''
         saves = 'EZ-FLASH saves remain in SYSTEM/SAVER: .sav for GBA and .esv for GB/GBC.'
         options = '''Press B on a GBA game to open its game options, or to go back in menus.
-For GBA in-game shortcuts, Boot mode must be Addons. This is the default.
+For GBA in-game shortcuts, In-game features must be Yes. This is the default.
 You can change the font and turn game titles on or off in Settings.
 To set the clock, open Settings and choose Set date and time. Choose
 Cartridge settings to change the other EZ-FLASH hardware options.'''
@@ -145,8 +145,8 @@ Press B to return to the previous menu.
 
 Game options remembers In-game features and Save type for each GBA game.
 Press A or Left/Right to change a choice and B to close. Changes save
-immediately. Default follows your usual boot mode. Off disables in-game
-features for that game (Clean boot on Omega, Safe boot on EverDrive).
+immediately. Default follows In-game features in Settings. No turns them off
+for that game (Clean boot on Omega, Safe boot on EverDrive).
 Leave Save type on Auto unless a game needs a specific type.
 
 While playing, press Start and Select together to open the in-game menu.

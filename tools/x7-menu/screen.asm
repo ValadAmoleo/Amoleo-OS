@@ -1350,8 +1350,8 @@ game_menu:                  ; in place of the menu's line picker: hl = picker, e
     ld a,[$bc86]
     cp 3
     jr c,ask                ; not among the games
-    ld e,0                  ; "Select And Start"
-    ret
+    ld c,22                 ; "Select And Start", with the game's own choice read first
+    jp far6
 ask:
     ld a,2
     ldh [$a7],a             ; with a help line
@@ -3238,11 +3238,8 @@ offer:                      ; c = 5, from the launch menu: hl = its window, kept
     ld bc,info_words
     ld a,3
     call z,add_line
-    ld c,5
-    call far6               ; "Favourite" or "Unfavourite" to d668
-    ld bc,$d668
-    ld a,2
-    call add_line
+    ld c,7
+    call far6               ; the lines for "Favourite" and "In-game"
     ld hl,sp+10
     ld a,$20
     ld [hl+],a
@@ -3288,7 +3285,7 @@ info_file:
 view_run:                   ; c = 6: a line past the stock four was picked, e = which
     ld a,e
     sub 4
-    cp 4
+    cp 5
     ret nc
     add $74
     ld l,a
@@ -5638,10 +5635,10 @@ stops_off:                  ; 21
 title_text:                 ; 57 bytes from here
 piece16:
 part6:
-    dw part6,our_menu,settings_in,decorate,fav_toggle,fav_line,hash_name6,part6
+    dw part6,our_menu,settings_in,decorate,line_pick,fav_line,hash_name6,game_row
     dw from_start,hash_more,show_sides6,clear_sides6
     dw side_greys,console_off,console_now,cache_find,letters
-    dw message_place,message_gone,about_game,color_only,shelf_known
+    dw message_place,message_gone,about_game,color_only,shelf_known,game_quiet
 ; The same folder has the same first entry, and as many: only the menu itself could have changed it.
 shelf_known:                ; 21: de = how many; e = 0 when the list is back as it was sorted, hl = its end
     push de
@@ -5823,13 +5820,9 @@ our_menu:                   ; e: 0 back to the shelf, 1 the EverDrive's menu, 2 
     jr z,menu_again
     xor a
     ldh [$88],a
-    ld b,15                 ; held.asm, the file's last part; without it, straight to the list
-    call run_part
-    or a
-    ld e,a
-    ret z
-    call favourites
-    ld e,a
+    ld e,0                  ; its own menu: held.asm
+    call in_held
+    ld e,a                  ; 2 when a favourite was chosen
     ret
 menu_again:                 ; the menu itself is in menu.asm
     ld b,3
@@ -5861,13 +5854,72 @@ menu_page:                  ; 4 the help, 5 about: in about.asm, which finds the
     call z,$ce06
     jr menu_again
 menu_favourites:
-    call favourites
+    ld e,3                  ; the list, in held.asm too
+    call in_held
     cp 2
     jr nz,menu_again
     ld c,13
     call far
     ld e,2
     ret
+in_held:                    ; held.asm, its entry e bytes along; a = 0 without it
+    push de
+    ld b,15
+    call load_menu
+    pop de
+    ld a,0
+    ret nz
+    ld hl,$ce04
+    ld d,a
+    add hl,de
+    jp hl
+; "In-game features" for one game. ffec is what the launch reads in place of c030, the EverDrive's own switch.
+game_row:                   ; 7: the launch menu's last two lines: "Favourite", then "In-game"
+    call fav_line
+    ld bc,$d668
+    ld a,2
+    call row_add
+    ld e,6
+    jr in_held
+row_add:                    ; a = what it does, bc = its words: `add_line`, for parts 6 and the menu file
+    push af
+    ld hl,$d67c
+    ld e,[hl]
+    inc [hl]
+    inc [hl]
+    ld d,$d6
+    ld a,c
+    ld [de],a
+    inc de
+    ld a,b
+    ld [de],a
+    inc de
+    ld a,4
+    ld [de],a
+    inc de
+    xor a
+    ld [de],a
+    ld a,e
+    sub $2d
+    srl a
+    add $74
+    ld l,a
+    ld h,$d6
+    pop af
+    ld [hl],a
+    ret
+game_quiet:                 ; 22: A is starting a game; e = 0, "Select And Start"
+    ld e,9
+    call in_held
+    ld e,0
+    ret
+line_pick:                  ; 4: our own lines of the launch menu that are not for the viewers
+    ld a,[$d439]
+    cp 4
+    jp nz,fav_toggle
+    ld e,12
+    jr in_held
+
 load_menu:                  ; b sectors of the file, three at a time to ce00; z when they are ours
     push bc
     ld hl,menu_file
@@ -5926,156 +5978,9 @@ move6:
     jr nz,move6
     ret
 
-pick:                       ; a = the line to start on, the list at d300 -> e
-    push af
-    inc sp
-    call $217a              ; an empty screen to draw it on
-    ld hl,$d300
-    push hl
-    call wide_list
-    add sp,3
-    ret
-wide_list:                  ; the stock list, never narrower than 18 letters
-    add sp,$ed
-    ld hl,sp+$12
-    ld [hl],18
-    jp $67ff
-
 ; ---------------------------------------------------------------- the favourites
 ; 32 entries of 16 bytes: the ids of the four folders that lead to a game, as the OS's
 ; recent games carry them. The last is the game's own folder.
-favourites:                 ; a = 2 and its path at d620 when one is chosen, else 0
-    xor a
-    ld [$d3f1],a            ; the first one on this page
-fav_page:
-    ld bc,$d300
-    ld de,$d200
-    ld hl,fav_title
-    call list_line
-    xor a
-    ld [$d3f2],a            ; lines so far
-fav_name:
-    ld a,[$d3f2]
-    cp 12
-    jr z,fav_more
-    ld hl,$d3f1
-    add [hl]
-    cp 32
-    jr z,fav_listed
-    push bc
-    push de
-    call fav_entry
-    ld bc,12
-    add hl,bc
-    ld a,[hl+]              ; a folder's id is never 0
-    or [hl]
-    inc hl
-    or [hl]
-    inc hl
-    or [hl]
-    jr z,fav_last
-    dec hl
-    dec hl
-    dec hl
-    ld de,$d670
-    ld b,4
-    call move6
-    ld c,12
-    call far                ; its name, to d400
-    ld hl,$d400
-    ld a,e
-    or a
-    jr nz,fav_gone
-    ld a,[hl]
-    or a
-    jr z,fav_gone
-    ld c,10
-    call far7               ; hl = it without its tags
-    jr fav_read
-fav_gone:
-    ld [hl],0               ; an empty line
-fav_read:
-    pop de
-    pop bc
-    call list_line
-    ld hl,$d3f2
-    inc [hl]
-    jr fav_name
-fav_last:
-    pop de
-    pop bc
-    jr fav_listed
-fav_more:
-    ld hl,more_words
-    call list_line
-fav_listed:
-    ld a,[$d3f2]
-    or a
-    ld hl,none_words
-    call z,list_line
-    ld a,6                  ; ends the list: one line apart, from the left
-    ld [bc],a
-    inc bc
-    xor a
-    ld [bc],a
-    call pick
-    ld a,e
-    ld hl,$d3f2
-    cp $ff
-    ld a,0
-    ret z
-    ld a,e
-    cp [hl]
-    jr c,fav_chosen
-    ld a,[hl]
-    or a
-    ret z                   ; the line that says there are none
-    ld a,[$d3f1]            ; the next page, or round to the first
-    add 12
-    cp 32
-    jr c,fav_turn
-    xor a
-fav_turn:
-    ld [$d3f1],a
-    jr fav_page
-fav_chosen:
-    ld hl,$d3f1
-    add [hl]
-    call fav_entry
-    ld de,$d620
-    ld b,16
-    call move6
-    ld a,2
-    ret
-list_line:                  ; up to 18 letters from hl to de, and its place to the list at bc
-    ld a,e
-    ld [bc],a
-    inc bc
-    ld a,d
-    ld [bc],a
-    inc bc
-    push bc
-    ld b,18
-list_char:
-    ld a,[hl+]
-    or a
-    jr z,list_end
-    ld [de],a
-    inc de
-    dec b
-    jr nz,list_char
-list_end:
-    xor a
-    ld [de],a
-    inc de
-    pop bc
-    ret
-fav_title:
-    db "Favourites",0
-more_words:
-    db "More...",0
-none_words:
-    db "None yet",0
 fav_words:
     db "Unfavourite",0
 
@@ -6252,6 +6157,8 @@ favs_file:
     db "/GBCSYS/favourites.bin",0
 
 decorate:                   ; 3: at the start of a draw, before the picture
+    ld a,[$c030]            ; games follow the main setting unless their own says otherwise
+    ldh [$ec],a
     ld c,6
     call far7               ; the line at the foot
     ldh a,[$85]

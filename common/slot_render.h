@@ -461,11 +461,13 @@ static void Slot_GameOptionsPanel(unsigned selected,const char *const *labels,co
                                   unsigned count,const char *version)
 {
     /* closer together when every row there can be is there */
-    unsigned i;int step=30+(int)count*17+(version?15:0)>150?15:17;
-    int height=30+(int)count*step+(version?15:0),top=(150-height)/2,y=top+24;
+    /* past what fits, the list scrolls with the selection */
+    unsigned shown=count>(version?6u:7u)?(version?6u:7u):count,first=selected<shown?0:selected-shown+1;
+    unsigned i;int step=30+(int)shown*17+(version?15:0)>140?15:17; /* keeps an edge above and below */
+    int height=30+(int)shown*step+(version?15:0),top=(150-height)/2,y=top+24;
     Slot_Rect(10,top,220,height,Slot_PanelGround());
     Slot_Centred(slot_panel_title,top+7,Slot_PanelInk());
-    for(i=0;i<count;i++){
+    for(i=first;i<first+shown;i++){
         unsigned two=!i && version;uint16_t ink=Slot_PanelInk();
         if(i==selected){Slot_Rect(17,y-2,206,two?29:14,Slot_SelectionGround());ink=Slot_SelectionInk();}
         Slot_Text(labels[i],slot_chunky_font?25:22,y-1,ink);

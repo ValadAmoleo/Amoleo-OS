@@ -11,14 +11,14 @@ static const char *Slot_FavouriteLabel(void)
 /* 0 if there was nothing to show; 2 if the game has left the shelf. */
 static unsigned Slot_VersionMenu(unsigned version)
 {
-    static const char *const features[]={"Default","On","Off"};
+    static const char *const choices[]={"Default","Yes","No"};
 #if CART_SAVE_IN_OPTIONS
     static const char *const saves[]={"Auto","EEPROM","SRAM","Flash 64K","Flash 128K","None"};
 #else
     static const char *const saves[]={"Auto","SRAM","EEPROM 8K","EEPROM 512","Flash 64K","Flash 128K"};
 #endif
     SlotGameOptions game,next;char path[256];unsigned selected=0,dirty=1,armed=0,save_type=0;
-    unsigned char rows[7];unsigned count=0,gba,versions;
+    unsigned char rows[7];unsigned count=0,gba,features,versions;
     if(!slot_count)return 0;
     gba=Slot_MenuPlatform()==0;
 #if !CART_HAS_GAME_FEATURES
@@ -28,8 +28,10 @@ static unsigned Slot_VersionMenu(unsigned version)
     Slot_CancelArt();
     Slot_ListVersions(slot_index[slot_platform]);
     versions=slot_version_count>1;
+    features=gba || CART_HAS_INGAME_MENU; /* in GB and GBC games too */
+    if(features)rows[count++]=SLOT_ROW_FEATURES;
+    if(gba)rows[count++]=SLOT_ROW_SAVE;
     if(gba){
-        rows[count++]=SLOT_ROW_FEATURES;rows[count++]=SLOT_ROW_SAVE;
 #if CART_HAS_NOR
         rows[count++]=SLOT_ROW_NOR;
 #endif
@@ -39,18 +41,18 @@ static unsigned Slot_VersionMenu(unsigned version)
     if(Slot_HasInfo())rows[count++]=SLOT_ROW_INFO;
     rows[count++]=SLOT_ROW_FAVOURITE;
     memset(&game,0,sizeof(game));
-    if(gba){
+    if(features){
         if(!Slot_OptionsPath(path) || !Slot_GameLoad(path,&game)){
             Slot_Message("Game options unavailable","Check the SD card");wait_btn();return 1;
         }
-        save_type=Slot_GameSaveType(&game);
+        if(gba)save_type=Slot_GameSaveType(&game);
     }
     while(1){
         unsigned down,row=rows[selected],i;
         if(dirty){
             const char *labels[7],*values[7];
             for(i=0;i<count;i++){
-                if(rows[i]==SLOT_ROW_FEATURES){labels[i]="In-game features";values[i]=features[game.features];}
+                if(rows[i]==SLOT_ROW_FEATURES){labels[i]="In-game features";values[i]=choices[game.features];}
                 else if(rows[i]==SLOT_ROW_SAVE){labels[i]="Save type";values[i]=saves[save_type];}
                 else if(rows[i]==SLOT_ROW_FAVOURITE){labels[i]=Slot_FavouriteLabel();values[i]="A";}
                 else if(rows[i]==SLOT_ROW_BOX){labels[i]="View box art";values[i]="A";}

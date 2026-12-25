@@ -3,6 +3,7 @@
 #ifndef SLOT_CART_FRONT_H
 #define SLOT_CART_FRONT_H
 #include "../../common/slot_settings_rows.h"
+#include "../../common/slot_hotkeys_menu.h"
 #include "../../common/slot_cartridge_settings.h"
 static void Cart_AboutExtra(void){}
 /* Offline-test diagnostic only, after the backend has recovered saves. A loader
@@ -61,8 +62,16 @@ static void Cart_Launch(unsigned index,unsigned pending)
             slot_frame=(uint16_t*)pReadCache;Slot_Scan();return;
         }
         snprintf(shelf_name,sizeof(shelf_name),"%s",Slot_GameFilename(index));
+        slot_launch_reset=gl_reset_on;
+        if(platform) { /* a GB or GBC game: its menu is the emulator's own */
+            char path[256];SlotGameOptions game;
+            int n=snprintf(path,sizeof(path),"%s/%s",folder,name);
+            unsigned on=slot_addon;
+            if(n>0 && n<(int)sizeof(path) && Slot_GameLoad(path,&game) && game.features)on=game.features==1;
+            if(!on)slot_launch_reset=0;
+        }
         Slot_ArmReturn(shelf_name,platform,
-                       Slot_ReturnOptions(gl_reset_on,slot_return_key,slot_menu_keys));
+                       Slot_ReturnOptions(slot_launch_reset,slot_return_key,slot_menu_keys));
         snprintf(currentpath,sizeof(currentpath),"%s",folder);f_chdir(currentpath);
         Launcher_StoreFileRecord(record,name,size);
     }
@@ -82,7 +91,12 @@ static void Cart_Launch(unsigned index,unsigned pending)
     /* Stock DS Style copies the chosen filename into EWRAM before game loading
        overwrites PSRAM. Keep its save, patch, emulator and hardware boot paths. */
     launcher_carousel_animations=0; launcher_active_page=SD_list;
-    SD_list_MENU(record,0,0xBB);
+    {
+        unsigned usual=gl_reset_on; /* the kernel's patcher reads the setting itself */
+        gl_reset_on=slot_launch_reset;
+        SD_list_MENU(record,0,0xBB);
+        gl_reset_on=usual;
+    }
     slot_favourite_list_valid=0; /* Loading can overwrite the PSRAM tables. */
     Slot_ArmReturn("",3,0);
     Launcher_EndLaunchIndicator();
@@ -129,8 +143,8 @@ static void Slot_SendToNor(unsigned version)
     slot_favourite_list_valid=0;
     Slot_Scan();
 }
-static const char *const slot_setting_labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel","UI sounds","Boot mode","Hold to return","Save states","Sleep patch","Remember shelf","Start shelf","Show clock","Font","Show titles","Set date and time","Cartridge settings","In-game hotkeys","Help","About"};
-static const unsigned char slot_setting_rows[]={SET_APPEARANCE,SET_SKEUO,SET_ANIMATION,SET_WRAP,SET_SOUNDS,SET_BOOT,SET_RESET,SET_STATES,SET_SLEEP,SET_REMEMBER,SET_START,SET_CLOCK,SET_FONT,SET_TITLES,SET_DATE,SET_CARTRIDGE,SET_HOTKEYS,SET_HELP,SET_ABOUT};
+static const char *const slot_setting_labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel","UI sounds","In-game features","Save states","Sleep patch","Remember shelf","Start shelf","Show clock","Font","Show titles","Set date and time","Cartridge settings","In-game hotkeys","Help","About"};
+static const unsigned char slot_setting_rows[]={SET_APPEARANCE,SET_SKEUO,SET_ANIMATION,SET_WRAP,SET_SOUNDS,SET_BOOT,SET_STATES,SET_SLEEP,SET_REMEMBER,SET_START,SET_CLOCK,SET_FONT,SET_TITLES,SET_DATE,SET_CARTRIDGE,SET_HOTKEYS,SET_HELP,SET_ABOUT};
 static void Slot_ShowHelp(void)
 {
     Slot_RunHelp(slot_setting_labels,sizeof(slot_setting_labels)/sizeof(*slot_setting_labels),
@@ -138,35 +152,7 @@ static void Slot_ShowHelp(void)
 }
 static void Slot_HotkeysMenu(void)
 {
-    static const char *const labels[]={"Return button","Menu button 1","Menu button 2"};
-    unsigned keys[]={slot_return_key,slot_menu_keys&-slot_menu_keys,0};
-    unsigned armed=0,selected=0,dirty=1;
-    keys[2]=slot_menu_keys^keys[1];
-    while(1) {
-        unsigned down,repeat;
-        if(dirty) {
-            const char *values[]={Slot_KeyName(keys[0]),Slot_KeyName(keys[1]),Slot_KeyName(keys[2])};
-            Slot_SettingsPage("In-game hotkeys",labels,values,3,selected);
-            Slot_Centred("Left/Right: edit B: back",117,Slot_PanelInk());
-            Slot_PresentHelp(labels[selected]);dirty=0;
-        }else Slot_TickHelp(labels[selected]);
-        VBlankIntrWait();UIAudio_Update();scanKeys();
-        if(!armed){armed=!keysHeld();continue;}
-        down=keysDown();repeat=keysDownRepeat()|down;
-        if(down&KEY_B)return;
-        if(repeat&KEY_UP){selected=(selected+2)%3;dirty=1;}
-        if(repeat&KEY_DOWN){selected=(selected+1)%3;dirty=1;}
-        if(repeat&(KEY_LEFT|KEY_RIGHT)){
-            unsigned key=keys[selected],other=selected?keys[3-selected]:0;
-            do{
-                if(repeat&KEY_LEFT)key=key==1?512:key>>1;
-                else key=key==512?1:key<<1;
-            }while(other && !Slot_MenuKeysValid(key|other));
-            keys[selected]=key;
-            slot_return_key=keys[0];slot_menu_keys=keys[1]|keys[2];
-            slot_config_dirty=1;dirty=1;
-        }
-    }
+    Slot_HotkeysPage();
 }
 static void Cart_SettingsOpen(unsigned row,unsigned down)
 {

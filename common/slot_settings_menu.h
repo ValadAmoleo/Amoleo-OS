@@ -9,7 +9,7 @@ static const char *Slot_SettingValue(unsigned row)
         case SET_ANIMATION:return slot_animations?"On":"Off";
         case SET_WRAP:return slot_wrap?"On":"Off";
         case SET_SOUNDS:return launcher_sounds_enabled?"On":"Off";
-        case SET_BOOT:return slot_addon?"Addons":"Clean";
+        case SET_BOOT:return slot_addon?"Yes":"No";
         case SET_RESET:return gl_reset_on?"On":"Off";
         case SET_STATES:return gl_rts_on?"On":"Off";
         case SET_SLEEP:return gl_sleep_on?"On":"Off";

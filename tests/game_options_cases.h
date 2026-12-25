@@ -86,6 +86,38 @@ static void game_options_tests(void)
     }
 #endif
 #endif
+#ifdef SLOT_X5
+    {
+        SlotGameOptions now;
+#define X5_SHELF() do{slot_platform=0;slot_count=1;slot_index[0]=0;strcpy(currentpath,"/Games/GBA"); \
+    strcpy(slot_folder,"/Games/GBA");strcpy(pFilename_buffer[0].filename,"Options test.gba"); \
+    pFilename_buffer[0].filesize=1;}while(0)
+        slot_addon=1;gl_reset_on=1;slot_animations=0;
+        X5_SHELF();events(0,KEY_LEFT,KEY_B,0,0);Slot_CartBack(); /* features: Default to No */
+        CHECK(Slot_GameLoad(game.path,&now) && now.features==2);
+        X5_SHELF();Slot_Play();CHECK(!slot_launch_reset && !slot_launch_on);
+        now.features=1;CHECK(Slot_GameSave(&now));slot_addon=0;
+        X5_SHELF();Slot_Play();CHECK(slot_launch_reset && slot_launch_on);
+        slot_addon=1;
+#undef X5_SHELF
+    }
+#endif
+#ifndef SLOT_X5
+    /* A GB game's In-game features only reach the reset. */
+    {
+        SlotGameOptions gb;char name[]="/Games/GB/Features.gb";unsigned pass;
+        put_file(name,"ROM",3);
+        for(pass=0;pass<4;pass++){
+            /* Settings, then the game: yes/Default, no/Default, no/Yes, yes/No */
+            static const unsigned char usual[]={1,0,0,1},own[]={0,0,1,2},on[]={1,0,1,0};
+            CHECK(Slot_GameLoad(name,&gb));gb.features=own[pass];CHECK(Slot_GameSave(&gb));
+            slot_addon=usual[pass];gl_reset_on=1;slot_animations=0;
+            slot_platform=1;Slot_Scan();slot_index[1]=0;Slot_Play();
+            CHECK(slot_launch_reset==on[pass] && gl_reset_on==1);
+        }
+        f_unlink(name);slot_addon=1;slot_platform=0;
+    }
+#endif
     slot_platform=0;slot_count=0;events(0,0,0,0,0);Slot_CartBack();CHECK(mock_event==0);
     f_unlink(file);f_unlink(backup);slot_index[0]=0;
 }

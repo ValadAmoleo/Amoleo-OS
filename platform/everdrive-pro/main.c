@@ -150,8 +150,13 @@ static unsigned SD_list_MENU(unsigned index,unsigned select,unsigned recent)
     if(!mailbox.platform && !Slot_GameLoad(mailbox.path,&game)){
         Slot_Message("Game options unavailable","Check the SD card");wait_btn();return 0;
     }
+    /* The firmware only knows a game's own "No". Tell it that for one that says
+       Default while Settings says No, and mark it, as it may save this record. */
+    if(!mailbox.platform && !game.features && !slot_addon && strlen(game.path)<SLOT_GAME_MARK){
+        game.features=2;game.path[SLOT_GAME_MARK]=1;Slot_GameSeal(&game);
+    }
     ed_fci_wr(SLOT_ED_GAME_FCI,&game,sizeof(game));
-    SlotEdHotkeys keys={SLOT_ED_KEYS_MAGIC,slot_return_key,slot_menu_keys,gl_reset_on,0};
+    SlotEdHotkeys keys={SLOT_ED_KEYS_MAGIC,slot_return_key,slot_menu_keys,slot_launch_reset,0};
     keys.check=~(keys.magic^keys.hold^keys.menu^keys.enabled);
     ed_fci_wr(SLOT_ED_KEYS_FCI,&keys,sizeof(keys));
     SlotEd_StoreMailbox(&mailbox);

@@ -504,7 +504,7 @@ def select_help(colour, first, last):
     name = gbc_art.file_name('Tetris')[:8]
     data['SYSTEM']['SLOT']['BOXES'] = {'X7': {name: {f'{kind}FZ.BIN': bytes(8192) for kind in ('SCREEN', 'SHADES')}}}
     data['SYSTEM']['SLOT']['MANUALS'] = {'X7': {name: {'MANPAGES.BIN': bytes([1, 1]) + bytes(510)}}}
-    go(data, [SELECT, *[DOWN] * first, *each_line(help_text.SELECT[first:last]), B, see('Tetris'), no_help], colour)
+    go(data, [SELECT, *[DOWN] * first, *each_line((help_text.SELECT[:7] + help_text.SELECT[8:])[first:last]), B, see('Tetris'), no_help], colour)
 
 
 def select_help_1(colour):
@@ -512,12 +512,66 @@ def select_help_1(colour):
 
 
 def select_help_2(colour):
-    select_help(colour, 4, 7)
+    select_help(colour, 4, 8)
 
 
 def select_help_plain(colour):
     """Without them, Favourite is the fifth line and still has its own words."""
     go(tree(SHELF), [SELECT, *[DOWN] * 4, says(help_text.SELECT[6]), A, see('Tetris'), no_help], colour)
+
+
+def in_game(colour):
+    """A game's own "In-game features": kept on the card, and what the launch reads in place of the main setting."""
+    def reads(value, main=1):
+        def check(c):
+            _same(c.mem[0xffec], value)
+            _same(c.mem[0xc030], main)                  # the main setting is left as it was
+        return check
+
+    def main(value):
+        return lambda c: c.write(0xc030, value)
+
+    def kept(c):
+        _same(sum(1 for i in range(64) if c.mem[0xd200 + 8 * i + 4]), 1)
+
+    lines, pick = [SELECT, *[DOWN] * 5], [A]            # the four, "Favourite", then ours
+    assert bytes(ROM[0x1a92:0x1a95]) == bytes.fromhex('f0ec00'), 'the launch does not read the choice'
+    card = Card(tree(SHELF))
+    go(card, [main(1), SELECT, see(['Favourite', 'In-game: Default']), reads(1), B,
+              *lines, *pick, see(['In-game features', 'Default', 'Yes', 'No']), DOWN, DOWN, A, see('Tetris'), reads(0), kept,
+              SELECT, see('In-game: No'), reads(0), B, RIGHT, see('Wario Land'), SELECT, see('In-game: Default'), reads(1), B,
+              LEFT, SELECT, see('In-game: No'), B], colour)
+    go(card, [main(0), SELECT, see('In-game: No'), reads(0, 0), *[DOWN] * 5, A, UP, A, see('Tetris'), reads(1, 0),        # to "Yes"
+              SELECT, see('In-game: Yes'), reads(1, 0), *[DOWN] * 5, A, UP, A, see('Tetris'), reads(0, 0),                # and back
+              SELECT, see('In-game: Default'), reads(0, 0), B], colour)
+
+    # A on a game, which shows no menu: the launch still reads the game's own choice
+    go(card, [main(1), SELECT, *[DOWN] * 5, A, DOWN, DOWN, A, see('Tetris')], colour)     # Tetris: "No"
+    for first, value in (((A,), 0), ((RIGHT, see('Wario Land'), A), 1)):
+        _same(launch_reads(card, [main(1), *first], colour), value)
+
+
+def launch_reads(card, keys, colour):
+    """What the launch reads for the in-game menu, when the keys start a game."""
+    read = []
+
+    class Starting(Shown):
+        def step(self, pc):
+            if pc == 0x09cc and any('Loading' in line for line in self.text()):
+                return 0x1a89                       # as in `game_started`
+            if pc == 0x1a94:                        # past `ldh a,[$ffec]` and its `nop`
+                read.append(self.r['a'])
+                raise Loaded
+            return super().step(pc)
+    was, globals()['Shown'] = Shown, Starting
+    try:
+        go(card, keys, colour)
+    except Loaded:
+        pass
+    finally:
+        globals()['Shown'] = was
+    assert read, 'no game was started'
+    return read[0]
 
 
 def help_comes_and_goes(colour):
@@ -922,6 +976,7 @@ def super_game_boy_snes(colour):
         yield from c.ask(0x6000)                    # the other game is up: what is chosen is for that one
         yield from c.ask(0x7017)
         yield from c.screen(('Game Menu', 'Favourite'))
+        yield from c.press(UP, 'Game Menu')             # round to "In-game", the last line
         yield from c.press(UP, 'Game Menu')
         yield from c.press(A)
         block = yield from c.expect(link_sim.SHELF, link_sim.LET_GO)
@@ -1014,7 +1069,7 @@ def super_game_boy_snes_pictures(colour):
         _same(link_sim.words((yield from c.expect(link_sim.SHELF, link_sim.LET_GO))), 'GB - Backups')
 
     def choose(c, line):                            # which one is lit, its help tells
-        helps = {'View box art': "Shows the game's box", 'Read manual': "Shows the game's manual", 'About': 'Shows what the game is'}
+        helps = {'View box art': "Shows the game's box", 'Read manual': "Shows the game's manual", 'About': "Shows the game's det"}
         yield from c.ask(0x7017)
         help_line = (yield from c.screen(('Game Menu', line)))[2]
         for _ in range(9):
@@ -2098,7 +2153,7 @@ def held_or_not(colour):
     go(tree({'GB': {'Backups': []}}), [SELECT, see(['Favourites', 'Go to Favourites'], 'Add to'), A, see('None yet')], colour, [4] * 60)
     data = tree(SHELF)
     del data['GBCSYS']['AMOLEOOS.BIN']
-    go(data, [SELECT, see(['Favourites', 'None yet'], 'Go to')], colour, [4] * 60)
+    go(data, [SELECT, see('Tetris', 'Favourites')], colour, [4] * 60)        # the list is in that file too
 
 
 def loading(colour):
@@ -2375,7 +2430,7 @@ def recent_games(colour):
         assert pictures[0] == pictures[1] == pictures[2], 'the shelf is not the same'
 
 
-SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
+SCENARIOS = [shelf, rising, color_games, color_versions, lines_switch, walk, split, dot, scrolling, favourites, many_favourites, tags, stores, settings, menu_rows, everdrive, stock_os, menu_file, pinned, themes, consoles, start_help_1, start_help_2, select_help_1, select_help_2, select_help_plain, in_game, help_comes_and_goes, help_pages, fresh_card, viewers, about_game, manual, box, box_crossing, box_nearest, box_zoom, box_zoom_ends, box_pictures, crowd, limit,
              sorting, cached, art_files, shelf_back, hurried, ring, box_ring, holding, held_or_not, loading, starting, letter_list, letter_columns, letter_single, letters_missing, messages, in_game, back_to_menu, recent_games, about_pictures_end]
 # the longest, which go first so that nothing long is left running alone at the end
 SLOW = 'crowd', 'start_help_2', 'box', 'box_stepped', 'letter_list', 'smooth_plain', 'smooth_faces', 'box_zoom', 'box_zoom_ends', 'box_nearest', 'box_nearest_stepped', 'start_help_1', 'together', 'box_crossing', 'box_crossing_stepped', 'consoles', 'manual', 'select_help_2', 'sorting'

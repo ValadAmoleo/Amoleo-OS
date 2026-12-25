@@ -29,6 +29,12 @@ static unsigned Slot_GameWriteBytes(const char *path,const void *data,unsigned s
     if(had_old)f_unlink(backup);
     return 1;
 }
+static void Slot_GameUnmark(SlotGameOptions *game)
+{
+    if(strlen(game->path)<SLOT_GAME_MARK && game->path[SLOT_GAME_MARK]){
+        game->features=0;game->path[SLOT_GAME_MARK]=0;Slot_GameSeal(game);
+    }
+}
 /* 1 valid/default, 0 damaged, unreadable, or a path collision. */
 static unsigned Slot_GameLoad(const char *path,SlotGameOptions *game)
 {
@@ -37,11 +43,11 @@ static unsigned Slot_GameLoad(const char *path,SlotGameOptions *game)
     Slot_GameFile(game,file,sizeof(file));snprintf(backup,sizeof(backup),"%s.bak",file);
     if(Slot_GameReadBytes(file,&loaded,sizeof(loaded)) && Slot_GameValid(&loaded)){
         if(strcmp(loaded.path,game->path))return 0;
-        *game=loaded;return 1;
+        *game=loaded;Slot_GameUnmark(game);return 1;
     }
     if(Slot_GameReadBytes(backup,&loaded,sizeof(loaded)) && Slot_GameValid(&loaded)){
         if(strcmp(loaded.path,game->path))return 0;
-        *game=loaded;return 1;
+        *game=loaded;Slot_GameUnmark(game);return 1;
     }
     {unsigned a=f_stat(file,0),b=f_stat(backup,0);
      return (a==FR_NO_FILE || a==FR_NO_PATH) && (b==FR_NO_FILE || b==FR_NO_PATH);}

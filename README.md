@@ -20,7 +20,7 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | Cartridge carousel with label artwork and cartridge colours | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
 | Special cartridges in their own shapes, such as rumble games and Drill Dozer | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Cartridge insert animation and sound | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
-| Eject animation when returning from a game | ✅ \*1 | ✅ \*1 | ❌ | ✅ | ✅ |
+| Eject animation when returning from a game | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
 | A shelf for each folder of games | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Other versions of a game kept with it, each with its own cartridge | ✅ | ✅ | ✅ | ✅ | ✅ |
 | The cartridge splits apart to show its versions | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -44,11 +44,11 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | Read manual: the instruction booklet, with zoom | ✅ | ✅ | ✅ | ✅ | ✅ |
 | About this game: year, publisher, genre, players and a description | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Screenshots in About this game: up to three for each game | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Per-game in-game features | ✅ \*2 | ✅ \*2 | ❌ | ❌ | ❌ |
+| Per-game in-game features (Default, Yes or No) | ✅ \*5 | ✅ \*5 | ✅ | ✅ \*6 | ✅ \*6 |
 | Per-game save type | ✅ \*2 | ✅ \*2 | ❌ | ❌ | ❌ |
 | Put in NOR for Mode B | ✅ | ❌ | ❌ | ❌ | ❌ |
 | The cartridge's own game loader and save handling | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
-| In-game menu and hold to return, both rebindable | ✅ \*1 | ✅ \*1 | ❌ | ✅ \*3 | ✅ \*3 |
+| In-game menu and in-game reset, both rebindable | ✅ \*1 | ✅ \*1 | ✅ \*4 | ✅ \*3 | ✅ \*3 |
 | **Settings and appearance** | | | | | |
 | Wood and Custom themes, with Theme Studio | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
 | Time of day theme | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -58,10 +58,10 @@ Menus for the original Omega Definitive Edition, EverDrive GBA Pro, EverDrive GB
 | Realistic or simple cartridges | ✅ \*1 | ✅ \*1 | ✅ \*1 | ❌ | ❌ |
 | Animation, carousel wrap and sounds can be turned off | ✅ \*1 | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
 | Help and About | ✅ \*2 | ✅ \*2 | ✅ \*2 | ✅ | ✅ |
-| Boot mode, save states and sleep patch settings | ✅ \*1 | ❌ | ❌ | ❌ | ❌ |
+| Save states and sleep patch settings | ✅ \*1 | ❌ | ❌ | ❌ | ❌ |
 | Clock set from Settings | ✅ \*1 | ❌ | ✅ \*1 | ❌ | ❌ |
 | Menu option to open the original flash cart menu | ❌ | ✅ \*1 | ✅ \*1 | ✅ | ✅ |
-| $`\color{gray}\textsf{\footnotesize *1: from slot. advance, unchanged.}`$<br>$`\color{gray}\textsf{\footnotesize *2: from slot. advance, with changes.}`$<br>$`\color{gray}\textsf{\footnotesize *3: the EverDrive's own in-game menu, with save states.}`$ | | | | | |
+| $`\color{gray}\textsf{\footnotesize *1: from slot. advance, unchanged.}`$<br>$`\color{gray}\textsf{\footnotesize *2: from slot. advance, with changes.}`$<br>$`\color{gray}\textsf{\footnotesize *3: the EverDrive's own in-game menu, with save states.}`$<br>$`\color{gray}\textsf{\footnotesize *4: Resume and Return to shelf, no save states.}`$<br>$`\color{gray}\textsf{\footnotesize *5: in GB and GBC games it covers the reset only: their menu is the emulator's own.}`$<br>$`\color{gray}\textsf{\footnotesize *6: the EverDrive's own in-game menu. Default follows its Sys button setting.}`$ | | | | | |
 
 ## Screenshots
 
@@ -280,7 +280,7 @@ The Omega DE, GBA Pro and GBA Mini / X5 menus have **built-in help**: open **Set
 | Start + Select, in a game | In-game menu |
 | Hold Select, in a game | Return to the shelf |
 
-In-game shortcuts can be changed under **In-game hotkeys** (Omega DE and GBA Pro).
+In-game shortcuts can be changed under **In-game hotkeys** (Omega DE, GBA Pro and GBA Mini / X5), which also turns **In-game reset** on or off. **In-game features** in Settings says whether games get them at all, and each game's **Game options** can say **Default**, **Yes** or **No** for itself. On the GBA Mini / X5 the menu has **Resume** and **Return to shelf**. A game that sets up its interrupts in an unusual way may not respond.
 
 The **list of letters** slides in from the left with the letters that shelf has games for (**#** is numbers and symbols). **A** goes to the first game with that letter, and **B** closes the list.
 

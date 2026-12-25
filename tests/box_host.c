@@ -193,7 +193,7 @@ int main(int argc,char **argv)
     size=fake(data,128,128,23,13);put_file(SLOT_DIR "/BOXES/GBC/Boxed.box",data,size);
     CHECK(Slot_HasBox());
     memset(mock_keys,0,sizeof(mock_keys));mock_event=0;
-    mock_keys[1]=KEY_A;                       /* menu: A on the box row */
+    mock_keys[1]=KEY_DOWN;mock_keys[2]=KEY_A;    /* menu: past In-game reset, A on the box row */
     for(i=4;i<60;i++)mock_keys[i]=KEY_RIGHT;  /* viewer: turn */
     mock_keys[62]=KEY_B;mock_keys[66]=KEY_B;  /* leave the viewer, then the menu */
     Slot_CartBack();

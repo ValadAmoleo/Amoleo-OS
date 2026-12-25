@@ -6,6 +6,8 @@
 #define SLOT_GAME_MAGIC 0x314f4753u
 #define SLOT_GAME_NATIVE 255u
 #define SLOT_GAME_PENDING 0xffffffffu
+/* A byte of path past the name's end: set, the features are really "Default". */
+#define SLOT_GAME_MARK 254
 typedef struct {
     uint32_t magic,features,save_choice,save_stamp;
     char path[256];

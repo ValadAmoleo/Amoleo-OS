@@ -6,12 +6,14 @@
 #define CART_HAS_NOR 0
 #define CART_HAS_GAME_FEATURES 0 /* the stock menu has no per-game features */
 #define CART_SAVE_IN_OPTIONS 1
-#define CART_HAS_INGAME_MENU 0 /* nothing of ours runs inside a game */
+#define CART_HAS_INGAME_MENU 1 /* Resume and Return to shelf: see hook/ */
+#define CART_MENU_ALL_SYSTEMS 1
+#define CART_HOTKEYS_WHERE "In every game. B resumes."
 #define CART_HAS_HOLD_TOGGLE 1
 #define CART_MISSING_FEATURES (1u<<SLOT_MOTION | 1u<<SLOT_SOLAR)
 #define CART_LACKING_FEATURES (1u<<SLOT_RUMBLE)
 #define CART_CUSTOM_THEME_BASE 0x08740000u
-#define CART_RETURN_HEADER "../platform/everdrive-pro/return.h"
+#define CART_RETURN_HEADER "../platform/x5/return.h"
 #define CART_FRONT_HEADER "../platform/x5/cart_front.h"
 #define CART_CONFIG_DIR "/GBASYS/SLOT"
 #define CART_CACHE_BASE 0x08680000

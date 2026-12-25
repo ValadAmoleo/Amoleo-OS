@@ -15,8 +15,8 @@ static const char *Slot_SettingText(const char *label)
         {"Animation","The cartridge sliding in and out as games start and end."},
         {"Wrap carousel","Carry on from the last game round to the first."},
         {"UI sounds","Sounds for moving, choosing and starting games."},
-        {"Boot mode","Addons: GBA games start with the in-game features. Clean: without them."},
-        {"Hold to return","Hold the return button in a game to come back to the shelf."},
+        {"In-game features","Reset and menu in games. Each game can choose its own in its options."},
+        {"In-game reset","Hold the return button in a game to reset to the shelf."},
         {"Save states","Lets the in-game menu save and load states."},
         {"Sleep patch","Patches GBA games so they can be put to sleep."},
         {"Remember shelf","Come back to the system and game you were last on."},
@@ -46,9 +46,9 @@ static const char *Slot_SettingText(const char *label)
         {"LED","Turns the cartridge's light on or off."},
         {"Breathing","The colour of the light's slow pulse."},
         {"SD activity","The colour shown while the SD card is in use."},
-        {"Return button","Hold this button in a game to return to the shelf."},
-        {"Menu button 1","Press with Menu button 2 to open the in-game menu."},
-        {"Menu button 2","Press with Menu button 1 to open the in-game menu."}};
+        {"- Button","Hold this button in a game to return to the shelf."},
+        {"- Button 1","Press with button 2 to open the in-game menu."},
+        {"- Button 2","Press with button 1 to open the in-game menu."}};
     unsigned i;
     for(i=0;i<sizeof(text)/sizeof(*text);i++)if(!strcmp(label,text[i][0]))return text[i][1];
     return 0;
@@ -181,11 +181,11 @@ static unsigned Slot_HelpControls(unsigned page,unsigned number,unsigned pages,u
     char hold_head[24],menu_head[24];unsigned first=chord&-chord,menu_pages,game_pages;
     SlotHelpItem game[3]={{0,0,0}};
     if(hold)snprintf(hold_head,sizeof(hold_head),"Hold %s 3 seconds",Slot_KeyName(hold));
-    else snprintf(hold_head,sizeof(hold_head),"Hold to return");
+    else snprintf(hold_head,sizeof(hold_head),"In-game reset");
     snprintf(menu_head,sizeof(menu_head),"%s + %s",Slot_KeyName(chord^first),Slot_KeyName(first));
     game[0].head=hold_head;game[0].text=hold?"In a game: return to the shelf.":"Off.";
     game[1].head=menu_head;game[1].text="In a game: open the in-game menu.";
-    game[2].head="Where these work";game[2].text="GBA games with in-game features, and GB/GBC games, where B resumes.";
+    game[2].head="Where these work";game[2].text=CART_HOTKEYS_WHERE;
     menu_pages=Slot_HelpSection("Menu",menu,sizeof(menu)/sizeof(*menu),0,0,0);
     if(pages && page<menu_pages)Slot_HelpSection("Menu",menu,sizeof(menu)/sizeof(*menu),page,number,pages);
 #if !CART_HAS_INGAME_MENU
@@ -211,9 +211,9 @@ static unsigned Slot_HelpSettingItems(const char *const *labels,unsigned total,S
         "Mode B","LED settings","LED","Breathing","SD activity",0};
     static const char *const hotkeys[]={
 #if CART_HAS_HOLD_TOGGLE
-        "Hold to return",
+        "In-game reset",
 #endif
-        "Return button","Menu button 1","Menu button 2",0};
+        "- Button","- Button 1","- Button 2",0};
     unsigned i,count=0;
     for(i=0;i<total;i++){
         const char *text=Slot_SettingText(labels[i]),*const *child=0;

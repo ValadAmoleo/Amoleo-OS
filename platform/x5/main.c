@@ -112,16 +112,46 @@ static void SlotEd_NativeMenu(void)
 static unsigned SD_list_MENU(unsigned index,unsigned select,unsigned recent)
 {
     char path[256];
+    X5Note note;
     (void)index;(void)select;(void)recent;
+    memset(&note,0,sizeof(note));
+    if(slot_return_armed<3 && slot_launch_on){
+        note.magic=X5_NOTE_MAGIC;note.platform=slot_return_armed;
+        note.key=!slot_launch_reset?X5_NO_HOLD:
+                 Slot_SingleKey(slot_return_key)?slot_return_key:SLOT_DEFAULT_RETURN_KEY;
+        snprintf(note.path,sizeof(note.path),"%s",slot_boot_path);
+        note.menu=Slot_MenuKeysValid(slot_menu_keys)?slot_menu_keys:SLOT_DEFAULT_MENU_KEYS;
+        /* the in-game menu's colours, as on the Omega DE */
+        note.background=slot_theme==1?0:slot_theme==2?0x7bff:0x0c84;
+        note.panel=slot_theme==1?0x1cc6:0x7bde;
+        note.ink=slot_theme==1?0x7fff:0x10a5;
+        note.check=X5_NoteCheck(&note);
+    }
+    ed_fci_wr(ADDR_FCI_RAM1+(X5_NOTE-0x08000000u),&note,sizeof(note));
     memset(path,0,sizeof(path));
     snprintf(path,sizeof(path),"%s",slot_boot_path);
     ed_fci_wr(ADDR_FCI_RAM1+(X5_MAILBOX-0x08000000u),path,sizeof(path));
     SlotX5_Leave(X5_LAUNCH);
 }
 
+/* A game held its way back here. Read the note once. */
+static void SlotX5_ReadReturn(void)
+{
+    X5Note note;
+    const char *name;
+    memcpy(&note,(const void*)X5_NOTE_RETURN,sizeof(note));
+    *(volatile u32*)X5_NOTE_RETURN=0;
+    if(!X5_NoteValid(&note))return;
+    name=strrchr(note.path,'/');name=name?name+1:note.path;
+    if(strlen(name)>=sizeof(slot_return_filename))return;
+    strcpy(slot_return_path,note.path);strcpy(slot_return_filename,name);
+    slot_return_platform=note.platform;slot_return_pending=1;
+}
+
 int main(void)
 {
     SlotEd_BlackScreen();
+    SlotX5_ReadReturn();
     irqInit();irqSet(IRQ_VBLANK,Slot_VBlank);irqEnable(IRQ_VBLANK);
     UIAudio_Init();
     FRESULT mounted=f_mount(&slot_volume,"",1);
@@ -134,6 +164,6 @@ int main(void)
         SlotX5_Return(X5_BROWSER);
     }
     f_mkdir("/GBASYS/SLOT");
-    REG_BLDCNT=0xff;REG_BLDY=16;Slot_BootSplash();
+    if(!slot_return_pending){REG_BLDCNT=0xff;REG_BLDY=16;Slot_BootSplash();}
     Slot_Run();
 }

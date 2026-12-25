@@ -225,7 +225,12 @@ mark, made from the menu's code; if the file is missing or another build's, Star
 
 **Hold Select** for a second for the favourites' menu, as on the GBA: add or remove the game, or go to
 Favourites. It is `held.asm`, the fifth part of `GBCSYS/AMOLEOOS.BIN`, read into CE00 like
-`menu.asm`, and has some 800 bytes left. Without the file, it opens the list of favourites.
+`menu.asm`, and has some 100 bytes left. The list is in it too: without the file, neither opens.
+
+**In-game** is the last line of a game's Select menu: **Default**, **Yes** or **No** for the EverDrive's in-game menu in that game,
+where Default is its **Sys button** setting. The launch reads ffec there in place of C030, and C030 is left as it was.
+`GBCSYS/INGAME.BIN` keeps up to 64 games' own choices by their folder's id; the menu makes the file when first needed. A game
+started from the EverDrive's own list of recent games follows Sys button. The list of favourites and this are in `held.asm`.
 
 **EverDrive settings** changes the OS's own switches, C02D-C031 (1 = on: cheats, swap A/B, hide
 GBCSYS, Sys button, Pocket fix), the bytes its Options page changes. **Exit to stock OS** runs

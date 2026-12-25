@@ -12,6 +12,8 @@
 #include CART_RETURN_HEADER
 #include "slot_clock.h"
 #include "slot_game_options_io.h"
+/* What the launch in hand was given, for the adapters that pass it on. */
+static unsigned slot_launch_reset,slot_launch_on; /* on: the X5's in-game features */
 #define SLOT_DIR "/SYSTEM/SLOT"
 #define SLOT_CONFIG CART_CONFIG_DIR "/SETTINGS.TXT"
 #define SLOT_CONFIG_TMP CART_CONFIG_DIR "/SETTINGS.TMP"
@@ -423,7 +425,7 @@ static unsigned slot_menu_version;
 static unsigned Slot_OptionsPath(char path[256])
 {
     char target[MAX_path_len];int n;
-    if(!slot_count || Slot_MenuPlatform()!=0)return 0;
+    if(!slot_count)return 0;
     if(!Slot_Target(slot_index[slot_platform],slot_menu_version,target))return 0;
     n=snprintf(path,256,"%s",target);
     return n>0 && n<256;

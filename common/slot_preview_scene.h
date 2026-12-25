@@ -15,7 +15,7 @@ static void Slot_PreviewScene(uint16_t *frame,const uint16_t *carts,unsigned sty
         const char *labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel","UI sounds","Remember shelf"};
         const char *values[]={"Custom",style?"On":"Off","On","On","On","On"};
 #else
-        const char *labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel","UI sounds","Boot mode"};
+        const char *labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel","UI sounds","In-game features"};
         const char *values[]={"Custom",style?"On":"Off","On","On","On","Addons"};
 #endif
         Slot_Settings(labels,values,6,0);

@@ -151,7 +151,7 @@ int main(void)
 {
     unsigned indices[3]={0},screen=0,selected=0,redraw=1,animations=1,wrap=1,addon=1,frame,moves=0;
     unsigned nav_index,nav_steps=0,seen_steps=0,about_armed=0,help_page=0;int pose=0,last_pose=0,last_base=0;
-    const char *const labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel","UI sounds","Boot mode","Select hold","Save states","Sleep patch","Remember shelf","Show clock","Help","About"};
+    const char *const labels[]={"Appearance","Skeuomorphic","Animation","Wrap carousel","UI sounds","In-game features","Select hold","Save states","Sleep patch","Remember shelf","Show clock","Help","About"};
     enum { total=sizeof(labels)/sizeof(*labels) };
     const char *values[]={"Wood","On","On","On","On","Addons","On","Off","Off","On","On","",""};
     irqInit();irqSet(IRQ_VBLANK,Slot_VBlank);irqEnable(IRQ_VBLANK);SetMode(MODE_3|BG2_ENABLE);setRepeat(10,4);UIAudio_Init();
