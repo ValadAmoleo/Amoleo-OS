@@ -4,6 +4,8 @@
 >
 > **The new name.** The project no longer aims to be a port of the slot. front end. It is now developing independently across several flash cartridges, and has been renamed to reflect that.
 >
+> **An experiment and a learning project.** This is a personal project of mine, built to experiment with ideas and to learn how these flash cartridges work. Features may be unfinished, change or be removed, and I make no commitment to support, fixes or future releases. I have no current plans to promote it. You are welcome to use and fork it, but for most users I recommend the upstream projects: [slot. advance](https://github.com/FrankieT19/slot-advance) (Omega DE and EverDrive GBA Pro), [Krikzz's official OS](https://krikzz.com) (EverDrive GB X7 and GBA Mini / X5) and [sd2snes+](https://sd2snes.ludufre.com) (FX Pak Pro).
+>
 > **The original EZ-FLASH Omega is no longer supported.** This is solely because no unit is available for testing. The Omega Definitive Edition is still supported, but not its newer DE B / EZODE-B revision. For the original Omega, use [slot. advance](https://github.com/FrankieT19/slot-advance/releases).
 
 ## Which cartridge do you have?
@@ -351,10 +353,26 @@ Settings and favourites are kept on the card, in `GBCSYS`. There is room for 32 
 
 `Games`, `SYSTEM/SLOT` and `USERNAME.TXT` copy straight between cards. Saves do not: each cartridge keeps its own folders and formats. See [moving games, artwork and saves](docs/MOVING_CARDS.md).
 
+## Licence and trade marks
+
+The source code in this repository is released under the terms set out in [LICENSE](LICENSE), with third-party components credited in [NOTICE.md](NOTICE.md).
+
+"Amoleo" and "Amoleo OS" identify my own projects, published at [www.amoleo.com](https://www.amoleo.com). The licence grants rights to the code only; it grants no right to use these names, and all rights in them are reserved.
+
+If you distribute a modified version, please:
+
+- publish it under a different name that does not include "Amoleo";
+- remove the Amoleo name from its menus and other user-facing material;
+- make clear that it is not affiliated with or endorsed by me.
+
+You may state factually that your version is "based on Amoleo · OS".
+
 ## Credits
 
 slot. design by [Brandon Kowalski and contributors](https://github.com/slot-cfw/slot), with cartridge artwork by [Markus](https://github.com/MarkusMaribu). GBA port and DS Style by [frankiet19](https://github.com/FrankieT19), built on the EZ-FLASH kernels and SimpleLight.
 
 The EverDrive port uses Krikzz's native loader and in-game menu, with hardware research informed by [EverFront](https://github.com/nelynes/everfront). GB/GBC use a modified [Satoru](https://github.com/Excalica/Satoru) build on Pro and Jagoomba on Omega. The optional Chunky font is [Unscii](https://github.com/viznut/unscii) by viznut.
+
+The GB X7 version is a set of patches to [Krikzz's](https://krikzz.com) stock EverDrive GB menu. The SNES version is a fork of [sd2snes+](https://github.com/ludufre/sd2snes) by [Luan Freitas](https://github.com/ludufre) and contributors, built on the [sd2snes firmware](https://github.com/mrehkopf/sd2snes) by [Maximilian Rehkopf](https://github.com/mrehkopf).
 
 [Build instructions](https://github.com/ValadAmoleo/Amoleo-OS-GBA/blob/main/docs/BUILD.md) · [Cartridge comparison](https://github.com/ValadAmoleo/Amoleo-OS-GBA/blob/main/docs/CARTRIDGE_PARITY.md) · [Licence](LICENSE) · [Notices](NOTICE.md)

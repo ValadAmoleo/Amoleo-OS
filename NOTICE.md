@@ -28,3 +28,5 @@ The 0.4 navigation adapts the exact spring and hold schedule in `crates/slot-ui/
 Version 0.5 retains Slot’s spring equations with a GBA-specific steady 200 ms held repeat. No loading or presentation gate is used. The row-streaming loader, fine-scale pixel rounding and ARM BGR555 decoder are supplied as corresponding source in `common/`. Insertion PCM is resampled and smoothly limited before signed-8 quantization by `tools/convert_sounds.py`.
 
 GB/GBC control and return integration rebuilds Jagoomba Color v0.5 by EvilJagaGenius, based on Goomba Color by Dwedit and Goomba by FluBBa. Upstream is pinned in UPSTREAM.json. The source transformation, reproducible build tool and new integration code are supplied in tools/build_emulator.py and common/slot_jagoomba.c, common/slot_emulator_controls.h and common/slot_emulator_reset.s.
+
+The names "Amoleo" and "Amoleo OS" are not licensed with this code. Under section 7(e) of the GPL, no rights are granted to use them as trade names or trade marks.
